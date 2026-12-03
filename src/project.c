@@ -324,6 +324,16 @@ int project_is_basic(const AbProject *p)
     return 0;
 }
 
+int project_is_pascal(const AbProject *p)
+{
+    for (int i = 0; p && i < p->nfiles; i++) {
+        const char *e = strrchr(path_name(p->files[i]), '.');
+        if (e && (!_stricmp(e, ".dpr") || !_stricmp(e, ".pas")))
+            return 1;
+    }
+    return 0;
+}
+
 AbProject *project_create(const char *dir, const char *name)
 {
     AbProject *p = project_create_empty(dir, name);

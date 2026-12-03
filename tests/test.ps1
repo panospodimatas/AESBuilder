@@ -331,5 +331,62 @@ Invoke-Case 'basic-debug' ("open:$d\Hello.axproj;goto:7;cmd:ToggleBreakpoint;cmd
     'stack: Form1_Form_Load (Form1.frm:7)', '~, n = 21', 'debug: at Form1.frm:8', '~, n = 42', 'output: n = 42 ',
     'debug: exited 0', 'debug: ended', 'ended')
 
+# ---- B7c: Pascal (Delphi's units on gxPascal: Unit1.pas beside Unit1.xfm, the program Hello.dpr) ----
+# a new Pascal project, its unit's class and uses made from the form, built with gxpascal and clang; its handler
+# changed to say what it sees and end, run and its button clicked
+Remove-Item "$t\q1" -Recurse -Force -ErrorAction SilentlyContinue
+Invoke-Case 'pascal-project' ("newproject:$t\q1|Hello|pascal;state;open:$t\q1\Unit1.pas;" +
+    "replace:Label1.Caption := 'Hello from Hello'\;|WriteLn('clicked: Button1, Label1 ', Label1.Caption)\; Halt(0)\;;" +
+    "cmd:Build;waitbuild;quit") @(
+    'unit: Unit1.pas, 1 handlers', 'project: Hello, 3 files', 'open: Hello.dpr, 12 lines',
+    'state: project Hello, 3 files, 1 pages, shown Hello.dpr 1:1, modified 0', 'replaced: 1', 'saved: Unit1.pas',
+    'build: started Hello.exe', 'build: ok, 0 warnings', 'ended')
+$u = Get-Content "$t\q1\Unit1.pas" -Raw -ErrorAction SilentlyContinue
+if ($u -and $u.Contains("  SysUtils, Classes, Graphics, Controls, Forms, Dialogs, StdCtrls;") -and
+    $u.Contains("  TForm1 = class(TForm)`r`n    Label1: TLabel;`r`n    Button1: TButton;`r`n    procedure Button1Click(Sender: TObject);`r`n  private")) {
+    Write-Host 'PASS pascal-unit' } else { Write-Host "FAIL pascal-unit: [$u]"; $failed++ }
+$env:AESW_INJECT = 'wait:1500;clickw:160,94;wait:800'
+$p = Start-Process "$t\q1\Hello.exe" -PassThru -WorkingDirectory "$t\q1" -RedirectStandardOutput "$t\q1.run" -RedirectStandardError "$t\q1.err"
+$ended = $p.WaitForExit(20000); if (-not $ended) { $p.Kill() }
+Remove-Item Env:AESW_INJECT
+$o = Get-Content "$t\q1.run" -Raw
+if ($ended -and $o -and $o.Contains('clicked: Button1, Label1 Press the button.')) { Write-Host 'PASS pascal-run' } else { Write-Host "FAIL pascal-run: [$o]"; $failed++ }
+
+# the designer names Delphi's handlers: TForm1.Label1Click's body in the implementation (the caret in it), a key
+# press's parameters, FormCreate (the form's double click), Button1Click there already; a panel dropped adds
+# ExtCtrls to the uses; the class's published part follows the form; then it builds
+Remove-Item "$t\q2" -Recurse -Force -ErrorAction SilentlyContinue
+Invoke-Case 'pascal-stubs' ("newproject:$t\q2|Hello|pascal;open:$t\q2\Unit1.xfm;sel:Label1;dz:dbl;line;open:$t\q2\Unit1.xfm;" +
+    "tool:TEdit;dz:click:24,50;prop:OnKeyPress=Edit1KeyPress;open:$t\q2\Unit1.xfm;tool:TPanel;dz:click:200,10;sel:Button1;dz:dbl;" +
+    "state;cmd:ToggleUnit;sel:Form1;dz:dbl;cmd:SaveAll;cmd:Build;waitbuild;quit") @(
+    'open: Unit1.xfm, the form Form1 with 2 components, its client at 311,98', 'set: OnClick = Label1Click',
+    'stub: TForm1.Label1Click made in Unit1.pas, line 32', 'goto: Unit1.pas 34:3', 'line: 34 [  ]',
+    'stub: TForm1.Edit1KeyPress made in Unit1.pas, line 39', 'drop: Panel1 at 200,8 in Form1',
+    'stub: TForm1.Button1Click there in Unit1.pas, line 30', 'state: project Hello, 3 files, 2 pages, shown Unit1.pas 32:3 *, modified 2',
+    'toggle: Design', 'set: OnCreate = FormCreate', 'stub: TForm1.FormCreate made in Unit1.pas, line 46', 'saved: Unit1.xfm',
+    'saved: Unit1.pas', 'build: ok, 0 warnings', 'ended')
+$u = Get-Content "$t\q2\Unit1.pas" -Raw
+if ($u.Contains('Dialogs, StdCtrls, ExtCtrls;') -and $u.Contains("    Edit1: TEdit;`r`n    Panel1: TPanel;") -and
+    $u.Contains('    procedure Edit1KeyPress(Sender: TObject; var Key: Char);') -and
+    $u.Contains("procedure TForm1.FormCreate(Sender: TObject);`r`nbegin`r`n  `r`nend;")) {
+    Write-Host 'PASS pascal-stubs-file' } else { Write-Host "FAIL pascal-stubs-file: [$u]"; $failed++ }
+
+# the debugger on Pascal (gxpascal's #line): a breakpoint in FormCreate, Self and n, Step Over, WriteLn's line in
+# the Messages, its end
+$d = "$t\q3"
+Remove-Item $d -Recurse -Force -ErrorAction SilentlyContinue
+New-Item -ItemType Directory -Force $d | Out-Null
+Copy-Item "$t\q2\Hello.dpr", "$t\q2\Unit1.xfm" $d
+Set-Content "$d\Hello.axproj" "name = Hello`r`noutput = Hello.exe`r`ncflags = -O1`r`ngui = 1`r`nfile = Hello.dpr`r`nfile = Unit1.pas`r`nfile = Unit1.xfm`r`n" -NoNewline -Encoding ascii
+$u = (Get-Content "$t\q2\Unit1.pas" -Raw).Replace("procedure TForm1.FormCreate(Sender: TObject);`r`nbegin`r`n  `r`nend;",
+    "procedure TForm1.FormCreate(Sender: TObject);`r`nvar`r`n  n: Integer;`r`nbegin`r`n  n := 21;`r`n  n := n * 2;`r`n  WriteLn('n = ', n);`r`n  Halt(0);`r`nend;")
+Set-Content "$d\Unit1.pas" $u -NoNewline -Encoding ascii
+$line = (Select-String -Path "$d\Unit1.pas" -Pattern 'n := n \* 2').LineNumber
+Invoke-Case 'pascal-debug' ("open:$d\Hello.axproj;open:$d\Unit1.pas;goto:$line;cmd:ToggleBreakpoint;cmd:Run;waitbuild;" +
+    "waitstop;wait:800;cmd:StepOver;waitstop;wait:800;cmd:Run;waitend;quit") @(
+    "breakpoint: Unit1.pas:$line on", 'build: ok, 0 warnings', 'debug: started Hello.exe', 'debug: stopped, breakpoint',
+    "stack: Unit1__TForm1__FormCreate (Unit1.pas:$line)", '~, n = 21', "debug: at Unit1.pas:$($line + 1)", '~, n = 42',
+    'output: n = 42', 'debug: exited 0', 'debug: ended', 'ended')
+
 if ($failed) { Write-Host "$failed failed"; exit 1 }
 Write-Host 'all passed'

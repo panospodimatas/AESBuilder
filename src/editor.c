@@ -212,6 +212,8 @@ static int load_text(struct page *p, int hdr)
         ax_code_set_language(code, AX_LANG_DFM);
     else if (ext && (!_stricmp(ext, ".frm") || !_stricmp(ext, ".bas") || !_stricmp(ext, ".cls")))
         ax_code_set_language(code, AX_LANG_BASIC);    /* VB6's code */
+    else if (ext && (!_stricmp(ext, ".pas") || !_stricmp(ext, ".dpr") || !_stricmp(ext, ".pp")))
+        ax_code_set_language(code, AX_LANG_PASCAL);   /* Delphi's */
     *slot = code;
     ax_set_visible(code, p->view == (hdr ? 2 : 0));
     ax_on_status_change(code, CodeStatus, NULL);
@@ -387,7 +389,8 @@ static AxControl *open_held(const char *path)
         want = 1;
     } else {
         snprintf(unit, sizeof(unit), "%s", path);
-        if (e && (!_stricmp(e, ".c") || !_stricmp(e, ".cpp") || !_stricmp(e, ".h") || !_stricmp(e, ".frm"))) {
+        if (e && (!_stricmp(e, ".c") || !_stricmp(e, ".cpp") || !_stricmp(e, ".h") || !_stricmp(e, ".frm") ||
+                  !_stricmp(e, ".pas"))) {
             with_ext(path, ".xfm", form, sizeof(form));     /* a unit: its form, if it has one */
             if (!exists(form))
                 with_ext(path, ".dfm", form, sizeof(form));
@@ -483,6 +486,8 @@ static int save_page(struct page *p)
         } else {
             if (p->h_path[0])
                 cpp_sync_header(p->form_path, designer_root(p->dz));   /* Unit1.h's __published made again */
+            else if (pas_unit(p->form_path))
+                pas_sync_unit(p->form_path, designer_root(p->dz));     /* Unit1.pas's class and uses */
             else if (ab_project)
                 build_gen();                /* a form's header made again: clangd reads it */
             ab_trace("saved: %s", path_name(p->form_path));

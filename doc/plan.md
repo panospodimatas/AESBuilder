@@ -114,6 +114,18 @@ the web as AES Everywhere's shells arrive (its phases A7 to A10).
   Everywhere tree's `spike\out\lang`, `spike\out\gx` and `lang\src` beside the SDK). The debugger works on `.frm` lines
   through gxbasic's `#line`s (locals by their Basic names). Tests: basic-project, basic-run, basic-stubs(-file),
   basic-debug. Not yet: clangd-like help for Basic (no language server), VB6's `.frm` header written.
+- **B7c** Pascal done 2026-12-03 (branch `b7`), on gxPascal's `.xfm` forms (AES Everywhere a3 829d9e4): File > New >
+  Forms Application - Pascal makes Delphi's files (`Project1.dpr` with `uses Unit1 in 'Unit1.pas' {Form1}`,
+  `Application.CreateForm`, `Run`; `Unit1.pas` with `{$R *.xfm}`; `Unit1.xfm`). `src\pasunit.c` keeps the form
+  class's first (published) part (a field a component, the handlers' declarations with Delphi's parameters: `var
+  Key: Char`, `TShiftState`, `TMouseButton`...) and the interface's `uses` (each component class's unit: StdCtrls,
+  ExtCtrls, ComCtrls, Buttons, Grids, Menus, Dialogs...) in step with the form, when it is saved or a handler is
+  named; stubs are `procedure TForm1.Button1Click(Sender: TObject);` before the unit's `end.`, the caret in the body;
+  a new form in a Pascal project gets its unit and its lines in the program. A project is Pascal when a `.dpr` or
+  `.pas` is among its files: built by `gen\build-pascal.cmd` (gxpascal on the `.dpr` into `gen\pascal`, then clang
+  with libgxpgui, libnprt and AESXCL; tools as Basic's until A5e). The debugger works on `.pas` lines (gxpascal's
+  `#line`s; `Self`, `Sender` and the locals). Tests: pascal-project, pascal-unit, pascal-run, pascal-stubs(-file),
+  pascal-debug. Not yet: control arrays in the class (gxPascal's array fields), code help for Pascal.
 
 The Object Inspector wants a grid and the Structure view a tree view: AESXCL's A3c brings
 `TStringGrid`, `TValueListEditor` and `TTreeView`. Until then B3 uses list boxes and edit fields.

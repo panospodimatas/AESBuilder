@@ -1,0 +1,500 @@
+/* AESBuilder: Pascal forms, as Delphi keeps them -- Unit1.xfm's unit is Unit1.pas: its form class's first part (the
+ * published one: a field a component, the handlers' declarations) and its interface's uses (the units of the
+ * components' classes) are the IDE's, made again from the form when it is saved or a handler is named; the handlers'
+ * bodies are the program's, in the implementation.  The program is Project1.dpr (Application.CreateForm, Run); the
+ * unit's {$R *.xfm} is its form, which gxPascal binds by class and name and AESXCL builds at run time.
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <ctype.h>
+#include <sys/stat.h>
+#include "ab.h"
+#include "xfm.h"
+#include <Scintilla.h>
+
+static int exists(const char *p)
+{
+    struct stat st;
+    return !stat(p, &st);
+}
+
+static void with_ext(const char *path, const char *ext, char *out, size_t n)
+{
+    snprintf(out, n, "%s", path);
+    char *dot = strrchr(out, '.');
+    if (dot && dot > path_name(out))
+        snprintf(dot, n - (size_t)(dot - out), "%s", ext);
+}
+
+/* a form's unit is Pascal: its .pas is there, or the project is Pascal and the form has no other unit */
+int pas_unit(const char *form_path)
+{
+    char p[AB_PATH];
+    with_ext(form_path, ".pas", p, sizeof(p));
+    if (exists(p))
+        return 1;
+    static const char *other[] = { ".c", ".cpp", ".frm" };
+    for (int i = 0; i < 3; i++) {
+        with_ext(form_path, other[i], p, sizeof(p));
+        if (exists(p))
+            return 0;
+    }
+    return project_is_pascal(ab_project);
+}
+
+/* an event's parameters, as Delphi declares its handlers */
+const char *pas_params(const char *event)
+{
+    static const char *const T[][2] = {
+        { "OnKeyPress", "(Sender: TObject; var Key: Char)" },
+        { "OnKeyDown", "(Sender: TObject; var Key: Word; Shift: TShiftState)" },
+        { "OnKeyUp", "(Sender: TObject; var Key: Word; Shift: TShiftState)" },
+        { "OnMouseDown", "(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Integer)" },
+        { "OnMouseUp", "(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Integer)" },
+        { "OnMouseMove", "(Sender: TObject; Shift: TShiftState; X, Y: Integer)" },
+        { "OnClose", "(Sender: TObject; var Action: TCloseAction)" },
+        { "OnCloseQuery", "(Sender: TObject; var CanClose: Boolean)" },
+        { "OnDrawCell", "(Sender: TObject; ACol, ARow: Longint; Rect: TRect; State: TGridDrawState)" },
+    };
+    for (size_t i = 0; i < sizeof(T) / sizeof(T[0]); i++)
+        if (!strcmp(T[i][0], event))
+            return T[i][1];
+    return "(Sender: TObject)";
+}
+
+/* the unit a component's class is in (gxPascal's VCL units, as Delphi's) */
+static const char *class_unit(const char *cls)
+{
+    static const char *const U[][2] = {
+        { "TLabel", "StdCtrls" }, { "TButton", "StdCtrls" }, { "TCheckBox", "StdCtrls" }, { "TRadioButton", "StdCtrls" },
+        { "TEdit", "StdCtrls" }, { "TComboBox", "StdCtrls" }, { "TListBox", "StdCtrls" }, { "TMemo", "StdCtrls" },
+        { "TGroupBox", "StdCtrls" }, { "TStaticText", "StdCtrls" }, { "TScrollBar", "StdCtrls" },
+        { "TImage", "ExtCtrls" }, { "TPictureBox", "ExtCtrls" }, { "TShape", "ExtCtrls" }, { "TPaintBox", "ExtCtrls" },
+        { "TTimer", "ExtCtrls" }, { "TPanel", "ExtCtrls" }, { "TRadioGroup", "ExtCtrls" }, { "TSplitter", "ExtCtrls" },
+        { "TBevel", "ExtCtrls" }, { "TColorBox", "ExtCtrls" }, { "TLabeledEdit", "ExtCtrls" },
+        { "TTrackBar", "ComCtrls" }, { "TUpDown", "ComCtrls" }, { "TRichEdit", "ComCtrls" }, { "TProgressBar", "ComCtrls" },
+        { "TListView", "ComCtrls" }, { "TToolBar", "ComCtrls" }, { "TToolButton", "ComCtrls" }, { "TTabControl", "ComCtrls" },
+        { "TPageControl", "ComCtrls" }, { "TTabSheet", "ComCtrls" }, { "THeaderControl", "ComCtrls" },
+        { "TTreeView", "ComCtrls" }, { "TMonthCalendar", "ComCtrls" }, { "TDateTimePicker", "ComCtrls" },
+        { "TStatusBar", "ComCtrls" }, { "TBitBtn", "Buttons" }, { "TSpeedButton", "Buttons" },
+        { "TCheckListBox", "CheckLst" }, { "TStringGrid", "Grids" }, { "TDrawGrid", "Grids" }, { "TMaskEdit", "Mask" },
+        { "TMainMenu", "Menus" }, { "TPopupMenu", "Menus" }, { "TMenuItem", "Menus" }, { "TActionList", "ActnList" },
+        { "TImageList", "Controls" }, { "TOpenDialog", "Dialogs" }, { "TSaveDialog", "Dialogs" },
+        { "TColorDialog", "Dialogs" }, { "TFontDialog", "Dialogs" }, { "TFindDialog", "Dialogs" },
+        { "TReplaceDialog", "Dialogs" }, { "TValueListEditor", "ValEdit" }, { "TScrollBox", "Forms" },
+        { "TWebBrowser", "WebView" }, { "TDriveComboBox", "FileCtrl" }, { "TDirectoryListBox", "FileCtrl" },
+        { "TFileListBox", "FileCtrl" },
+    };
+    for (size_t i = 0; i < sizeof(U) / sizeof(U[0]); i++)
+        if (!_stricmp(U[i][0], cls))
+            return U[i][1];
+    return NULL;
+}
+
+/* ---- text ---------------------------------------------------------------------------------------------------- */
+
+static char *read_text(const char *path)
+{
+    AxControl *c = editor_find(path);
+    if (c)
+        return _strdup(ax_text(c));
+    FILE *f = fopen(path, "rb");
+    if (!f)
+        return NULL;
+    fseek(f, 0, SEEK_END);
+    long n = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    char *t = malloc((size_t)(n > 0 ? n : 0) + 1);
+    size_t got = fread(t, 1, (size_t)(n > 0 ? n : 0), f);
+    fclose(f);
+    t[got] = 0;
+    return t;
+}
+
+/* the new text: into its editor (one undo step, the caret kept) when open, else the file */
+static int write_text(const char *path, const char *text)
+{
+    AxControl *c = editor_find(path);
+    if (c) {
+        if (!strcmp(ax_text(c), text))
+            return 0;
+        intptr_t caret = ax_code_send(c, SCI_GETCURRENTPOS, 0, 0);
+        ax_code_send(c, SCI_SETTARGETRANGE, 0, ax_code_send(c, SCI_GETLENGTH, 0, 0));
+        ax_code_send(c, SCI_REPLACETARGET, strlen(text), (intptr_t)text);
+        ax_code_send(c, SCI_GOTOPOS, caret, 0);
+        return 0;
+    }
+    char *have = read_text(path);
+    int same = have && !strcmp(have, text);
+    free(have);
+    if (same)
+        return 0;
+    FILE *f = fopen(path, "wb");
+    if (!f)
+        return -1;
+    fputs(text, f);
+    return fclose(f) ? -1 : 0;
+}
+
+struct buf {
+    char *s;
+    size_t n, cap;
+};
+
+static void put(struct buf *b, const char *s, size_t n)
+{
+    if (b->n + n + 1 > b->cap) {
+        b->cap = (b->n + n + 1) * 2;
+        b->s = realloc(b->s, b->cap);
+    }
+    memcpy(b->s + b->n, s, n);
+    b->n += n;
+    b->s[b->n] = 0;
+}
+
+static void puts_(struct buf *b, const char *s) { put(b, s, strlen(s)); }
+
+static const char *line_end(const char *p)
+{
+    const char *e = strchr(p, '\n');
+    return e ? e + 1 : p + strlen(p);
+}
+
+static const char *skip_ws(const char *p)
+{
+    while (*p == ' ' || *p == '\t')
+        p++;
+    return p;
+}
+
+/* the word at p is w (case as Pascal has it: none), a word's end after it */
+static int word_is(const char *p, const char *w)
+{
+    size_t k = strlen(w);
+    return !_strnicmp(p, w, k) && !isalnum((unsigned char)p[k]) && p[k] != '_';
+}
+
+/* ---- what the form has: its components, its handlers (each once, its first event's kind) -------------------- */
+
+struct handler {
+    char name[128];
+    const char *event;
+};
+
+static void handlers(const XfmObj *o, struct handler *h, int *n)
+{
+    for (int i = 0; i < o->nprops; i++) {
+        const char *ev = o->props[i].name, *v = o->props[i].value;
+        if (strncmp(ev, "On", 2) || !isupper((unsigned char)ev[2]) || !v || !isalpha((unsigned char)*v))
+            continue;
+        int seen = 0;
+        for (int k = 0; k < *n; k++)
+            seen |= !_stricmp(h[k].name, v);
+        if (!seen && *n < 256) {
+            snprintf(h[*n].name, sizeof(h[*n].name), "%s", v);
+            h[(*n)++].event = ev;
+        }
+    }
+    for (int i = 0; i < o->nkids; i++)
+        handlers(o->kids[i], h, n);
+}
+
+static void fields(const XfmObj *o, struct buf *b)
+{
+    for (int i = 0; i < o->nkids; i++) {
+        char t[200];
+        snprintf(t, sizeof(t), "    %s: %s;\r\n", o->kids[i]->name, o->kids[i]->cls);
+        puts_(b, t);
+        fields(o->kids[i], b);
+    }
+}
+
+/* the units the form's classes need, not yet in the uses list (from..to): added to b, comma first */
+static void units_wanted(const XfmObj *o, const char *from, const char *to, struct buf *b, struct buf *added)
+{
+    for (int i = 0; i < o->nkids; i++) {
+        const char *u = class_unit(o->kids[i]->cls);
+        int have = 0;
+        for (const char *p = from; u && p < to && !have; p++)
+            have = (p == from || !isalnum((unsigned char)p[-1])) && word_is(p, u);
+        for (const char *p = added->s; u && p && *p && !have; p++)
+            have = (p == added->s || p[-1] == ' ') && word_is(p, u);
+        if (u && !have) {
+            puts_(b, ", ");
+            puts_(b, u);
+            puts_(added, " ");
+            puts_(added, u);
+        }
+        units_wanted(o->kids[i], from, to, b, added);
+    }
+}
+
+/* ---- the unit made again: the class's published part, the interface's uses -------------------------------- */
+
+int pas_sync_unit(const char *form_path, const XfmObj *root)
+{
+    char pas[AB_PATH];
+    with_ext(form_path, ".pas", pas, sizeof(pas));
+    char *text = read_text(pas);
+    if (!text)
+        return -1;
+    struct handler hs[256];
+    int nh = 0;
+    handlers(root, hs, &nh);
+    struct buf b = { 0 };
+    const char *p = text;
+    /* the interface's uses: the components' units added before its ';' */
+    const char *intf = NULL;
+    for (const char *l = text; *l; l = line_end(l))
+        if (word_is(skip_ws(l), "interface")) {
+            intf = l;
+            break;
+        }
+    const char *uses = NULL;
+    for (const char *l = intf; l && *l; l = line_end(l)) {
+        const char *s = skip_ws(l);
+        if (word_is(s, "uses")) {
+            uses = s + 4;
+            break;
+        }
+        if (word_is(s, "type") || word_is(s, "implementation"))
+            break;
+    }
+    const char *semi = uses ? strchr(uses, ';') : NULL;
+    if (semi) {
+        struct buf add = { 0 }, added = { 0 };
+        units_wanted(root, uses, semi, &add, &added);
+        put(&b, p, (size_t)(semi - p));
+        if (add.s)
+            puts_(&b, add.s);
+        p = semi;
+        free(add.s);
+        free(added.s);
+    }
+    /* the class: "TForm1 = class(TForm)", then its fields and methods to the first section word */
+    char head[100];
+    snprintf(head, sizeof(head), "%s", root->cls);
+    const char *cls = NULL;
+    for (const char *l = p; *l; l = line_end(l)) {
+        const char *s = skip_ws(l);
+        if (word_is(s, head)) {
+            const char *eq = skip_ws(s + strlen(head));
+            if (*eq == '=' && word_is(skip_ws(eq + 1), "class")) {
+                cls = l;
+                break;
+            }
+        }
+    }
+    if (cls) {
+        const char *after = line_end(cls), *to = after;
+        for (; *to; to = line_end(to)) {
+            const char *s = skip_ws(to);
+            if (word_is(s, "private") || word_is(s, "public") || word_is(s, "protected") || word_is(s, "published") ||
+                word_is(s, "strict") || word_is(s, "end"))
+                break;
+        }
+        put(&b, p, (size_t)(after - p));
+        fields(root, &b);
+        for (int i = 0; i < nh; i++) {
+            char t[400];
+            snprintf(t, sizeof(t), "    procedure %s%s;\r\n", hs[i].name, pas_params(hs[i].event));
+            puts_(&b, t);
+        }
+        p = to;
+    }
+    puts_(&b, p);
+    int r = write_text(pas, b.s);
+    ab_trace("unit: %s, %d handlers", path_name(pas), nh);
+    free(b.s);
+    free(text);
+    return r;
+}
+
+/* ---- a handler's body in the implementation --------------------------------------------------------------- */
+
+/* "procedure TForm1.Button1Click" in the text: its line's start; NULL none */
+static const char *find_method(const char *text, const char *cls, const char *name)
+{
+    char want[300];
+    snprintf(want, sizeof(want), "%s.%s", cls, name);
+    for (const char *l = text; *l; l = line_end(l)) {
+        const char *s = skip_ws(l);
+        if (!word_is(s, "procedure"))
+            continue;
+        s = skip_ws(s + 9);
+        if (!_strnicmp(s, want, strlen(want)) && !isalnum((unsigned char)s[strlen(want)]) && s[strlen(want)] != '_')
+            return l;
+    }
+    return NULL;
+}
+
+int pas_add_handler(const char *form_path, const XfmObj *root, const char *event, const char *handler)
+{
+    char pas[AB_PATH];
+    with_ext(form_path, ".pas", pas, sizeof(pas));
+    if (!exists(pas) && pas_new_unit(form_path, root->name))
+        return -1;
+    pas_sync_unit(form_path, root);
+    AxControl *code = editor_open(pas);
+    if (!code || ax_kind(code) != AX_CODEEDIT)
+        return -1;
+    const char *text = ax_text(code);
+    int made = 0;
+    if (!find_method(text, root->cls, handler)) {
+        /* before the unit's last "end." */
+        const char *last = NULL;
+        for (const char *l = text; *l; l = line_end(l))
+            if (word_is(skip_ws(l), "end") && *skip_ws(skip_ws(l) + 3) == '.')
+                last = l;
+        const char *nl = strstr(text, "\r\n") ? "\r\n" : "\n";
+        char stub[800];
+        snprintf(stub, sizeof(stub), "procedure %s.%s%s;%sbegin%s  %send;%s%s", root->cls, handler, pas_params(event), nl,
+                 nl, nl, nl, nl);
+        intptr_t at = last ? (intptr_t)(last - text) : (intptr_t)strlen(text);
+        ax_code_send(code, SCI_INSERTTEXT, (uintptr_t)at, (intptr_t)stub);
+        made = 1;
+        text = ax_text(code);
+    }
+    const char *at = find_method(text, root->cls, handler);
+    int line = 1;
+    for (const char *p = text; p < at; p++)
+        line += *p == '\n';
+    editor_goto(pas, line + 2, 3);
+    ab_trace("stub: %s.%s %s in %s, line %d", root->cls, handler, made ? "made" : "there", path_name(pas), line);
+    return 0;
+}
+
+/* ---- new files: a unit for a form, a project ------------------------------------------------------------- */
+
+static int write_new(const char *path, const char *text)
+{
+    if (exists(path))
+        return 0;                           /* (one there already is kept) */
+    FILE *f = fopen(path, "wb");
+    if (!f)
+        return -1;
+    fputs(text, f);
+    return fclose(f) ? -1 : 0;
+}
+
+/* Unit1.pas for the form in form_path (its name form, its class T+form) */
+int pas_new_unit(const char *form_path, const char *form)
+{
+    char pas[AB_PATH], base[128], t[2048];
+    with_ext(form_path, ".pas", pas, sizeof(pas));
+    snprintf(base, sizeof(base), "%s", path_name(form_path));
+    *strrchr(base, '.') = 0;
+    snprintf(t, sizeof(t),
+             "unit %s;\r\n\r\ninterface\r\n\r\nuses\r\n  SysUtils, Classes, Graphics, Controls, Forms, Dialogs;\r\n\r\n"
+             "type\r\n  T%s = class(TForm)\r\n  private\r\n    { Private declarations }\r\n  public\r\n"
+             "    { Public declarations }\r\n  end;\r\n\r\nvar\r\n  %s: T%s;\r\n\r\nimplementation\r\n\r\n{$R *.xfm}\r\n\r\nend.\r\n",
+             base, form, form, form);
+    return write_new(pas, t);
+}
+
+/* a new form in a Pascal project: the program's uses and its Application.CreateForm */
+void pas_add_form_to_main(const char *form_path, const char *form)
+{
+    if (!ab_project)
+        return;
+    char dpr[AB_PATH] = "", base[128];
+    for (int i = 0; i < ab_project->nfiles && !dpr[0]; i++) {
+        const char *e = strrchr(path_name(ab_project->files[i]), '.');
+        if (e && !_stricmp(e, ".dpr"))
+            project_file(ab_project, i, dpr, sizeof(dpr));
+    }
+    char *text = dpr[0] ? read_text(dpr) : NULL;
+    if (!text)
+        return;
+    snprintf(base, sizeof(base), "%s", path_name(form_path));
+    *strrchr(base, '.') = 0;
+    struct buf b = { 0 };
+    const char *p = text, *uses = NULL, *create = NULL;
+    for (const char *l = text; *l; l = line_end(l)) {
+        if (!uses && word_is(skip_ws(l), "uses"))
+            uses = l;
+        if (strstr(l, "Application.CreateForm(") && strstr(l, "Application.CreateForm(") < line_end(l))
+            create = l;
+    }
+    const char *semi = uses ? strchr(uses, ';') : NULL;
+    if (semi && (!create || semi < create)) {
+        char add[300];
+        snprintf(add, sizeof(add), ",\r\n  %s in '%s.pas' {%s}", base, base, form);
+        put(&b, p, (size_t)(semi - p));
+        puts_(&b, add);
+        p = semi;
+    }
+    if (create) {
+        const char *e = line_end(create);
+        char add[300];
+        snprintf(add, sizeof(add), "  Application.CreateForm(T%s, %s);\r\n", form, form);
+        put(&b, p, (size_t)(e - p));
+        puts_(&b, add);
+        p = e;
+    }
+    puts_(&b, p);
+    write_text(dpr, b.s);
+    free(b.s);
+    free(text);
+    ab_trace("program: %s makes %s", path_name(dpr), form);
+}
+
+static const char FORM1_XFM[] =
+    "object Form1: TForm1\r\n  Left = 0\r\n  Top = 0\r\n  Caption = '%s'\r\n  ClientHeight = 140\r\n  ClientWidth = 320\r\n"
+    "  Position = poScreenCenter\r\n  object Label1: TLabel\r\n    Left = 24\r\n    Top = 24\r\n    Width = 272\r\n"
+    "    Height = 20\r\n    AutoSize = False\r\n    Caption = 'Press the button.'\r\n  end\r\n  object Button1: TButton\r\n"
+    "    Left = 112\r\n    Top = 80\r\n    Width = 96\r\n    Height = 28\r\n    Caption = '&Hello'\r\n    Default = True\r\n"
+    "    TabOrder = 0\r\n    OnClick = Button1Click\r\n  end\r\nend\r\n";
+
+static const char PROJECT_DPR[] =
+    "program %s;\r\n\r\nuses\r\n  Forms,\r\n  Unit1 in 'Unit1.pas' {Form1};\r\n\r\nbegin\r\n  Application.Initialize;\r\n"
+    "  Application.CreateForm(TForm1, Form1);\r\n  Application.Run;\r\nend.\r\n";
+
+/* a new Pascal project in dir: Name.dpr (the program), Unit1.pas, Unit1.xfm (Form1: a label, a button, its OnClick)
+ * and Name.axproj; its path written to out */
+int pas_new_project(const char *dir, const char *name, char *out, size_t n)
+{
+    AbProject *p = project_create_empty(dir, name);
+    if (!p)
+        return -1;
+    char path[AB_PATH], t[2048];
+    snprintf(path, sizeof(path), "%s\\%s.dpr", p->dir, name);
+    snprintf(t, sizeof(t), PROJECT_DPR, name);
+    int bad = write_new(path, t);
+    snprintf(path, sizeof(path), "%s\\Unit1.xfm", p->dir);
+    snprintf(t, sizeof(t), FORM1_XFM, name);
+    bad |= write_new(path, t);
+    bad |= pas_new_unit(path, "Form1");
+    char pas[AB_PATH];
+    snprintf(pas, sizeof(pas), "%s\\Unit1.pas", p->dir);
+    char *u = read_text(pas);              /* the button's handler, ready */
+    const char *end = u ? strstr(u, "\r\nend.") : NULL;
+    if (end && !strstr(u, "Button1Click")) {
+        char add[600];
+        snprintf(add, sizeof(add), "\r\nprocedure TForm1.Button1Click(Sender: TObject);\r\nbegin\r\n"
+                 "  Label1.Caption := 'Hello from %s';\r\nend;\r\n", name);
+        struct buf b = { 0 };
+        put(&b, u, (size_t)(end - u));
+        puts_(&b, add);
+        puts_(&b, end);
+        write_text(pas, b.s);
+        free(b.s);
+    }
+    free(u);
+    char main_file[160];
+    snprintf(main_file, sizeof(main_file), "%s.dpr", name);
+    project_add(p, main_file);
+    project_add(p, "Unit1.pas");
+    project_add(p, "Unit1.xfm");
+    bad |= project_save(p);
+    XfmObj *root = xfm_load(path, t, sizeof(t));
+    if (root) {
+        pas_sync_unit(path, root);          /* (its components, its units and its handler in the class) */
+        xfm_free(root);
+    }
+    snprintf(out, n, "%s", p->path);
+    project_free(p);
+    return bad ? -1 : 0;
+}

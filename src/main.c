@@ -49,7 +49,7 @@ void ab_status(const char *s)
 static int is_unit(const char *f)
 {
     const char *e = strrchr(path_name(f), '.');
-    return e && (!_stricmp(e, ".c") || !_stricmp(e, ".cpp") || !_stricmp(e, ".frm"));
+    return e && (!_stricmp(e, ".c") || !_stricmp(e, ".cpp") || !_stricmp(e, ".frm") || !_stricmp(e, ".pas"));
 }
 
 static int same_base(const char *a, const char *b)
@@ -263,8 +263,8 @@ static const char *start_dir(void)
 int ab_new_project(const char *dir, const char *name, int lang)
 {
     char path[AB_PATH];
-    if (lang == 1 || lang == 2) {
-        if ((lang == 1 ? cpp_new_project : bas_new_project)(dir, name, path, sizeof(path)))
+    if (lang >= 1 && lang <= 3) {
+        if ((lang == 1 ? cpp_new_project : lang == 2 ? bas_new_project : pas_new_project)(dir, name, path, sizeof(path)))
             return -1;
     } else {
         AbProject *p = project_create(dir, name);
@@ -340,10 +340,12 @@ static void new_form(void)
     char form[128], unit[AB_PATH];
     snprintf(form, sizeof(form), "%s", path_name(path));
     *strrchr(form, '.') = 0;
-    int cpp = cpp_unit(path);
-    code_new_unit(path, form);              /* its unit: Form<n>.c (C++: Form<n>.cpp and .h) */
+    int cpp = cpp_unit(path), pas = !cpp && pas_unit(path);
+    code_new_unit(path, form);              /* its unit: Form<n>.c (C++: Form<n>.cpp and .h; Pascal .pas...) */
     code_unit_path(path, unit, sizeof(unit));
     if (ab_project) {
+        if (pas)
+            pas_add_form_to_main(path, form);
         if (cpp) {
             char h[AB_PATH];
             snprintf(h, sizeof(h), "%.*s.h", (int)(strrchr(unit, '.') - unit), unit);
@@ -449,8 +451,9 @@ static void command_held(const char *n)
             return;
         }
     }
-    if (!strcmp(n, "NewProject") || !strcmp(n, "NewProjectCpp") || !strcmp(n, "NewProjectBasic"))
-        new_project(!strcmp(n, "NewProjectCpp") ? 1 : !strcmp(n, "NewProjectBasic") ? 2 : 0);
+    if (!strncmp(n, "NewProject", 10) && strlen(n) <= 16)
+        new_project(!strcmp(n, "NewProjectCpp") ? 1 : !strcmp(n, "NewProjectBasic") ? 2 :
+                    !strcmp(n, "NewProjectPascal") ? 3 : 0);
     else if (!strcmp(n, "OpenProject")) {
         char path[AB_PATH];
         if (dlg_pick("Open Project", "*.axproj", start_dir(), path, sizeof(path)))
@@ -569,6 +572,8 @@ static void HandlerNamed(Designer *dz, const char *event, const char *handler)
         cpp_add_handler(designer_path(dz), designer_root(dz), event, handler);
     else if (bas_unit(designer_path(dz)))
         bas_add_handler(designer_path(dz), designer_root(dz), event, handler);
+    else if (pas_unit(designer_path(dz)))
+        pas_add_handler(designer_path(dz), designer_root(dz), event, handler);
     else
         code_add_handler(designer_path(dz), designer_root(dz)->name, event, handler);
 }
@@ -607,6 +612,7 @@ static void menus(void)
     s = menu(m, "NewMenu", "&New");
     ax_set_image_index(item(s, "NewProject", "&Forms Application - C...", NULL), IC_PROJECT);
     ax_set_image_index(item(s, "NewProjectCpp", "Forms Application - C&++...", NULL), IC_PROJECT);
+    ax_set_image_index(item(s, "NewProjectPascal", "Forms Application - &Pascal...", NULL), IC_PROJECT);
     ax_set_image_index(item(s, "NewProjectBasic", "Forms Application - &Basic...", NULL), IC_PROJECT);
     ax_set_image_index(item(s, "NewForm", "F&orm...", NULL), IC_NEWFORM);
     ax_set_image_index(item(s, "NewFile", "&Unit...", "Ctrl+N"), IC_NEW);

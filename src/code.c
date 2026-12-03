@@ -16,7 +16,8 @@ void code_unit_path(const char *xfm, char *out, size_t n)
     snprintf(out, n, "%s", xfm);
     char *dot = strrchr(out, '.');
     if (dot && dot > path_name(out))
-        snprintf(dot, n - (size_t)(dot - out), cpp_unit(xfm) ? ".cpp" : bas_unit(xfm) ? ".frm" : ".c");
+        snprintf(dot, n - (size_t)(dot - out),
+                 cpp_unit(xfm) ? ".cpp" : bas_unit(xfm) ? ".frm" : pas_unit(xfm) ? ".pas" : ".c");
 }
 
 /* a new unit's text */
@@ -26,6 +27,8 @@ int code_new_unit(const char *xfm, const char *form)
         return cpp_new_unit(xfm, form);
     if (bas_unit(xfm))
         return bas_new_unit(xfm, form);
+    if (pas_unit(xfm))
+        return pas_new_unit(xfm, form);
     char unit[AB_PATH], base[128];
     code_unit_path(xfm, unit, sizeof(unit));
     struct stat st;
