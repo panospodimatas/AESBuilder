@@ -211,6 +211,27 @@ void icon_pixels(int id, uint32_t px[256])
         page(p);
         fill(p, 0, 11, 6, 2, RED);
         break;
+    case IC_STEPOVER:                       /* an arc over a line, then its arrow: the next line */
+        for (int x = 2; x <= 12; x++) {
+            int y = 7 - (int)(5.0 * (1.0 - (x - 7) * (x - 7) / 25.0));
+            put(p, x, y, BLUE), put(p, x, y + 1, BLUE);
+        }
+        tri(p, 10, 6, 15, 6, 12, 10, BLUE);
+        fill(p, 2, 12, 12, 2, GREY);
+        break;
+    case IC_STEPIN:                         /* down into a line */
+        fill(p, 7, 1, 2, 7, BLUE);
+        tri(p, 4, 7, 11, 7, 7, 11, BLUE);
+        fill(p, 2, 12, 12, 2, GREY);
+        break;
+    case IC_STEPOUT:                        /* up out of a line */
+        fill(p, 2, 12, 12, 2, GREY);
+        fill(p, 7, 5, 2, 6, BLUE);
+        tri(p, 4, 6, 11, 6, 7, 1, BLUE);
+        break;
+    case IC_BREAKPOINT:
+        disc(p, 8, 8, 5, RED);
+        break;
     case IC_GROUP:
         window(p, 0, 0, 11, 9);
         window(p, 5, 6, 11, 9);

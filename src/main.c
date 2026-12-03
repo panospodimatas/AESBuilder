@@ -155,9 +155,15 @@ void ab_update(void)
     enable("AddFile", ab_project != NULL);
     enable("RemoveFile", ab_project != NULL);
     enable("Build", !busy && (ab_project || c));
-    enable("Run", !busy && (ab_project || c));
-    enable("BuildAll", !busy && (ab_project || c));
-    enable("RunNoDebug", !busy && (ab_project || c));
+    enable("Run", !busy && (debug_paused() || (!debug_active() && (ab_project || c))));
+    enable("BuildAll", !busy && !debug_active() && (ab_project || c));
+    enable("RunNoDebug", !busy && !debug_active() && (ab_project || c));
+    enable("Pause", debug_active() && !debug_paused());
+    enable("Stop", debug_active());
+    enable("StepOver", debug_paused());
+    enable("TraceInto", debug_paused());
+    enable("RunUntilReturn", debug_paused());
+    enable("ToggleBreakpoint", c != NULL);
     enable("ToggleUnit", *page != 0);
 }
 
@@ -485,8 +491,27 @@ static void command_held(const char *n)
             editor_open(ab_project->path);
     } else if (!strcmp(n, "Build") || !strcmp(n, "BuildAll"))
         build_start(0);
-    else if (!strcmp(n, "Run") || !strcmp(n, "RunNoDebug"))
-        build_run();
+    else if (!strcmp(n, "Run")) {
+        if (debug_paused())
+            debug_continue();               /* (F9 while stopped: on) */
+        else if (!debug_active())
+            build_run(1);
+    } else if (!strcmp(n, "RunNoDebug"))
+        build_run(0);
+    else if (!strcmp(n, "StepOver"))
+        debug_step(0);
+    else if (!strcmp(n, "TraceInto"))
+        debug_step(1);
+    else if (!strcmp(n, "RunUntilReturn"))
+        debug_step(2);
+    else if (!strcmp(n, "Pause"))
+        debug_pause();
+    else if (!strcmp(n, "Stop"))
+        debug_reset();
+    else if (!strcmp(n, "ToggleBreakpoint"))
+        debug_toggle_breakpoint();
+    else if (!strcmp(n, "ViewLocals") || !strcmp(n, "ViewStack") || !strcmp(n, "ViewBreaks"))
+        debug_show(n[4] == 'L' ? 0 : n[4] == 'S' ? 1 : 2);
     else if (!strcmp(n, "About"))
         form_alert(1, "[1][AESBuilder|An IDE for AESXCL programs:|the VCL's components on the AES,|"
                       "in each system's own look.][  OK  ]");
@@ -569,6 +594,10 @@ static void menus(void)
     item(m, "ViewProjects", "&Projects", "Ctrl+Alt+F11");
     item(m, "ViewPalette", "P&alette", "Ctrl+Alt+P");
     item(m, "ViewMessages", "&Messages", NULL);
+    s = menu(m, "DebugWindows", "&Debug Windows");
+    item(s, "ViewLocals", "&Local Variables", "Ctrl+Alt+L");
+    item(s, "ViewStack", "&Call Stack", "Ctrl+Alt+S");
+    item(s, "ViewBreaks", "&Breakpoints", "Ctrl+Alt+B");
     item(m, "Sep9", "-", NULL);
     ax_set_image_index(item(m, "ToggleUnit", "&Toggle Form/Unit", "F12"), IC_TOGGLE);
     item(m, "ToggleForm", "View as Te&xt", "Alt+F12");
@@ -583,6 +612,15 @@ static void menus(void)
     m = menu(MainMenu1, "RunMenu", "&Run");
     ax_set_image_index(item(m, "Run", "&Run", "F9"), IC_RUN);
     item(m, "RunNoDebug", "Run &Without Debugging", "Shift+Ctrl+F9");
+    item(m, "Sep11", "-", NULL);
+    ax_set_image_index(item(m, "StepOver", "&Step Over", "F8"), IC_STEPOVER);
+    ax_set_image_index(item(m, "TraceInto", "&Trace Into", "F7"), IC_STEPIN);
+    ax_set_image_index(item(m, "RunUntilReturn", "Run &Until Return", "Shift+F8"), IC_STEPOUT);
+    item(m, "Sep12", "-", NULL);
+    ax_set_image_index(item(m, "Pause", "Program &Pause", NULL), IC_PAUSE);
+    ax_set_image_index(item(m, "Stop", "Program R&eset", "Ctrl+F2"), IC_STOP);
+    item(m, "Sep13", "-", NULL);
+    ax_set_image_index(item(m, "ToggleBreakpoint", "Toggle &Breakpoint", "F5"), IC_BREAKPOINT);
     m = menu(MainMenu1, "TabsMenu", "Ta&bs");
     item(m, "NextTab", "&Next Tab", "Ctrl+Tab");
     item(m, "PrevTab", "&Previous Tab", "Shift+Ctrl+Tab");
@@ -658,6 +696,9 @@ int main(int argc, char **argv)
     tool("Build", IC_BUILD);
     tool("Pause", IC_PAUSE);
     tool("Stop", IC_STOP);
+    tool("StepOver", IC_STEPOVER);
+    tool("TraceInto", IC_STEPIN);
+    tool("RunUntilReturn", IC_STEPOUT);
     tool("TSep3", -1);
     Platform = ax_create(AX_COMBOBOX, ToolBar, "Platform");
     ax_set_style(Platform, AX_CSDROPDOWNLIST);
@@ -672,8 +713,7 @@ int main(int argc, char **argv)
     ax_on_change(Config, ConfigChange, NULL);
     ax_set_tab_stop(Platform, 0);           /* (not the focus at the start: C++Builder's are not either) */
     ax_set_tab_stop(Config, 0);
-    ax_set_enabled(ax_find(ab_form, "ToolPause"), 0);    /* (B6, the debugger) */
-    ax_set_enabled(ax_find(ab_form, "ToolStop"), 0);
+
 
     /* (bottom ones: the greater top the lower) */
     StatusBar1 = ax_create(AX_STATUSBAR, ab_form, "StatusBar1");
@@ -682,6 +722,9 @@ int main(int argc, char **argv)
     ax_panels_add(StatusBar1, 90);
     ax_panels_add(StatusBar1, 90);
     ax_panels_add(StatusBar1, 200);
+    dock_set_floor(StatusBar1);
+    AxControl *dbg = dock_pane(ab_form, "Debug", " Debug", AX_ALBOTTOM, 170, 1);
+    debug_init(dbg);
     AxControl *msg = dock_pane(ab_form, "Messages", " Messages", AX_ALBOTTOM, 150, 1);
     Messages = ax_create(AX_LISTBOX, msg, "MessageList");
     ax_set_align(Messages, AX_ALCLIENT);
@@ -717,6 +760,7 @@ int main(int argc, char **argv)
     designer_on_handler(HandlerNamed);
     build_init(Messages);
     dock_show("Messages", 0);              /* (shown when a build starts, as C++Builder's) */
+    dock_show("Debug", 0);                 /* (shown when debugging starts) */
     list_files();
     for (int i = 1; i < argc; i++) {
         char full[AB_PATH];
@@ -727,6 +771,7 @@ int main(int argc, char **argv)
     ab_update();
     script_init();
     ax_run();
+    debug_quit();
     intel_project(NULL);
     ab_trace("ended");
     ax_done();

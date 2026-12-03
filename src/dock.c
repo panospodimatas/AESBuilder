@@ -10,7 +10,12 @@
 struct pane {
     char name[32];
     AxControl *outer, *splitter, *title;
+    int align;
 };
+
+static AxControl *g_floor;          /* what bottom panes go above (the status bar) */
+
+void dock_set_floor(AxControl *c) { g_floor = c; }
 
 static struct pane P[12];
 static int np;
@@ -29,6 +34,12 @@ void dock_show(const char *name, int on)
     if (!p || ax_visible(p->outer) == (on != 0))
         return;
     ax_begin_update(ab_form);
+    if (on && p->align == AX_ALBOTTOM && g_floor) {
+        /* (bottom ones are laid out by their tops: just above the floor, whose top is now its real place) */
+        ax_set_top(p->outer, ax_top(g_floor) - 1);
+        if (p->splitter)
+            ax_set_top(p->splitter, ax_top(g_floor) - 2);
+    }
     ax_set_visible(p->outer, on);
     if (p->splitter)
         ax_set_visible(p->splitter, on);
@@ -61,6 +72,7 @@ AxControl *dock_pane(AxControl *parent, const char *name, const char *title, int
 {
     struct pane *p = &P[np++];
     snprintf(p->name, sizeof(p->name), "%s", name);
+    p->align = align;
     char n[64];
     snprintf(n, sizeof(n), "%sPane", name);
     p->outer = ax_create(AX_PANEL, parent, n);

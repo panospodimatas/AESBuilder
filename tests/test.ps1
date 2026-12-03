@@ -68,12 +68,12 @@ New-Project "$t\p2" ($good.Replace('    ax_run();', '    ax_run(f, undefined_nam
 Invoke-Case 'errors' "open:$t\p2\Hello.axproj;cmd:Build;waitbuild;state;replace:f, undefined_name|;state;cmd:Run;waitbuild;wait:1500;state;quit" @(
     'build: failed, 1 errors, 0 warnings', 'goto: main.c 9:15',
     'state: project Hello, 1 files, 1 pages, shown main.c 9:15, modified 0', 'replaced: 1',
-    '~shown main.c 9:12 *, modified 1', 'saved: main.c', 'build: ok, 0 warnings', 'run: Hello.exe', 'ended')
+    '~shown main.c 9:12 *, modified 1', 'saved: main.c', 'build: ok, 0 warnings', 'debug: started Hello.exe', 'ended')
 
 # the keys from inside the editor (Scintilla's window): a space typed, then F9 (Run: saved, built, run) and Ctrl+S
 New-Project "$t\p3" $good
 Invoke-Case 'keys' "open:$t\p3\Hello.axproj;wait:3500;state;wait:4000;state;quit" @(
-    'command: Run', 'saved: main.c', 'build: ok, 0 warnings', 'run: Hello.exe', 'command: Save',
+    'command: Run', 'saved: main.c', 'build: ok, 0 warnings', 'debug: started Hello.exe', 'command: Save',
     '~shown main.c 1:3, modified 0', 'ended') 'wait:1800;ntype: ;nkey:78,0,4300;wait:4000;ntype:x;nkey:53,4,1F13'
 
 # a changed file when AESBuilder closes: the alert (Windows's message box) asks; Save chosen, the file is saved
@@ -174,6 +174,38 @@ Invoke-Case 'ui' ("newproject:$t\p11|Hello;open:$t\p11\Form1.xfm;state;cmd:Toggl
     'saved: Form1.xfm', 'pane: Messages shown', 'ended')
 $f = Get-Content "$t\p11\Form1.xfm" -Raw
 if ($f.Contains('Visible = False') -and -not $f.Contains('Default = True')) { Write-Host 'PASS ui-file' } else { Write-Host 'FAIL ui-file'; $failed++ }
+
+# ---- B6: the debugger (lldb-dap) ----
+function New-Twice($dir)
+{
+    Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue
+    New-Item -ItemType Directory -Force $dir | Out-Null
+    Set-Content "$dir\Twice.axproj" "name = Twice`r`noutput = Twice.exe`r`ncflags = -Wall`r`ngui = 0`r`nfile = main.c`r`n" -NoNewline -Encoding ascii
+    Set-Content "$dir\main.c" ("#include <stdio.h>`r`nstatic int twice(int v)`r`n{`r`n    return v * 2;`r`n}`r`n`r`nint main(void)`r`n{`r`n" +
+        "    struct point { int x, y; } p = { 3, 4 };`r`n    int x = p.x;`r`n    x = twice(x);`r`n    x += p.y;`r`n" +
+        "    printf(`"x = %d\n`", x);`r`n    return 0;`r`n}`r`n") -NoNewline -Encoding ascii
+}
+
+# a breakpoint, Run (built with -O0 -g, under lldb-dap): stopped there, the locals (a struct opened), Trace Into,
+# Run Until Return (the return value), Step Over, Run to the end (the program's own output in the Messages)
+New-Twice "$t\g1"
+Invoke-Case 'debug' ("open:$t\g1\Twice.axproj;goto:11;cmd:ToggleBreakpoint;cmd:Run;waitbuild;waitstop;wait:500;expand:p;wait:800;" +
+    "cmd:TraceInto;waitstop;wait:500;cmd:RunUntilReturn;waitstop;wait:500;cmd:StepOver;waitstop;wait:500;cmd:Run;waitend;quit") @(
+    'breakpoint: main.c:11 on', 'build: ok, 0 warnings', 'debug: started Twice.exe', 'debug: stopped, breakpoint',
+    'stack: main (main.c:11)', 'debug: at main.c:11', 'locals: p = point, x = 3', 'members: x = 3, y = 4',
+    'debug: at main.c:4', 'locals: v = 3', '~locals: (Return Value) = 6', 'debug: at main.c:12', 'locals: p = point, x = 6',
+    'output: x = 10', 'debug: exited 0', 'debug: ended', 'ended')
+
+# a GUI program running under the debugger: Program Pause, then Program Reset
+Remove-Item "$t\g2" -Recurse -Force -ErrorAction SilentlyContinue
+Invoke-Case 'debug-pause' "newproject:$t\g2|Hello;cmd:Run;waitbuild;wait:4000;cmd:Pause;waitstop;wait:500;cmd:Stop;waitend;quit" @(
+    'debug: started Hello.exe', 'debug: stopped, pause', 'debug: reset', 'debug: ended', 'ended')
+
+# the keys from inside the editor (Scintilla's window): F5 (a breakpoint), F9 (Run), F8 (Step Over), Ctrl+F2 (Reset)
+New-Twice "$t\g3"
+Invoke-Case 'debug-keys' "open:$t\g3\Twice.axproj;goto:11;wait:20000;quit" @(
+    'command: ToggleBreakpoint', 'breakpoint: main.c:11 on', 'command: Run', 'debug: stopped, breakpoint',
+    'command: StepOver', 'debug: at main.c:12', 'command: Stop', 'debug: ended', 'ended') 'wait:3000;nkey:74,0,3F00;wait:400;nkey:78,0,4300;wait:9000;nkey:77,0,4200;wait:2500;nkey:71,4,3C00;wait:1000'
 
 # ---- B5: code intelligence (clangd) ----
 # a new project's form unit: completion (Search > Complete the Word) and the word chosen, the call's parameters,

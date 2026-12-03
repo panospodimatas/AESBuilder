@@ -141,6 +141,11 @@ static void lines(const char *buf, int n)
     }
 }
 
+void build_message(const char *line)
+{
+    add(line, NULL, 0, 0, -1);
+}
+
 static void run_program(void)
 {
     char cmd[AB_PATH * 2], exe[AB_PATH];
@@ -173,8 +178,13 @@ static void finished(int code)
         add(t, NULL, 0, 0, -1);
         ab_trace("build: ok, %d warnings", g_warnings);
         ab_status("Built");
-        if (g_then_run)
+        if (g_then_run == 2) {
+            char exe[AB_PATH];
+            snprintf(exe, sizeof(exe), "%s\\%s", g_dir, g_output);
+            debug_launch(exe, g_dir);
+        } else if (g_then_run) {
             run_program();
+        }
     } else {
         snprintf(t, sizeof(t), "Build failed: %d errors, %d warnings", g_errors ? g_errors : 1, g_warnings);
         add(t, NULL, 0, 0, -1);
@@ -440,9 +450,9 @@ void build_start(int then_run)
     ab_update();
 }
 
-void build_run(void)
+void build_run(int debug)
 {
-    build_start(1);
+    build_start(debug ? 2 : 1);
 }
 
 void build_open_message(int i)

@@ -87,6 +87,11 @@ the web as AES Everywhere's shells arrive (its phases A7 to A10).
   tool bar with Windows 64-bit and Debug/Release (Debug: `-O0 -g`); the Messages pane shown when building; C++Builder's
   menus and keys (F9, Ctrl+F9, Shift+F9, F11, F12, Alt+F12, Alt+Up Find Declaration, Alt+G, Ctrl+Space). Refactor,
   Component and Tools menus come with their commands. Test `ui`.
+- **B6** done 2026-12-03 (branch `b6`): `src\dap.c` (DAP over lldb-dap), `debug.c` (F9 debugs: breakpoints by F5 or the
+  gutter, the execution point, Step Over/Trace Into/Run Until Return, Pause, Reset; the Debug pane with Local
+  Variables as a tree, Call Stack and Breakpoints; the program's output in the Messages). Needs TCodeEdit's margin
+  click (`codeedit` 551b8c1). Tests: debug, debug-pause, debug-keys. Not yet: watches, conditions on breakpoints,
+  Run to Cursor (F4), evaluating on hover, breakpoints kept between sessions.
 
 The Object Inspector wants a grid and the Structure view a tree view: AESXCL's A3c brings
 `TStringGrid`, `TValueListEditor` and `TTreeView`. Until then B3 uses list boxes and edit fields.

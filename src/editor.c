@@ -11,6 +11,7 @@
 #include "ab.h"
 #include "designer.h"
 #include "intel.h"
+#include <Scintilla.h>
 
 struct page {
     AxControl *sheet, *body, *tabs, *status;
@@ -106,6 +107,16 @@ static void status(struct page *p)
         ax_set_caption(p->status, t);
 }
 
+/* the editor's notifications: clangd's (typed characters, the mouse resting), the debugger's (the gutter) */
+static void CodeNotify(AxControl *c, int code, intptr_t a, intptr_t b, void *data)
+{
+    (void)data;
+    if (code == SCN_MARGINCLICK)
+        debug_margin_click(c, a);
+    else
+        intel_notify(c, code, a, b);
+}
+
 static void CodeStatus(AxControl *s, void *d)
 {
     (void)d;
@@ -174,7 +185,9 @@ static int load_code(struct page *p)
     p->code = code;
     ax_set_visible(code, p->view == 0);
     ax_on_status_change(code, CodeStatus, NULL);
+    ax_code_on_notify(code, CodeNotify, NULL);
     intel_open(code, p->code_path);
+    debug_code_opened(code, p->code_path);
     ab_trace("open: %s, %d lines", path_name(p->code_path), ax_code_line_count(code));
     return 0;
 }
@@ -288,8 +301,10 @@ static void free_page(struct page *p)
     *p = P[--np];
     if (dz)
         panes_show(NULL, DZ_MODEL);
-    if (code)
+    if (code) {
         intel_close(code);
+        debug_code_closed(code);
+    }
     ax_free(sheet);
     designer_free(dz);
 }

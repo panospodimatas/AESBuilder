@@ -64,7 +64,7 @@ void editor_mark_clear(void);
 /* build.c */
 void build_init(AxControl *messages);
 void build_start(int then_run);             /* save all, compile; then_run: the program started when it built */
-void build_run(void);                       /* the program, built if it changed */
+void build_run(int debug);                  /* the program built, then run (debug: under the debugger) */
 int build_busy(void);
 int build_gen(void);                        /* the project's forms as C, not built (for clangd) */
 void build_open_message(int i);             /* the file at the message's line */
@@ -124,8 +124,29 @@ AxControl *dock_pane(AxControl *parent, const char *name, const char *title, int
 void dock_show(const char *name, int on);
 int dock_shown(const char *name);
 void dock_set_title(const char *name, const char *title);
+void dock_set_floor(AxControl *c);         /* bottom panes shown go above it (the status bar) */
 int ab_debug_config(void);                  /* the tool bar's configuration: Debug (else Release) */
 int editor_toggle_unit(void);               /* F12: a unit's form, or a form's unit */
+
+/* debug.c: the integrated debugger (lldb-dap) */
+void debug_init(AxControl *client);
+void debug_launch(const char *exe, const char *dir);
+int debug_active(void);
+int debug_paused(void);
+void debug_continue(void);
+void debug_step(int kind);                  /* 0 over (F8), 1 into (F7), 2 until return (Shift+F8) */
+void debug_pause(void);
+void debug_reset(void);
+void debug_toggle_breakpoint(void);
+void debug_toggle_line(AxControl *code, int line);
+void debug_margin_click(AxControl *code, intptr_t pos);
+void debug_code_opened(AxControl *code, const char *path);
+void debug_code_closed(AxControl *code);
+void debug_show(int tab);
+void debug_quit(void);
+void debug_expand(const char *name);       /* (tests) a local variable opened */
+void build_message(const char *line);       /* a line in the Messages */
+void intel_notify(AxControl *c, int code, intptr_t a, intptr_t b);
 
 /* script.c: AESB_SCRIPT, the tests' steps */
 void script_init(void);

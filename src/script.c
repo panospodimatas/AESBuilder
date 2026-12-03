@@ -10,6 +10,7 @@
  *   quit             the main form closed
  *   newproject:DIR|NAME  a new project made there (as File > New Project does) and opened
  *   waitintel        until clangd has answered (ready, the changes' diagnostics, the requests), 30 s at most
+ *   waitstop         until the debugged program stops (or its session ends);  waitend  until the session ends
  *   autocomplete     the completion list's chosen word put in (as Return does);  line  the caret's line traced
  * the form designer's (the page shown):
  *   tool:CLASS       the Palette's class clicked (paldbl:CLASS double clicked: dropped)
@@ -69,6 +70,17 @@ static void step_held(void)
         return;
     if (!end && !strncmp(step, "waitbuild", 9) && build_busy())
         return;
+    static long long debug_since;
+    int stop_wait = !strncmp(step, "waitstop", 8) && debug_active() && !debug_paused();
+    int end_wait = !strncmp(step, "waitend", 7) && debug_active();
+    if (stop_wait || end_wait) {
+        if (!debug_since)
+            debug_since = now_ms();
+        if (now_ms() - debug_since < 40000)
+            return;
+        ab_trace("%s: gave up", stop_wait ? "waitstop" : "waitend");
+    }
+    debug_since = 0;
     static long long intel_since;
     if (!strncmp(step, "waitintel", 9) && intel_busy()) {
         if (!intel_since)
@@ -111,6 +123,8 @@ static void step_held(void)
         build_open_message(atoi(step + 4));
     else if (!strcmp(step, "state"))
         state();
+    else if (!strncmp(step, "expand:", 7))
+        debug_expand(step + 7);
     else if (!strcmp(step, "autocomplete")) {
         if (c && ax_code_send(c, SCI_AUTOCACTIVE, 0, 0))
             ax_code_send(c, SCI_AUTOCCOMPLETE, 0, 0);

@@ -171,9 +171,9 @@ static void request_signature(struct doc *d)
 }
 
 /* what the editor says: a character typed (completions, the call's parameters), the mouse resting (a message) */
-static void CodeNotify(AxControl *c, int code, intptr_t a, intptr_t b, void *data)
+void intel_notify(AxControl *c, int code, intptr_t a, intptr_t b)
 {
-    (void)b, (void)data;
+    (void)b;
     struct doc *d = doc_of(c);
     if (!d || !lsp_ready(g_lsp))
         return;
@@ -229,7 +229,6 @@ void intel_open(AxControl *code, const char *path)
     d->version = 1;
     indicators(code);
     ax_on_change(code, CodeChange, NULL);
-    ax_code_on_notify(code, CodeNotify, NULL);
     JBuf b = { 0 };
     jb_add(&b, "{\"textDocument\":{\"uri\":");
     jb_str(&b, d->uri);
