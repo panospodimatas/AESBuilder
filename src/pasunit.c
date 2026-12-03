@@ -201,14 +201,74 @@ static void handlers(const XfmObj *o, struct handler *h, int *n)
         handlers(o->kids[i], h, n);
 }
 
-static void fields(const XfmObj *o, struct buf *b)
+/* o is an element of a control array (opt_1 with Index = 1): its array's name in base, its index */
+static int array_of(const XfmObj *o, char *base, size_t n, int *index)
+{
+    const char *ix = xfm_get(o, "Index"), *us = strrchr(o->name, '_');
+    if (!ix || !us || us == o->name || atoi(ix) < 0 || strcmp(us + 1, ix))
+        return 0;                           /* (the suffix only when it is the element's Index, as gxPascal reads it) */
+    snprintf(base, n, "%.*s", (int)(us - o->name), o->name);
+    *index = atoi(ix);
+    return 1;
+}
+
+/* the highest Index of base's elements under o */
+static int array_top(const XfmObj *o, const char *base)
+{
+    int top = -1;
+    for (int i = 0; i < o->nkids; i++) {
+        char b[64];
+        int k;
+        if (array_of(o->kids[i], b, sizeof(b), &k) && !_stricmp(b, base) && k > top)
+            top = k;
+        int t = array_top(o->kids[i], base);
+        if (t > top)
+            top = t;
+    }
+    return top;
+}
+
+/* the class's fields: a component one, a control array one array field (opt: array[0..2] of TRadioButton), at
+ * its first element */
+static void fields_of(const XfmObj *root, const XfmObj *o, struct buf *b, struct buf *done)
 {
     for (int i = 0; i < o->nkids; i++) {
-        char t[200];
-        snprintf(t, sizeof(t), "    %s: %s;\r\n", o->kids[i]->name, o->kids[i]->cls);
-        puts_(b, t);
-        fields(o->kids[i], b);
+        const XfmObj *k = o->kids[i];
+        char t[300], base[64];
+        int index;
+        if (array_of(k, base, sizeof(base), &index)) {
+            char mark[80];
+            snprintf(mark, sizeof(mark), "|%s|", base);
+            if (!done->s || !strstr(done->s, mark)) {
+                snprintf(t, sizeof(t), "    %s: array[0..%d] of %s;\r\n", base, array_top(root, base), k->cls);
+                puts_(b, t);
+                puts_(done, mark);
+            }
+        } else {
+            snprintf(t, sizeof(t), "    %s: %s;\r\n", k->name, k->cls);
+            puts_(b, t);
+        }
+        fields_of(root, k, b, done);
     }
+}
+
+static void fields(const XfmObj *o, struct buf *b)
+{
+    struct buf done = { 0 };
+    fields_of(o, o, b, &done);
+    free(done.s);
+}
+
+/* the designer's namer for a Pascal form: a control array's elements share one handler (optClick; Delphi's handlers
+ * have no Index: Sender tells them apart); 0 the designer's own name for the rest */
+int pas_handler_name(const XfmObj *o, const char *event, char *out, size_t n)
+{
+    char base[64];
+    int index;
+    if (!o->parent || !array_of(o, base, sizeof(base), &index))
+        return 0;
+    snprintf(out, n, "%s%s", base, event + 2);
+    return 1;
 }
 
 /* the units the form's classes need, not yet in the uses list (from..to): added to b, comma first */

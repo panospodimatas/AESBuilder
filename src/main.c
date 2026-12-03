@@ -563,7 +563,9 @@ static void command_held(const char *n)
 /* a new handler's name: VB6's for a Basic form (Button1_Click), else the designer's Delphi one */
 static int HandlerName(Designer *dz, const XfmObj *o, const char *event, char *out, size_t n)
 {
-    return bas_unit(designer_path(dz)) && bas_handler_name(o, event, out, n);
+    if (bas_unit(designer_path(dz)))
+        return bas_handler_name(o, event, out, n);
+    return pas_unit(designer_path(dz)) && pas_handler_name(o, event, out, n);
 }
 
 static void HandlerNamed(Designer *dz, const char *event, const char *handler)

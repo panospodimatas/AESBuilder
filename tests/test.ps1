@@ -388,5 +388,29 @@ Invoke-Case 'pascal-debug' ("open:$d\Hello.axproj;open:$d\Unit1.pas;goto:$line;c
     "stack: Unit1__TForm1__FormCreate (Unit1.pas:$line)", '~, n = 21', "debug: at Unit1.pas:$($line + 1)", '~, n = 42',
     'output: n = 42', 'debug: exited 0', 'debug: ended', 'ended')
 
+# a control array in a Pascal form (opt_0, opt_1 with Index): one array field opt: array[0..1] of TRadioButton, the
+# elements' shared handler optClick; built and run, the button's handler reads opt[1]
+Remove-Item "$t\q4" -Recurse -Force -ErrorAction SilentlyContinue
+Invoke-Case 'pascal-arrays-new' "newproject:$t\q4|Hello|pascal;quit" @('project: Hello, 3 files', 'ended')
+$x = (Get-Content "$t\q4\Unit1.xfm" -Raw).Replace("`r`nend`r`n", ("`r`n  object opt_0: TRadioButton`r`n    Left = 24`r`n    Top = 48`r`n    Width = 80`r`n    Height = 20`r`n" +
+    "    Caption = 'Small'`r`n    Index = 0`r`n  end`r`n  object opt_1: TRadioButton`r`n    Left = 112`r`n    Top = 48`r`n    Width = 80`r`n" +
+    "    Height = 20`r`n    Caption = 'Large'`r`n    Index = 1`r`n  end`r`nend`r`n"))
+Set-Content "$t\q4\Unit1.xfm" $x -NoNewline -Encoding ascii
+Invoke-Case 'pascal-arrays' ("open:$t\q4\Hello.axproj;open:$t\q4\Unit1.xfm;sel:opt_1;dz:dbl;open:$t\q4\Unit1.xfm;sel:opt_0;dz:dbl;" +
+    "open:$t\q4\Unit1.pas;replace:Label1.Caption := 'Hello from Hello'\;|WriteLn('clicked: ', opt[1].Name, ' ', opt[1].Caption)\; Halt(0)\;;" +
+    "cmd:SaveAll;cmd:Build;waitbuild;quit") @(
+    'set: OnClick = optClick', 'stub: TForm1.optClick made in Unit1.pas, line 33', 'handler: opt_0.OnClick = optClick',
+    'stub: TForm1.optClick there in Unit1.pas, line 33', 'replaced: 1', 'saved: Unit1.xfm', 'saved: Unit1.pas',
+    'build: ok, 0 warnings', 'ended')
+$u = Get-Content "$t\q4\Unit1.pas" -Raw
+if ($u.Contains("    opt: array[0..1] of TRadioButton;`r`n    procedure Button1Click(Sender: TObject);`r`n    procedure optClick(Sender: TObject);") -and
+    -not $u.Contains('opt_0:')) { Write-Host 'PASS pascal-arrays-unit' } else { Write-Host "FAIL pascal-arrays-unit: [$u]"; $failed++ }
+$env:AESW_INJECT = 'wait:1500;clickw:160,94;wait:800'
+$p = Start-Process "$t\q4\Hello.exe" -PassThru -WorkingDirectory "$t\q4" -RedirectStandardOutput "$t\q4.run" -RedirectStandardError "$t\q4.err"
+$ended = $p.WaitForExit(20000); if (-not $ended) { $p.Kill() }
+Remove-Item Env:AESW_INJECT
+$o = Get-Content "$t\q4.run" -Raw
+if ($ended -and $o -and $o.Contains('clicked: opt1 Large')) { Write-Host 'PASS pascal-arrays-run' } else { Write-Host "FAIL pascal-arrays-run: [$o]"; $failed++ }
+
 if ($failed) { Write-Host "$failed failed"; exit 1 }
 Write-Host 'all passed'

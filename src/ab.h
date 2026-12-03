@@ -144,6 +144,7 @@ int bas_new_project(const char *dir, const char *name, char *out, size_t n);    
 /* pasunit.c: Pascal forms, as Delphi keeps them (Unit1.pas beside Unit1.xfm, the program Project1.dpr) */
 int pas_unit(const char *form_path);        /* the form's unit is Pascal */
 const char *pas_params(const char *event);
+int pas_handler_name(const struct XfmObj *o, const char *event, char *out, size_t n);  /* a control array's: optClick */
 int pas_sync_unit(const char *form_path, const struct XfmObj *root);    /* the class's published part, the uses */
 int pas_add_handler(const char *form_path, const struct XfmObj *root, const char *event, const char *handler);
 int pas_new_unit(const char *form_path, const char *form);

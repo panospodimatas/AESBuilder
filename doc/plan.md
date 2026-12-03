@@ -125,7 +125,7 @@ the web as AES Everywhere's shells arrive (its phases A7 to A10).
   `.pas` is among its files: built by `gen\build-pascal.cmd` (gxpascal on the `.dpr` into `gen\pascal`, then clang
   with libgxpgui, libnprt and AESXCL; tools as Basic's until A5e). The debugger works on `.pas` lines (gxpascal's
   `#line`s; `Self`, `Sender` and the locals). Tests: pascal-project, pascal-unit, pascal-run, pascal-stubs(-file),
-  pascal-debug. Not yet: control arrays in the class (gxPascal's array fields), code help for Pascal.
+  pascal-debug, pascal-arrays (a control array: one field `opt: array[0..1] of TRadioButton`, its elements' shared `optClick`; gxPascal binds `opt_k` with `Index = k` to `opt[k]`). Not yet: code help for Pascal.
 
 The Object Inspector wants a grid and the Structure view a tree view: AESXCL's A3c brings
 `TStringGrid`, `TValueListEditor` and `TTreeView`. Until then B3 uses list boxes and edit fields.
