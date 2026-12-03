@@ -4,7 +4,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <ctype.h>
 #include "dclass.h"
+#include "xfm.h"
 #include "axcode.h"
 
 /* setters whose AESXCL calls take another shape */
@@ -12,9 +14,27 @@ static void set_password_char(AxControl *c, int v) { ax_set_password_char(c, (ui
 static void set_lines(AxControl *c, const char *s) { ax_set_text(c, s); }
 static void set_bevel_style(AxControl *c, int v) { ax_set_bevel_style(c, v); }
 
-#define P_END { NULL, 0, NULL, NULL, NULL, NULL, NULL }
+#define P_END { NULL, 0, NULL, NULL, NULL, NULL, NULL, 0 }
+
+/* the VCL's colour names (Delphi's TColor constants), the Inspector's list */
+#define COLORS "clBlack clMaroon clGreen clOlive clNavy clPurple clTeal clGray clSilver clRed clLime clYellow clBlue " \
+    "clFuchsia clAqua clWhite clMoneyGreen clSkyBlue clCream clMedGray clScrollBar clBackground clActiveCaption " \
+    "clInactiveCaption clMenu clWindow clWindowFrame clMenuText clWindowText clCaptionText clHighlight " \
+    "clHighlightText clBtnFace clBtnShadow clGrayText clBtnText clBtnHighlight clInfoText clInfoBk"
+
+/* Font and Color (A6b), set by name through AESXCL's members: a control's, then a form's */
+#define FONT_PROPS(color_def) \
+    { "Color", PT_COLOR, COLORS, color_def, NULL, NULL, NULL, 1 }, \
+    { "Font.Color", PT_COLOR, COLORS, "clWindowText", NULL, NULL, NULL, 1 }, \
+    { "Font.Height", PT_INT, NULL, "", NULL, NULL, NULL, 1 }, \
+    { "Font.Name", PT_STR, NULL, "", NULL, NULL, NULL, 1 }, \
+    { "Font.Size", PT_INT, NULL, "", NULL, NULL, NULL, 1 }, \
+    { "Font.Style", PT_SET, "fsBold fsItalic fsUnderline fsStrikeOut", "[]", NULL, NULL, NULL, 1 }
 
 const PropDef dc_common[] = {
+    FONT_PROPS(""),
+    { "ParentColor", PT_BOOL, NULL, "False", NULL, NULL, NULL, 1 },
+    { "ParentFont", PT_BOOL, NULL, "True", NULL, NULL, NULL, 1 },
     { "Left", PT_INT, NULL, "", NULL, NULL },
     { "Top", PT_INT, NULL, "", NULL, NULL },
     { "Width", PT_INT, NULL, "", NULL, NULL },
@@ -35,6 +55,7 @@ const PropDef dc_focus[] = {
 };
 
 const PropDef dc_form[] = {
+    FONT_PROPS("clBtnFace"),
     { "Left", PT_INT, NULL, "0", NULL, NULL, "ax_set_left" },
     { "Top", PT_INT, NULL, "0", NULL, NULL, "ax_set_top" },
     { "Caption", PT_STR, NULL, "", NULL, NULL, "ax_set_caption" },
@@ -54,6 +75,7 @@ static const PropDef p_label[] = {
     { "Caption", PT_STR, NULL, "", NULL, ax_set_caption },
     { "Alignment", PT_ENUM, "taLeftJustify taRightJustify taCenter", "taLeftJustify", ax_set_alignment, NULL },
     { "AutoSize", PT_BOOL, NULL, "True", ax_set_auto_size, NULL },
+    { "WordWrap", PT_BOOL, NULL, "False", NULL, NULL, NULL, 1 },
     P_END
 };
 static const PropDef p_button[] = {
@@ -68,6 +90,8 @@ static const PropDef p_edit[] = {
     { "ReadOnly", PT_BOOL, NULL, "False", ax_set_read_only, NULL },
     { "MaxLength", PT_INT, NULL, "0", ax_set_max_length, NULL },
     { "PasswordChar", PT_CHAR, NULL, "#0", set_password_char, NULL, "ax_set_password_char" },
+    { "Alignment", PT_ENUM, "taLeftJustify taRightJustify taCenter", "taLeftJustify", ax_set_alignment, NULL },
+    { "TextHint", PT_STR, NULL, "", NULL, NULL, NULL, 1 },
     P_END
 };
 static const PropDef p_check[] = {
@@ -111,6 +135,7 @@ static const PropDef p_combo[] = {
     { "Text", PT_STR, NULL, "", NULL, ax_set_text },
     { "Sorted", PT_BOOL, NULL, "False", ax_set_sorted, NULL },
     { "DropDownCount", PT_INT, NULL, "8", ax_set_drop_down_count, NULL },
+    { "TextHint", PT_STR, NULL, "", NULL, NULL, NULL, 1 },
     P_END
 };
 static const PropDef p_memo[] = {
@@ -120,6 +145,7 @@ static const PropDef p_memo[] = {
     { "ScrollBars", PT_ENUM, "ssNone ssHorizontal ssVertical ssBoth", "ssNone", ax_set_scroll_bars, NULL },
     { "WantReturns", PT_BOOL, NULL, "True", ax_set_want_returns, NULL },
     { "WantTabs", PT_BOOL, NULL, "False", ax_set_want_tabs, NULL },
+    { "TextHint", PT_STR, NULL, "", NULL, NULL, NULL, 1 },
     P_END
 };
 static const PropDef p_scrollbar[] = {
@@ -361,4 +387,79 @@ const PropDef *dc_prop(const ClassDef *cd, const char *name)
     struct find_ctx f = { name, NULL };
     dc_props(cd, find_one, &f);
     return f.found;
+}
+
+/* ---- by-name properties (A6b) ------------------------------------------------------------------------------ */
+
+int dc_color_ok(const char *t)
+{
+    if (!t || !*t)
+        return 0;
+    if (t[0] == 'c' && t[1] == 'l') {
+        size_t k = strlen(t);
+        for (const char *p = COLORS; *p;) {
+            size_t n = strcspn(p, " ");
+            if (n == k && !_strnicmp(p, t, k))
+                return 1;
+            p += n;
+            while (*p == ' ')
+                p++;
+        }
+        return 0;
+    }
+    const char *s = t + (*t == '$' || *t == '-');
+    if (!*s)
+        return 0;
+    for (; *s; s++)
+        if (t[0] == '$' ? !isxdigit((unsigned char)*s) : !isdigit((unsigned char)*s))
+            return 0;
+    return 1;
+}
+
+int dc_member_value(const PropDef *p, const char *text, AxValue *v, char *buf, size_t n)
+{
+    memset(v, 0, sizeof(*v));
+    switch (p->type) {
+    case PT_BOOL:
+        v->type = AXV_BOOL;
+        v->i = !_stricmp(text, "True");
+        return 0;
+    case PT_INT:
+        v->type = AXV_INT;
+        v->i = strtoll(text, NULL, 10);
+        return 0;
+    case PT_COLOR:                          /* a name as a string, a number as Delphi's TColor ($00BBGGRR) */
+        if (!dc_color_ok(text))
+            return -1;
+        if (text[0] == 'c') {
+            v->type = AXV_STR;
+            snprintf(buf, n, "%s", text);
+            v->s = buf;
+        } else {
+            v->type = AXV_INT;
+            v->i = text[0] == '$' ? (long long)(int32_t)strtoul(text + 1, NULL, 16) : strtoll(text, NULL, 10);
+        }
+        return 0;
+    case PT_STR: {
+        char *s = xfm_unquote(text);
+        snprintf(buf, n, "%s", s ? s : "");
+        free(s);
+        v->type = AXV_STR;
+        v->s = buf;
+        return 0;
+    }
+    default:                                /* a set ("[fsBold, fsItalic]"), an enum's name: their text */
+        snprintf(buf, n, "%s", text);
+        v->type = AXV_STR;
+        v->s = buf;
+        return 0;
+    }
+}
+
+void dc_apply_member(AxControl *c, const PropDef *p, const char *text)
+{
+    AxValue v;
+    char buf[512];
+    if (!dc_member_value(p, text, &v, buf, sizeof(buf)))
+        ax_member_set(c, p->name, NULL, 0, &v);
 }

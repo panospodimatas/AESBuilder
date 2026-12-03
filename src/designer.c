@@ -159,6 +159,12 @@ static unsigned first_cp(const char *s)
 static void apply_one(const PropDef *p, void *data)
 {
     struct apply_ctx *a = data;
+    if (p->member) {                        /* (A6b: Font, Color ... by name; only what the .xfm says) */
+        const char *m = xfm_get(a->o, p->name);
+        if (m)
+            dc_apply_member(a->c, p, m);
+        return;
+    }
     if (!p->set_int && !p->set_str)
         return;
     const char *v = xfm_get(a->o, p->name);
@@ -203,6 +209,12 @@ static void apply_one(const PropDef *p, void *data)
         break;
     }
     }
+}
+
+static void apply_member(const PropDef *p, void *data)
+{
+    if (p->member)
+        apply_one(p, data);
 }
 
 static void add_live(Designer *dz, XfmObj *o, AxControl *c)
@@ -276,6 +288,15 @@ static void rebuild(Designer *dz)
     dz->nlive = 0;
     ax_repaint(dz->title);                  /* (its caption: the title bar paints the form's) */
     frame_size(dz, client_w(dz), client_h(dz));
+    /* the form's own Color and Font on the surface (its controls take its font, as ParentFont says) */
+    ax_set_color(dz->surface, AX_CLNONE);
+    ax_set_font_color(dz->surface, AX_CLNONE);
+    ax_set_parent_font(dz->surface, 1);
+    const ClassDef *fcd = designer_class(dz->root);
+    if (fcd) {
+        struct apply_ctx a = { dz->root, dz->surface };
+        dc_props(fcd, apply_member, &a);
+    }
     build(dz, dz->root, dz->surface);
     /* the selection: only what is still there */
     int k = 0;
@@ -887,9 +908,27 @@ static int set_prop(Designer *dz, const char *name, const char *value, char *err
                 return -1;
             }
         }
+        if (p && p->type == PT_COLOR && value && !dc_color_ok(value)) {
+            snprintf(err, nerr, "'%s' is not a colour (clRed, clBtnFace ... or $00BBGGRR)", value);
+            dz->nundo--;
+            free(dz->undo[dz->nundo]);
+            return -1;
+        }
         if (value && p && p->def && *p->def && !strcmp(value, p->def) && p->type != PT_STR)
             value = NULL;                   /* the default: not written */
         xfm_set(o, name, value);
+        /* as Delphi does: a font or colour of its own is no longer its parent's, and the parent's again drops it */
+        if (cd && o->parent && value && !strncmp(name, "Font.", 5) && dc_prop(cd, "ParentFont"))
+            xfm_set(o, "ParentFont", "False");
+        if (cd && o->parent && value && !strcmp(name, "Color") && dc_prop(cd, "ParentColor"))
+            xfm_set(o, "ParentColor", NULL);
+        if (!strcmp(name, "ParentFont") && !value) {
+            static const char *const fp[] = { "Font.Color", "Font.Height", "Font.Name", "Font.Size", "Font.Style" };
+            for (int k = 0; k < 5; k++)
+                xfm_set(o, fp[k], NULL);
+        }
+        if (!strcmp(name, "ParentColor") && value && !_stricmp(value, "True"))
+            xfm_set(o, "Color", NULL);
     }
     ab_trace("set: %s = %s", name, value ? value : "(default)");
     changed(dz);

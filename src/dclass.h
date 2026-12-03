@@ -8,7 +8,8 @@
 
 #include "aesxcl.h"
 
-enum { PT_INT, PT_STR, PT_BOOL, PT_ENUM, PT_SET, PT_STRINGS, PT_CHAR, PT_EVENT };
+enum { PT_INT, PT_STR, PT_BOOL, PT_ENUM, PT_SET, PT_STRINGS, PT_CHAR, PT_EVENT,
+       PT_COLOR };                      /* a TColor: clRed, clBtnFace ..., or $00BBGGRR (Delphi's order) */
 
 typedef struct PropDef {
     const char *name;
@@ -19,6 +20,8 @@ typedef struct PropDef {
     void (*set_str)(AxControl *c, const char *s);   /* strings, lists of strings ('\n' between) */
     const char *c_set;              /* the generated code's setter when it is not the live one (or there is no live
                                      * one: Default, Visible, TabOrder, a timer's Interval, a form's Caption) */
+    int member;                     /* set by its name through AESXCL's ax_member_set (Font.*, Color, ParentFont,
+                                     * TextHint, WordWrap: A6b), in the designer and in the generated code */
 } PropDef;
 
 typedef struct ClassDef {
@@ -44,6 +47,10 @@ const ClassDef *dc_find(const char *cls);   /* NULL: not known (a form's own cla
 int dc_enum_value(const PropDef *p, const char *name);     /* its number; -1 not one */
 const char *dc_enum_name(const PropDef *p, int v, char *out, size_t n);
 int dc_set_value(const PropDef *p, const char *text);      /* "[akLeft, akTop]" -> flags */
+int dc_color_ok(const char *text);                         /* a colour's text: a cl name, $hex or a number */
+/* a by-name property's .xfm text as AESXCL's value (strings unquoted into buf); 0 done */
+int dc_member_value(const PropDef *p, const char *text, AxValue *v, char *buf, size_t n);
+void dc_apply_member(AxControl *c, const PropDef *p, const char *text);    /* ax_member_set with it */
 
 /* each property a class has, in the Object Inspector's order (by name); fn called for each */
 void dc_props(const ClassDef *cd, void (*fn)(const PropDef *p, void *data), void *data);

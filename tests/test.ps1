@@ -134,6 +134,26 @@ Set-Content "$t\f4\Unit1.dfm" "object Form1: TForm1`r`n  Caption = 'From Delphi'
 Invoke-Case 'delphi-dfm' "open:$t\f4\Unit1.dfm;insp:Caption;quit" @(
     'open: Unit1.dfm, the form Form1 with 1 components, its client at 311,98', 'insp: Caption = From Delphi', 'ended')
 
+# fonts and colours (A6b): a button's bold 12 pt, an edit's ground and ink and its TextHint, a check box's font
+# name, the form's Color; ParentFont = False written beside an own font, as Delphi does; a colour that is not one
+# refused; the .xfm saved, the form built as C (each set by its name)
+Remove-Item "$t\f5" -Recurse -Force -ErrorAction SilentlyContinue
+Copy-Item "$root\tests\forms" "$t\f5" -Recurse
+Invoke-Case 'designer-fonts' ("open:$t\f5\Hello.axproj;open:$t\f5\Form1.xfm;sel:Button1;prop:Font.Style=[fsBold];prop:Font.Size=12;" +
+    "insp:ParentFont;sel:Edit1;prop:Color=clYellow;prop:Font.Color=`$000000FF;prop:TextHint=Type here;prop:Color=pink;insp:Color;" +
+    "sel:CheckBox1;prop:Font.Name=Consolas;sel:Form1;prop:Color=clInfoBk;cmd:SaveAll;cmd:Build;waitbuild;quit") @(
+    'set: Font.Style = [fsBold]', 'set: Font.Size = 12', 'insp: ParentFont = False', 'set: Color = clYellow',
+    'set: Font.Color = $000000FF', "set: TextHint = 'Type here'",
+    "inspector: 'pink' is not a colour (clRed, clBtnFace ... or `$00BBGGRR)", 'insp: Color = clYellow',
+    "set: Font.Name = 'Consolas'", 'set: Color = clInfoBk', 'saved: Form1.xfm', 'build: ok, 0 warnings', 'ended')
+$f = Get-Content "$t\f5\Form1.xfm" -Raw
+$g = Get-Content "$t\f5\gen\Form1_xfm.c" -Raw -ErrorAction SilentlyContinue
+$want = @("Color = clYellow`r`n    Font.Color = `$000000FF`r`n    ParentFont = False`r`n    TextHint = 'Type here'", "Font.Style = [fsBold]",
+    "Font.Size = 12", "Font.Name = 'Consolas'", "  Color = clInfoBk")
+$bad = @($want | Where-Object { -not $f.Contains($_) })
+if (-not $bad.Count -and $g -and $g.Contains('ax_member_set(Form1.Button1, "Font.Style", NULL, 0, &v)')) { Write-Host 'PASS designer-fonts-file' }
+else { Write-Host "FAIL designer-fonts-file: $($bad -join ' | ')"; $failed++ }
+
 # ---- B4: forms as C ----
 # a new project (a forms program: main.c, Form1.xfm, Form1.c), built: its form made as C in gen
 Remove-Item "$t\p5" -Recurse -Force -ErrorAction SilentlyContinue

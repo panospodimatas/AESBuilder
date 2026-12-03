@@ -238,7 +238,8 @@ static void place_editors(void)
     int y = ax_top(Grid) + (g_sel - g_top) * RH, x = ax_left(Grid) + g_div + 1, w = ax_width(Grid) - g_div - 1;
     char v[400];
     shown_value(r, v, sizeof(v));
-    int list = r->event || (r->p && (r->p->type == PT_ENUM || r->p->type == PT_BOOL));
+    int list = r->event || (r->p && (r->p->type == PT_ENUM || r->p->type == PT_BOOL || r->p->type == PT_COLOR));
+    int typed = r->event || (r->p && r->p->type == PT_COLOR);     /* (a list that takes typing too: $00BBGGRR) */
     if (r->p && r->p->type == PT_STRINGS) {
         ax_set_bounds(EdMore, x + w - 22, y + 1, 21, RH - 2);
         ax_set_visible(EdMore, 1);
@@ -255,7 +256,7 @@ static void place_editors(void)
                 if (e[0] && strcmp(e, "-"))
                     ax_items_add(EdList, e);
         }
-        ax_set_style(EdList, r->event ? AX_CSDROPDOWN : AX_CSDROPDOWNLIST);
+        ax_set_style(EdList, typed ? AX_CSDROPDOWN : AX_CSDROPDOWNLIST);
         ax_set_bounds(EdList, x + (is_bool(r) ? 18 : 0), y, w - (is_bool(r) ? 18 : 0), RH + 2);
         ax_set_text(EdList, v);
         ax_set_item_index(EdList, ax_items_index_of(EdList, v));

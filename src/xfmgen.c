@@ -189,6 +189,20 @@ static void prop_call(struct gen *g, const XfmObj *o, const PropDef *p, const ch
     const char *v = xfm_get(o, p->name);
     if (!v)
         return;
+    if (p->member) {                        /* (A6b: by its name, as the designer sets it) */
+        AxValue mv;
+        char buf[512];
+        if (dc_member_value(p, v, &mv, buf, sizeof(buf)))
+            return;
+        say(&g->c, "    { AxValue v = { %s, %lldLL, 0, ", mv.type == AXV_STR ? "AXV_STR" : mv.type == AXV_BOOL ? "AXV_BOOL" : "AXV_INT",
+            mv.type == AXV_STR ? 0LL : mv.i);
+        if (mv.type == AXV_STR)
+            c_string(&g->c, mv.s);
+        else
+            say(&g->c, "NULL");
+        say(&g->c, " }; ax_member_set(%s, \"%s\", NULL, 0, &v); }\n", who, p->name);
+        return;
+    }
     const char *fn = setter_name(p);
     if (!fn) {
         say(&g->c, "    /* %s = %s: not in AESXCL yet */\n", p->name, strchr(v, '\n') ? "(...)" : v);
