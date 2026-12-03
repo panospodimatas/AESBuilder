@@ -207,8 +207,11 @@ static int load_text(struct page *p, int hdr)
         ax_free(code);
         return -1;
     }
+    const char *ext = strrchr(path_name(path), '.');
     if (is_form(path))                      /* a form's text: coloured as Delphi's forms are */
         ax_code_set_language(code, AX_LANG_DFM);
+    else if (ext && (!_stricmp(ext, ".frm") || !_stricmp(ext, ".bas") || !_stricmp(ext, ".cls")))
+        ax_code_set_language(code, AX_LANG_BASIC);    /* VB6's code */
     *slot = code;
     ax_set_visible(code, p->view == (hdr ? 2 : 0));
     ax_on_status_change(code, CodeStatus, NULL);
@@ -384,7 +387,7 @@ static AxControl *open_held(const char *path)
         want = 1;
     } else {
         snprintf(unit, sizeof(unit), "%s", path);
-        if (e && (!_stricmp(e, ".c") || !_stricmp(e, ".cpp") || !_stricmp(e, ".h"))) {
+        if (e && (!_stricmp(e, ".c") || !_stricmp(e, ".cpp") || !_stricmp(e, ".h") || !_stricmp(e, ".frm"))) {
             with_ext(path, ".xfm", form, sizeof(form));     /* a unit: its form, if it has one */
             if (!exists(form))
                 with_ext(path, ".dfm", form, sizeof(form));

@@ -49,7 +49,7 @@ void ab_status(const char *s)
 static int is_unit(const char *f)
 {
     const char *e = strrchr(path_name(f), '.');
-    return e && (!_stricmp(e, ".c") || !_stricmp(e, ".cpp"));
+    return e && (!_stricmp(e, ".c") || !_stricmp(e, ".cpp") || !_stricmp(e, ".frm"));
 }
 
 static int same_base(const char *a, const char *b)
@@ -263,8 +263,8 @@ static const char *start_dir(void)
 int ab_new_project(const char *dir, const char *name, int lang)
 {
     char path[AB_PATH];
-    if (lang == 1) {
-        if (cpp_new_project(dir, name, path, sizeof(path)))
+    if (lang == 1 || lang == 2) {
+        if ((lang == 1 ? cpp_new_project : bas_new_project)(dir, name, path, sizeof(path)))
             return -1;
     } else {
         AbProject *p = project_create(dir, name);
@@ -449,8 +449,8 @@ static void command_held(const char *n)
             return;
         }
     }
-    if (!strcmp(n, "NewProject") || !strcmp(n, "NewProjectCpp"))
-        new_project(!strcmp(n, "NewProjectCpp"));
+    if (!strcmp(n, "NewProject") || !strcmp(n, "NewProjectCpp") || !strcmp(n, "NewProjectBasic"))
+        new_project(!strcmp(n, "NewProjectCpp") ? 1 : !strcmp(n, "NewProjectBasic") ? 2 : 0);
     else if (!strcmp(n, "OpenProject")) {
         char path[AB_PATH];
         if (dlg_pick("Open Project", "*.axproj", start_dir(), path, sizeof(path)))
@@ -557,10 +557,18 @@ static void command_held(const char *n)
     ab_update();
 }
 
+/* a new handler's name: VB6's for a Basic form (Button1_Click), else the designer's Delphi one */
+static int HandlerName(Designer *dz, const XfmObj *o, const char *event, char *out, size_t n)
+{
+    return bas_unit(designer_path(dz)) && bas_handler_name(o, event, out, n);
+}
+
 static void HandlerNamed(Designer *dz, const char *event, const char *handler)
 {
     if (cpp_unit(designer_path(dz)))
         cpp_add_handler(designer_path(dz), designer_root(dz), event, handler);
+    else if (bas_unit(designer_path(dz)))
+        bas_add_handler(designer_path(dz), designer_root(dz), event, handler);
     else
         code_add_handler(designer_path(dz), designer_root(dz)->name, event, handler);
 }
@@ -599,6 +607,7 @@ static void menus(void)
     s = menu(m, "NewMenu", "&New");
     ax_set_image_index(item(s, "NewProject", "&Forms Application - C...", NULL), IC_PROJECT);
     ax_set_image_index(item(s, "NewProjectCpp", "Forms Application - C&++...", NULL), IC_PROJECT);
+    ax_set_image_index(item(s, "NewProjectBasic", "Forms Application - &Basic...", NULL), IC_PROJECT);
     ax_set_image_index(item(s, "NewForm", "F&orm...", NULL), IC_NEWFORM);
     ax_set_image_index(item(s, "NewFile", "&Unit...", "Ctrl+N"), IC_NEW);
     ax_set_image_index(item(m, "Open", "&Open...", "Ctrl+O"), IC_OPEN);
@@ -801,6 +810,7 @@ int main(int argc, char **argv)
     ax_set_align(Pages, AX_ALCLIENT);
     editor_init(Pages);
     designer_on_handler(HandlerNamed);
+    designer_on_name(HandlerName);
     build_init(Messages);
     dock_show("Messages", 0);              /* (shown when a build starts, as C++Builder's) */
     dock_show("Debug", 0);                 /* (shown when debugging starts) */

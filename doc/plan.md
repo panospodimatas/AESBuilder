@@ -103,6 +103,17 @@ the web as AES Everywhere's shells arrive (its phases A7 to A10).
   `aesxcl-c++` (no gen step: the forms are read at run time), clangd gets `clang++ -std=c++17 -fdeclspec`. The
   debugger joins a program's output into whole lines. Tests: cpp-project, cpp-header, cpp-run, cpp-stubs(-files),
   cpp-intel, cpp-debug.
+- **B7b** Basic done 2026-12-03 (branch `b7`), on gxBasic's `.xfm` forms (AES Everywhere a3 74af400; the user decided
+  2026-12-03 that gxBasic and gxPascal read `.xfm`, `.nform` dropped): File > New > Forms Application - Basic makes
+  `Form1.frm` (VB6's code: `Attribute VB_Name`, `Option Explicit`, `Button1_Click`) beside `Form1.xfm`; the first form
+  starts the program. `src\basunit.c`: the designer names handlers VB6's way (`Button1_Click`, `Form_Load` for the
+  form's OnCreate, `opt_Click(Index As Integer)` for a control array's `opt_1` with `Index`; KeyPress's `KeyAscii As
+  Integer`, MouseDown's VB6 parameters) through the designer's new namer hook, and writes the Subs in the `.frm`. A
+  project is Basic when a `.frm` or `.bas` is among its files: built by `gen\build-basic.cmd` (gxbasic into
+  `gen\basic`, then clang with gx's run time and AESXCL; until the SDK has `gxbasic.cmd` (A5e) the tools are the AES
+  Everywhere tree's `spike\out\lang`, `spike\out\gx` and `lang\src` beside the SDK). The debugger works on `.frm` lines
+  through gxbasic's `#line`s (locals by their Basic names). Tests: basic-project, basic-run, basic-stubs(-file),
+  basic-debug. Not yet: clangd-like help for Basic (no language server), VB6's `.frm` header written.
 
 The Object Inspector wants a grid and the Structure view a tree view: AESXCL's A3c brings
 `TStringGrid`, `TValueListEditor` and `TTreeView`. Until then B3 uses list boxes and edit fields.

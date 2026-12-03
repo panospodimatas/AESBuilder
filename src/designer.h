@@ -16,6 +16,9 @@ enum { DZ_SELECTION = 1, DZ_MODEL = 2, DZ_TOOL = 4 };
 void designer_listen(void (*fn)(Designer *dz, int what));
 /* a handler named (a double click, the Events): its code wanted (event "OnClick", handler "Button1Click") */
 void designer_on_handler(void (*fn)(Designer *dz, const char *event, const char *handler));
+/* a new handler's name for o's event; the namer gives the language's (1 named), else Delphi's Button1Click */
+void designer_on_name(int (*fn)(Designer *dz, const XfmObj *o, const char *event, char *out, size_t n));
+void designer_handler_name(Designer *dz, const XfmObj *o, const char *event, char *out, size_t n);
 const char *designer_path(const Designer *dz);
 
 Designer *designer_create(AxControl *sheet, const char *path, char *err, size_t nerr);

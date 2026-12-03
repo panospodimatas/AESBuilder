@@ -284,5 +284,52 @@ Invoke-Case 'cpp-debug' ("newproject:$t\c4|Hello|c++;open:$t\c4\Unit1.cpp;goto:1
     'debug: stopped, breakpoint', 'stack: TForm1::TForm1(TComponent*) (Unit1.cpp:14)', '~locals: this = 0x',
     'debug: at Unit1.cpp:15', 'debug: reset', 'debug: ended', 'ended')
 
+# ---- B7b: Basic (VB6's code in Form1.frm beside Form1.xfm, gxBasic) ----
+# a new Basic project (Form1.frm, Form1.xfm), its handler changed to say what it sees and end, built with gxbasic
+# and clang, run and its button clicked
+Remove-Item "$t\v1" -Recurse -Force -ErrorAction SilentlyContinue
+Invoke-Case 'basic-project' ("newproject:$t\v1|Hello|basic;state;" +
+    'replace:Label1.Caption = "Hello from Hello"|Debug.Print "clicked: Button1, Label1 "\; Label1.Caption: End;' +
+    "cmd:Build;waitbuild;quit") @(
+    'project: Hello, 2 files', 'open: Form1.frm, 7 lines', 'state: project Hello, 2 files, 1 pages, shown Form1.frm 1:1, modified 0',
+    'replaced: 1', 'saved: Form1.frm', 'build: started Hello.exe', 'build: ok, 0 warnings', 'ended')
+$env:AESW_INJECT = 'wait:1500;clickw:160,94;wait:800'
+$p = Start-Process "$t\v1\Hello.exe" -PassThru -WorkingDirectory "$t\v1" -RedirectStandardOutput "$t\v1.run" -RedirectStandardError "$t\v1.err"
+$ended = $p.WaitForExit(20000); if (-not $ended) { $p.Kill() }
+Remove-Item Env:AESW_INJECT
+$o = Get-Content "$t\v1.run" -Raw
+if ($ended -and $o -and $o.Contains('clicked: Button1, Label1 Press the button.')) { Write-Host 'PASS basic-run' } else { Write-Host "FAIL basic-run: [$o]"; $failed++ }
+
+# the designer names VB6's handlers: Label1_Click, Edit1_KeyPress(KeyAscii As Integer), Form_Load (the form's
+# double click), Button1_Click there already; the Subs in Form1.frm, the caret in each; then it builds
+Remove-Item "$t\v2" -Recurse -Force -ErrorAction SilentlyContinue
+Invoke-Case 'basic-stubs' ("newproject:$t\v2|Hello|basic;open:$t\v2\Form1.xfm;sel:Label1;dz:dbl;line;open:$t\v2\Form1.xfm;" +
+    "tool:TEdit;dz:click:24,50;prop:OnKeyPress=Edit1_KeyPress;open:$t\v2\Form1.xfm;sel:Button1;dz:dbl;state;cmd:ToggleUnit;" +
+    "sel:Form1;dz:dbl;cmd:SaveAll;cmd:Build;waitbuild;quit") @(
+    'open: Form1.xfm, the form Form1 with 2 components, its client at 311,98', 'set: OnClick = Label1_Click',
+    'stub: Label1_Click made in Form1.frm, line 8', 'goto: Form1.frm 9:5', 'line: 9 [    ]',
+    'stub: Edit1_KeyPress made in Form1.frm, line 12', 'stub: Button1_Click there in Form1.frm, line 4',
+    'state: project Hello, 2 files, 1 pages, shown Form1.frm 5:5 *, modified 2', 'toggle: Design',
+    'set: OnCreate = Form_Load', 'stub: Form_Load made in Form1.frm, line 16', 'saved: Form1.xfm', 'saved: Form1.frm',
+    'build: ok, 0 warnings', 'ended')
+$u = Get-Content "$t\v2\Form1.frm" -Raw
+if ($u.Contains("Private Sub Edit1_KeyPress(KeyAscii As Integer)`r`n    `r`nEnd Sub") -and $u.Contains("Private Sub Form_Load()") -and
+    $u.Contains("Private Sub Label1_Click()")) { Write-Host 'PASS basic-stubs-file' } else { Write-Host "FAIL basic-stubs-file: [$u]"; $failed++ }
+
+# the debugger on Basic (gxbasic's #line): a breakpoint on a .frm line, the Sub's locals, Step Over, the
+# program's Debug.Print in the Messages, its end
+$d = "$t\v3"
+Remove-Item $d -Recurse -Force -ErrorAction SilentlyContinue
+New-Item -ItemType Directory -Force $d | Out-Null
+Copy-Item "$t\v1\Form1.xfm" $d
+Set-Content "$d\Hello.axproj" "name = Hello`r`noutput = Hello.exe`r`ncflags = -O1`r`ngui = 1`r`nfile = Form1.frm`r`nfile = Form1.xfm`r`n" -NoNewline -Encoding ascii
+Set-Content "$d\Form1.frm" ("Attribute VB_Name = `"Form1`"`r`nOption Explicit`r`n`r`nPrivate Sub Form_Load()`r`n    Dim n As Integer`r`n" +
+    "    n = 21`r`n    n = n * 2`r`n    Debug.Print `"n =`"; n`r`n    End`r`nEnd Sub`r`n") -NoNewline -Encoding ascii
+Invoke-Case 'basic-debug' ("open:$d\Hello.axproj;goto:7;cmd:ToggleBreakpoint;cmd:Run;waitbuild;waitstop;wait:800;cmd:StepOver;" +
+    "waitstop;wait:800;cmd:Run;waitend;quit") @(
+    'breakpoint: Form1.frm:7 on', 'build: ok, 0 warnings', 'debug: started Hello.exe', 'debug: stopped, breakpoint',
+    'stack: Form1_Form_Load (Form1.frm:7)', '~, n = 21', 'debug: at Form1.frm:8', '~, n = 42', 'output: n = 42 ',
+    'debug: exited 0', 'debug: ended', 'ended')
+
 if ($failed) { Write-Host "$failed failed"; exit 1 }
 Write-Host 'all passed'

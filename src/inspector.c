@@ -331,7 +331,7 @@ static void GridDbl(AxControl *s, void *d)
         if (have)
             snprintf(h, sizeof(h), "%s", have);
         else
-            snprintf(h, sizeof(h), "%s%s", o->parent ? o->name : "Form", r->name + 2);
+            designer_handler_name(g_dz, o, r->name, h, sizeof(h));
         designer_set_prop(g_dz, r->name, h, err, sizeof(err));   /* (the code shown, the stub made if new) */
     } else if (is_bool(r)) {
         toggle_bool();

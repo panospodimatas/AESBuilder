@@ -328,7 +328,7 @@ static int gen_forms(char *cmd, size_t *k, size_t cap)
 /* the project's forms as C (their headers too), without building: for clangd */
 int build_gen(void)
 {
-    return ab_project && !project_is_cpp(ab_project) ? gen_forms(NULL, NULL, 0) : 0;
+    return ab_project && !project_is_cpp(ab_project) && !project_is_basic(ab_project) ? gen_forms(NULL, NULL, 0) : 0;
 }
 
 /* llvm-mingw's folder: AESXCL_LLVM, else llvm beside AESBuilder (the bundle), else the one the SDK's aesxcl-cc
@@ -366,6 +366,61 @@ const char *ab_llvm(void)
     return llvm;
 }
 
+/* a Basic project's build: gxbasic (its .frm and .bas files as C in gen\basic, each form's .xfm carried in), then
+ * clang with gxBasic's run time (gx) and AESXCL -- written as gen\build-basic.cmd, its command line put in cmd.
+ * Until the SDK has gxbasic.cmd (A5e) the tools are the AES Everywhere tree's: its spike\out\lang, spike\out\gx and
+ * lang\src beside the SDK.  -1: no gxBasic (its message shown) */
+static int basic_command(char *cmd, size_t n)
+{
+    char sdk[AB_PATH], out[AB_PATH], gxbasic[AB_PATH], gx[AB_PATH], langlib[AB_PATH], langsrc[AB_PATH], gen[AB_PATH];
+    char script[AB_PATH], file[AB_PATH];
+    path_full(build_sdk(), sdk, sizeof(sdk));
+    snprintf(out, sizeof(out), "%s\\..", sdk);
+    path_full(out, out, sizeof(out));
+    snprintf(gxbasic, sizeof(gxbasic), "%s\\lang\\bin\\gxbasic.exe", out);
+    snprintf(gx, sizeof(gx), "%s\\gx", out);
+    snprintf(langlib, sizeof(langlib), "%s\\lang\\lib", out);
+    snprintf(file, sizeof(file), "%s\\..\\..\\lang\\src", out);
+    path_full(file, langsrc, sizeof(langsrc));
+    if (!exists(gxbasic) || !exists(gx)) {
+        add("No gxBasic: it is built in the AES Everywhere tree beside the SDK (spike\\out\\lang, spike\\out\\gx).",
+            NULL, 0, 0, -1);
+        ab_trace("build: no gxBasic");
+        return -1;
+    }
+    snprintf(gen, sizeof(gen), "%s\\gen", ab_project->dir);
+    _mkdir(gen);
+    snprintf(script, sizeof(script), "%s\\build-basic.cmd", gen);
+    FILE *f = fopen(script, "wb");
+    if (!f) {
+        add("The build's script could not be written in the gen folder.", NULL, 0, 0, -1);
+        return -1;
+    }
+    fprintf(f, "@echo off\r\nrem AESBuilder: the Basic project's build (made at each build)\r\nsetlocal enabledelayedexpansion\r\n"
+               "if not exist \"%s\\basic\" mkdir \"%s\\basic\"\r\ndel /q \"%s\\basic\\*.c\" \"%s\\basic\\*.h\" 2>nul\r\n\"%s\" -o \"%s\\basic\"",
+            gen, gen, gen, gen, gxbasic, gen);
+    for (int i = 0; i < ab_project->nfiles; i++) {     /* (the forms' code first: the first form starts it) */
+        project_file(ab_project, i, file, sizeof(file));
+        const char *e = strrchr(path_name(file), '.');
+        if (e && (!_stricmp(e, ".frm") || !_stricmp(e, ".bas") || !_stricmp(e, ".cls")))
+            fprintf(f, " \"%s\"", file);
+    }
+    int dbg = ab_debug_config();
+    fprintf(f, " || exit /b 1\r\nset \"SRC=\"\r\nfor %%%%F in (\"%s\\basic\\*.c\") do set SRC=!SRC! \"%%%%F\"\r\n"
+               "\"%s\\bin\\clang.exe\" --target=x86_64-w64-mingw32 -std=gnu11 -fno-color-diagnostics %s -w -I\"%s\\basic\" "
+               "-I\"%s\\include\" -I\"%s\\include\" -I\"%s\" !SRC! -o \"%s\" -L\"%s\" -lgxbasic -lgx -L\"%s\" -lgxrt -L\"%s\\lib\" "
+               "-laesxcl -llexilla -lscintilla -lc++ -static -limm32 -lole32 -loleaut32 -luuid -lmsimg32 -lpthread -lgdi32 "
+               "-luser32 -lcomdlg32 -luxtheme -ldwmapi -lshell32 -lshlwapi -lwinmm -mwindows%s || exit /b 1\r\n"
+               "if not exist fonts mkdir fonts\r\ncopy /y \"%s\\fonts\\UNIFONT.OTF\" fonts\\UNIFONT.OTF >nul\r\n",
+            gen, ab_llvm(), dbg ? "-O0 -g" : "-O1", gen, gx, sdk, langsrc, ab_project->output, gx, langlib, sdk,
+            ab_project->gui ? "" : " -mconsole", sdk);
+    fclose(f);
+    snprintf(g_dir, sizeof(g_dir), "%s", ab_project->dir);
+    snprintf(g_output, sizeof(g_output), "%s", ab_project->output);
+    snprintf(cmd, n, "cmd.exe /d /s /c \"\"%s\"\"", script);
+    return 0;
+}
+
 void build_start(int then_run)
 {
     if (g_proc)
@@ -385,6 +440,11 @@ void build_start(int then_run)
         add("No AESXCL SDK: set AESXCL_SDK to its folder (with bin\\aesxcl-cc.cmd).", NULL, 0, 0, -1);
         ab_trace("build: no SDK");
         return;
+    }
+    if (ab_project && project_is_basic(ab_project)) {
+        if (basic_command(cmd, sizeof(cmd)))
+            return;
+        goto start;
     }
     size_t k = (size_t)snprintf(cmd, sizeof(cmd), "cmd.exe /d /s /c \"\"%s\" -fno-color-diagnostics", cc);
     int nsrc = 0;
@@ -433,6 +493,7 @@ void build_start(int then_run)
         return;
     }
     snprintf(cmd + k, sizeof(cmd) - k, " -o \"%s\"\"", g_output);
+start:;
     char t[600];
     snprintf(t, sizeof(t), "Building %s ...", g_output);
     add(t, NULL, 0, 0, -1);

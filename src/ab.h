@@ -30,7 +30,7 @@ void ab_trace(const char *fmt, ...);        /* what happens, on stdout (the test
 void ab_status(const char *s);              /* the status bar's message */
 void ab_update(void);                       /* the caption, the project list, the menus' states */
 int ab_open_project(const char *path);      /* 0 done */
-int ab_new_project(const char *dir, const char *name, int lang);   /* made and opened (lang 0 C, 1 C++); 0 done */
+int ab_new_project(const char *dir, const char *name, int lang);   /* made and opened (lang 0 C, 1 C++, 2 Basic); 0 done */
 int ab_close_project(void);                 /* 0 cancelled (a file kept unsaved) */
 void ab_command(const char *name);          /* a menu item's action, by its name */
 
@@ -39,6 +39,7 @@ AbProject *project_load(const char *path);
 AbProject *project_create(const char *dir, const char *name);   /* the folder, main.c and the .axproj */
 AbProject *project_create_empty(const char *dir, const char *name);     /* the folder and the project, no files */
 int project_is_cpp(const AbProject *p);     /* its sources are C++ (a .cpp among them) */
+int project_is_basic(const AbProject *p);   /* its sources are Basic (a .frm or .bas among them) */
 int project_save(AbProject *p);
 void project_free(AbProject *p);
 int project_add(AbProject *p, const char *path);    /* a file (relative or full); its index, -1 already there */
@@ -131,6 +132,13 @@ int cpp_add_handler(const char *form_path, const struct XfmObj *root, const char
 int cpp_new_unit(const char *form_path, const char *form);
 void cpp_add_form_to_main(const char *form_path, const char *form);
 int cpp_new_project(const char *dir, const char *name, char *out, size_t n);    /* 0 made: the .axproj in out */
+
+/* basunit.c: Basic forms, as VB6 keeps them (Form1.frm, its code, beside Form1.xfm) */
+int bas_unit(const char *form_path);        /* the form's code is Basic */
+int bas_handler_name(const struct XfmObj *o, const char *event, char *out, size_t n);  /* Button1_Click, Form_Load */
+int bas_add_handler(const char *form_path, const struct XfmObj *root, const char *event, const char *handler);
+int bas_new_unit(const char *form_path, const char *form);
+int bas_new_project(const char *dir, const char *name, char *out, size_t n);    /* 0 made: the .axproj in out */
 
 /* dock.c: the IDE's panes (Structure, Inspector, Projects, Palette, Messages) */
 AxControl *dock_pane(AxControl *parent, const char *name, const char *title, int align, int size, int splitter);

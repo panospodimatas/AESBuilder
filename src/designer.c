@@ -53,6 +53,17 @@ static void (*g_handler)(Designer *dz, const char *event, const char *handler);
 
 void designer_listen(void (*fn)(Designer *dz, int what)) { g_listen = fn; }
 void designer_on_handler(void (*fn)(Designer *dz, const char *event, const char *handler)) { g_handler = fn; }
+
+/* a new handler's name: the language's (VB6's Button1_Click), else Delphi's (Button1Click, FormCreate) */
+static int (*g_namer)(Designer *dz, const XfmObj *o, const char *event, char *out, size_t n);
+void designer_on_name(int (*fn)(Designer *dz, const XfmObj *o, const char *event, char *out, size_t n)) { g_namer = fn; }
+
+void designer_handler_name(Designer *dz, const XfmObj *o, const char *event, char *out, size_t n)
+{
+    if (g_namer && g_namer(dz, o, event, out, n))
+        return;
+    snprintf(out, n, "%s%s", o->parent ? o->name : "Form", event + 2);
+}
 const char *designer_path(const Designer *dz) { return dz->path; }
 
 static void tell(Designer *dz, int what)
@@ -1017,7 +1028,7 @@ static void designer_dbl_click_held(Designer *dz)
             g_handler(dz, ev, handler);     /* its code shown */
         return;
     } else {
-        snprintf(handler, sizeof(handler), "%s%s", o == dz->root ? "Form" : o->name, ev + 2);
+        designer_handler_name(dz, o, ev, handler, sizeof(handler));
         char err[200];
         designer_set_prop(dz, ev, handler, err, sizeof(err));
     }
