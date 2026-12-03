@@ -7,6 +7,7 @@
 #include <string.h>
 #include <stdarg.h>
 #include <sys/stat.h>
+#include <time.h>
 #include "ab.h"
 #include "aes.h"
 #include "designer.h"
@@ -22,6 +23,15 @@ static int g_find_flags = AX_FIND_WRAP;
 
 void ab_trace(const char *fmt, ...)
 {
+    static int timed = -1;
+    if (timed < 0)
+        timed = getenv("AESB_TRACE_TIME") != NULL;
+    if (timed) {                            /* (milliseconds since the start, for timing a test) */
+        static clock_t t0;
+        if (!t0)
+            t0 = clock();
+        printf("[%5ld] ", (long)((clock() - t0) * 1000 / CLOCKS_PER_SEC));
+    }
     va_list ap;
     va_start(ap, fmt);
     vprintf(fmt, ap);
@@ -299,7 +309,16 @@ static void find(int again)
     ax_set_focus(c);
 }
 
+static void command_held(const char *n);
+
 void ab_command(const char *n)
+{
+    ax_begin_update(ab_form);               /* what it changes painted once */
+    command_held(n);
+    ax_end_update(ab_form);
+}
+
+static void command_held(const char *n)
 {
     AxControl *c = editor_current();
     Designer *dz = editor_designer();

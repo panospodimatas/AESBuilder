@@ -76,10 +76,10 @@ Invoke-Case 'keys' "open:$t\p3\Hello.axproj;wait:3500;state;wait:4000;state;quit
     'command: Run', 'saved: main.c', 'build: ok, 0 warnings', 'run: Hello.exe', 'command: Save',
     '~shown main.c 1:3, modified 0', 'ended') 'wait:1800;ntype: ;nkey:78,0,4300;wait:4000;ntype:x;nkey:53,4,1F13'
 
-# a changed file when AESBuilder closes: GEM's alert asks (Return: Save), the file is saved
+# a changed file when AESBuilder closes: the alert (Windows's message box) asks; Save chosen, the file is saved
 New-Project "$t\p4" $good
 Invoke-Case 'ask-save' "open:$t\p4\main.c;type:/* changed */;quit" @(
-    'open: main.c, 12 lines', 'ask save: main.c -> 1', 'saved: main.c', 'close query: 1', 'ended') 'wait:2500;key:1C0D'
+    'open: main.c, 12 lines', 'ask save: main.c -> 1', 'saved: main.c', 'close query: 1', 'ended') 'dlgshot:ask-save.png;dlg:6'
 if ((Get-Content "$t\p4\main.c" -TotalCount 1).StartsWith('/* changed */')) { Write-Host 'PASS ask-save-file' } else { Write-Host 'FAIL ask-save-file'; $failed++ }
 
 # ---- B3: the form designer ----

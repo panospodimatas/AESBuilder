@@ -341,6 +341,7 @@ void panes_tool_changed(void)
 
 void panes_show(Designer *dz, int what)
 {
+    ax_begin_update(ab_form);               /* the lists filled, painted once */
     if (dz != g_dz) {
         g_dz = dz;
         what = DZ_MODEL | DZ_SELECTION;
@@ -351,6 +352,7 @@ void panes_show(Designer *dz, int what)
         structure_mark();
         inspector_fill();
     }
+    ax_end_update(ab_form);
 }
 
 static AxControl *label(AxControl *parent, const char *name, const char *caption)

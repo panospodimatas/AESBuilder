@@ -370,7 +370,7 @@ static int is_selected(const Designer *dz, const XfmObj *o)
     return 0;
 }
 
-void designer_select(Designer *dz, XfmObj *o, int add)
+static void designer_select_held(Designer *dz, XfmObj *o, int add)
 {
     if (!o)
         o = dz->root;
@@ -464,7 +464,7 @@ static void resized_rect(const Designer *dz, int dx, int dy, int *l, int *t, int
     *w = r - *l, *h = b - *t;
 }
 
-void designer_mouse(Designer *dz, int ev, int x, int y, unsigned shift)
+static void designer_mouse_held(Designer *dz, int ev, int x, int y, unsigned shift)
 {
     if (ev == DZM_DOWN) {
         dz->x0 = x, dz->y0 = y, dz->moved = 0, dz->mode = M_NONE;
@@ -602,7 +602,7 @@ static void OverlayKey(AxControl *s, uint16_t *key, unsigned shift, void *data)
         *key = 0;
 }
 
-int designer_key(Designer *dz, unsigned scan, unsigned shift)
+static int designer_key_held(Designer *dz, unsigned scan, unsigned shift)
 {
     int dx = scan == 0x4B ? -1 : scan == 0x4D ? 1 : 0, dy = scan == 0x48 ? -1 : scan == 0x50 ? 1 : 0;
     if (scan == 0x53) {                     /* Delete */
@@ -647,7 +647,7 @@ static int count_focusable(const XfmObj *p)
     return n;
 }
 
-XfmObj *designer_drop(Designer *dz, const char *cls, XfmObj *parent, int x, int y, int w, int h)
+static XfmObj *designer_drop_held(Designer *dz, const char *cls, XfmObj *parent, int x, int y, int w, int h)
 {
     const ClassDef *cd = dc_find(cls);
     if (!cd || cd->kind == 0)
@@ -696,7 +696,7 @@ static int has_selected_ancestor(const Designer *dz, const XfmObj *o)
     return 0;
 }
 
-void designer_delete(Designer *dz)
+static void designer_delete_held(Designer *dz)
 {
     if (dz->nsel == 1 && dz->sel[0] == dz->root)
         return;
@@ -740,7 +740,7 @@ static void restore(Designer *dz, const char *text)
     changed(dz);
 }
 
-void designer_undo(Designer *dz)
+static void designer_undo_held(Designer *dz)
 {
     if (!dz->nundo)
         return;
@@ -752,7 +752,7 @@ void designer_undo(Designer *dz)
     ab_trace("undo: %d left", dz->nundo);
 }
 
-void designer_redo(Designer *dz)
+static void designer_redo_held(Designer *dz)
 {
     if (!dz->nredo)
         return;
@@ -782,7 +782,10 @@ int designer_set_prop(Designer *dz, const char *name_in, const char *value_in, c
     char name[128], *vcopy = value_in ? _strdup(value_in) : NULL;
     const char *value = vcopy;
     snprintf(name, sizeof(name), "%s", name_in);
-    int r = set_prop(dz, name, value, err, nerr);
+    int r;
+    ax_begin_update(ab_form);
+    r = set_prop(dz, name, value, err, nerr);
+    ax_end_update(ab_form);
     free(vcopy);
     return r;
 }
@@ -847,7 +850,7 @@ static int set_prop(Designer *dz, const char *name, const char *value, char *err
     return 0;
 }
 
-void designer_select_all(Designer *dz)
+static void designer_select_all_held(Designer *dz)
 {
     dz->nsel = 0;
     XfmObj *p = dz->sel[0] && dz->sel[0] != dz->root && dz->sel[0]->parent ? dz->sel[0]->parent : dz->root;
@@ -882,7 +885,7 @@ void designer_copy(Designer *dz)
     ab_trace("copied: %d bytes", (int)n);
 }
 
-void designer_cut(Designer *dz)
+static void designer_cut_held(Designer *dz)
 {
     designer_copy(dz);
     if (g_clip)
@@ -900,7 +903,7 @@ static void rename_all(Designer *dz, XfmObj *o)
         rename_all(dz, o->kids[i]);
 }
 
-void designer_paste(Designer *dz)
+static void designer_paste_held(Designer *dz)
 {
     if (!g_clip)
         return;
@@ -941,7 +944,7 @@ void designer_paste(Designer *dz)
     changed(dz);
 }
 
-void designer_new_page(Designer *dz)
+static void designer_new_page_held(Designer *dz)
 {
     XfmObj *pc = dz->sel[0];
     while (pc && strcmp(pc->cls, "TPageControl"))
@@ -960,7 +963,7 @@ void designer_new_page(Designer *dz)
     tell(dz, DZ_MODEL);
 }
 
-void designer_dbl_click(Designer *dz)
+static void designer_dbl_click_held(Designer *dz)
 {
     if (dz->nsel != 1)
         return;
@@ -1067,3 +1070,30 @@ int designer_save(Designer *dz, const char *path)
     tell(dz, DZ_MODEL);
     return 0;
 }
+
+/* ---- each operation painted once: the IDE's form held while it changes (ax_begin_update, counted) ---- */
+
+#define HELD(call) do { ax_begin_update(ab_form); call; ax_end_update(ab_form); } while (0)
+
+void designer_select(Designer *dz, XfmObj *o, int add) { HELD(designer_select_held(dz, o, add)); }
+void designer_mouse(Designer *dz, int ev, int x, int y, unsigned shift) { HELD(designer_mouse_held(dz, ev, x, y, shift)); }
+int designer_key(Designer *dz, unsigned scan, unsigned shift)
+{
+    int r;
+    HELD(r = designer_key_held(dz, scan, shift));
+    return r;
+}
+XfmObj *designer_drop(Designer *dz, const char *cls, XfmObj *parent, int x, int y, int w, int h)
+{
+    XfmObj *o;
+    HELD(o = designer_drop_held(dz, cls, parent, x, y, w, h));
+    return o;
+}
+void designer_delete(Designer *dz) { HELD(designer_delete_held(dz)); }
+void designer_undo(Designer *dz) { HELD(designer_undo_held(dz)); }
+void designer_redo(Designer *dz) { HELD(designer_redo_held(dz)); }
+void designer_select_all(Designer *dz) { HELD(designer_select_all_held(dz)); }
+void designer_cut(Designer *dz) { HELD(designer_cut_held(dz)); }
+void designer_paste(Designer *dz) { HELD(designer_paste_held(dz)); }
+void designer_new_page(Designer *dz) { HELD(designer_new_page_held(dz)); }
+void designer_dbl_click(Designer *dz) { HELD(designer_dbl_click_held(dz)); }

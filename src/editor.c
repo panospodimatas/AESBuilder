@@ -127,7 +127,17 @@ static int is_form(const char *path)
     return e && (!_stricmp(e, ".xfm") || !_stricmp(e, ".dfm"));    /* (Delphi's text forms open as ours) */
 }
 
+static AxControl *open_held(const char *path);
+
 AxControl *editor_open(const char *path)
+{
+    ax_begin_update(ab_form);
+    AxControl *c = open_held(path);
+    ax_end_update(ab_form);
+    return c;
+}
+
+static AxControl *open_held(const char *path)
 {
     struct page *have = find_page(path);
     if (have) {

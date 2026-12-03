@@ -50,9 +50,18 @@ static void state(void)
              editor_modified_count());
 }
 
+static void step_held(void);
+
 static void Tick(AxControl *s, void *d)
 {
     (void)s, (void)d;
+    ax_begin_update(ab_form);
+    step_held();
+    ax_end_update(ab_form);
+}
+
+static void step_held(void)
+{
     if (!g_at || !*g_at || now_ms() < g_until)
         return;
     char *step = g_at, *end = strchr(step, ';');
