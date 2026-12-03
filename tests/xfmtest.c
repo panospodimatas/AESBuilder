@@ -1,9 +1,9 @@
-/* AESBuilder: dfm.c's test -- a form as Delphi writes it read, its values decoded, written back the same; values
+/* AESBuilder: xfm.c's test -- a form as Delphi writes it read, its values decoded, written back the same; values
  * set and read again.  Prints "PASS ..." or "FAIL ..." lines; exit 1 on any failure. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "../src/dfm.h"
+#include "../src/xfm.h"
 
 static int failed;
 
@@ -81,7 +81,7 @@ static const char FORM[] =
 int main(void)
 {
     char err[200] = "";
-    DfmObj *f = dfm_read(FORM, err, sizeof(err));
+    XfmObj *f = xfm_read(FORM, err, sizeof(err));
     check("read", f != NULL);
     if (!f) {
         printf("   %s\n", err);
@@ -89,60 +89,60 @@ int main(void)
     }
     check_str("form class", f->cls, "TForm1");
     check("form children", f->nkids == 6);
-    char *s = dfm_string(f, "Caption");
+    char *s = xfm_string(f, "Caption");
     check_str("quoted quote", s, "It's a form");
     free(s);
-    check("ClientWidth", dfm_int(f, "ClientWidth", 0) == 400);
-    check_str("event", dfm_get(f, "OnCreate"), "FormCreate");
-    s = dfm_string(dfm_find(f, "Label1"), "Caption");
+    check("ClientWidth", xfm_int(f, "ClientWidth", 0) == 400);
+    check_str("event", xfm_get(f, "OnCreate"), "FormCreate");
+    s = xfm_string(xfm_find(f, "Label1"), "Caption");
     check_str("#nnn as UTF-8", s, "\xCE\x9A\xCE\xB1\xCE\xBB\xCE\xB7\xCE\xBC\xCE\xAD\xCF\x81\xCE\xB1 (Greek)");
     free(s);
-    s = dfm_strings(dfm_find(f, "ListBox1"), "Items.Strings");
+    s = xfm_strings(xfm_find(f, "ListBox1"), "Items.Strings");
     check_str("Items.Strings", s, "One\nTwo, with 'quotes'\nThree\ttab");
     free(s);
-    s = dfm_strings(dfm_find(f, "Memo1"), "Lines.Strings");
+    s = xfm_strings(xfm_find(f, "Memo1"), "Lines.Strings");
     check_str("a string over two lines", s, "A long line that Delphi breaks in two pieces");
     free(s);
-    check_str("a set", dfm_get(dfm_find(f, "ListBox1"), "Anchors"), "[akLeft, akTop, akBottom]");
-    check("a nested child", dfm_find(f, "Button1") && dfm_find(f, "Button1")->parent == dfm_find(f, "Panel1"));
-    check("a boolean", dfm_bool(dfm_find(f, "Button1"), "Default", 0) == 1);
+    check_str("a set", xfm_get(xfm_find(f, "ListBox1"), "Anchors"), "[akLeft, akTop, akBottom]");
+    check("a nested child", xfm_find(f, "Button1") && xfm_find(f, "Button1")->parent == xfm_find(f, "Panel1"));
+    check("a boolean", xfm_bool(xfm_find(f, "Button1"), "Default", 0) == 1);
 
-    char *w = dfm_write(f);
+    char *w = xfm_write(f);
     check_str("written back as read", w, FORM);
     free(w);
 
     /* changes */
-    DfmObj *lb = dfm_find(f, "ListBox1");
-    dfm_set_strings(lb, "Items.Strings", "Alpha\n\xCE\x92\xCE\xAE\xCF\x84\xCE\xB1\nIt's");
-    s = dfm_strings(lb, "Items.Strings");
+    XfmObj *lb = xfm_find(f, "ListBox1");
+    xfm_set_strings(lb, "Items.Strings", "Alpha\n\xCE\x92\xCE\xAE\xCF\x84\xCE\xB1\nIt's");
+    s = xfm_strings(lb, "Items.Strings");
     check_str("strings set and read", s, "Alpha\n\xCE\x92\xCE\xAE\xCF\x84\xCE\xB1\nIt's");
     free(s);
-    check_str("strings as Delphi writes them", dfm_get(lb, "Items.Strings"), "(\n'Alpha'\n#914#942#964#945\n'It''s')");
-    dfm_set_string(f, "Caption", "Tab\there");
-    check_str("a control character", dfm_get(f, "Caption"), "'Tab'#9'here'");
-    dfm_set(f, "OnCreate", NULL);
-    check("removed", dfm_get(f, "OnCreate") == NULL);
+    check_str("strings as Delphi writes them", xfm_get(lb, "Items.Strings"), "(\n'Alpha'\n#914#942#964#945\n'It''s')");
+    xfm_set_string(f, "Caption", "Tab\there");
+    check_str("a control character", xfm_get(f, "Caption"), "'Tab'#9'here'");
+    xfm_set(f, "OnCreate", NULL);
+    check("removed", xfm_get(f, "OnCreate") == NULL);
     char name[64];
-    dfm_unique_name(f, "TButton", name, sizeof(name));
+    xfm_unique_name(f, "TButton", name, sizeof(name));
     check_str("a unique name", name, "Button2");
-    DfmObj *b2 = dfm_new("TButton", name);
-    dfm_add(dfm_find(f, "Panel1"), b2, 0);
-    check("added first", dfm_find(f, "Panel1")->kids[0] == b2 && dfm_index(b2) == 0);
-    DfmObj *c = dfm_clone(f);
-    char *w1 = dfm_write(f), *w2 = dfm_write(c);
+    XfmObj *b2 = xfm_new("TButton", name);
+    xfm_add(xfm_find(f, "Panel1"), b2, 0);
+    check("added first", xfm_find(f, "Panel1")->kids[0] == b2 && xfm_index(b2) == 0);
+    XfmObj *c = xfm_clone(f);
+    char *w1 = xfm_write(f), *w2 = xfm_write(c);
     check("a clone writes the same", !strcmp(w1, w2));
     free(w1), free(w2);
-    dfm_detach(b2);
-    dfm_free(b2);
-    check("detached", dfm_find(f, "Button2") == NULL);
-    w = dfm_write(f);
-    DfmObj *again = dfm_read(w, err, sizeof(err));
-    char *w3 = again ? dfm_write(again) : NULL;
+    xfm_detach(b2);
+    xfm_free(b2);
+    check("detached", xfm_find(f, "Button2") == NULL);
+    w = xfm_write(f);
+    XfmObj *again = xfm_read(w, err, sizeof(err));
+    char *w3 = again ? xfm_write(again) : NULL;
     check("written, read, written: the same", w3 && !strcmp(w, w3));
     free(w), free(w3);
-    check("an error's line", !dfm_read("object A: TForm\r\n  Caption 'x'\r\nend\r\n", err, sizeof(err)) &&
+    check("an error's line", !xfm_read("object A: TForm\r\n  Caption 'x'\r\nend\r\n", err, sizeof(err)) &&
                              strstr(err, "line 2") != NULL);
-    dfm_free(again), dfm_free(c), dfm_free(f);
+    xfm_free(again), xfm_free(c), xfm_free(f);
     printf(failed ? "%d failed\n" : "all passed\n", failed);
     return failed != 0;
 }

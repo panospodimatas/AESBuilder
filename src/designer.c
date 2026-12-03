@@ -2,7 +2,7 @@
  *
  * On the page: a back panel; on it the form's frame (a raised panel) with its title (a panel with the Caption)
  * and its client (a panel ClientWidth x ClientHeight).  In the client, two children of the same size: the
- * surface, on which the form's controls are built as real AESXCL controls from the .dfm (built again after each
+ * surface, on which the form's controls are built as real AESXCL controls from the .xfm (built again after each
  * change), and over it the overlay, a TPaintBox that takes the mouse and the keys and draws the grips.  The
  * overlay is never freed while the designer lives (it may be in its own mouse handler), the surface's children
  * are.  Coordinates are the form's client's (the overlay's).
@@ -21,7 +21,7 @@
 #define TITLE_H 26
 
 struct live {
-    DfmObj *o;
+    XfmObj *o;
     AxControl *c;
 };
 
@@ -29,10 +29,10 @@ enum { M_NONE, M_MOVE, M_RESIZE, M_DROP };
 
 struct Designer {
     AxControl *sheet, *back, *frame, *title, *client, *surface, *overlay;
-    DfmObj *root;
+    XfmObj *root;
     char path[AB_PATH];
     char *saved;                    /* the text as loaded or last saved */
-    DfmObj *sel[MAXSEL];
+    XfmObj *sel[MAXSEL];
     int nsel;
     struct live *live;
     int nlive, caplive, serial;
@@ -40,13 +40,13 @@ struct Designer {
     int nundo, nredo;
     /* the mouse */
     int mode, moved, grip, x0, y0;
-    DfmObj *drop_parent;
+    XfmObj *drop_parent;
     struct { int l, t, w, h; } orig[MAXSEL];
     int cw, ch;                     /* the client's size while it is being sized */
 };
 
 static char *g_tool;
-static char *g_clip;                /* copied objects, as .dfm text */
+static char *g_clip;                /* copied objects, as .xfm text */
 static void (*g_listen)(Designer *dz, int what);
 
 void designer_listen(void (*fn)(Designer *dz, int what)) { g_listen = fn; }
@@ -68,21 +68,21 @@ void designer_set_tool(const char *cls)
         g_listen(NULL, DZ_TOOL);
 }
 
-const ClassDef *designer_class(const DfmObj *o)
+const ClassDef *designer_class(const XfmObj *o)
 {
     return !o->parent ? dc_find("TForm") : dc_find(o->cls);
 }
 
-DfmObj *designer_root(const Designer *dz) { return dz->root; }
+XfmObj *designer_root(const Designer *dz) { return dz->root; }
 int designer_sel_count(const Designer *dz) { return dz->nsel; }
-DfmObj *designer_sel(const Designer *dz, int i) { return i >= 0 && i < dz->nsel ? dz->sel[i] : NULL; }
+XfmObj *designer_sel(const Designer *dz, int i) { return i >= 0 && i < dz->nsel ? dz->sel[i] : NULL; }
 int designer_can_undo(const Designer *dz) { return dz->nundo > 0; }
 int designer_can_redo(const Designer *dz) { return dz->nredo > 0; }
-char *designer_text(const Designer *dz) { return dfm_write(dz->root); }
+char *designer_text(const Designer *dz) { return xfm_write(dz->root); }
 
 int designer_modified(const Designer *dz)
 {
-    char *t = dfm_write(dz->root);
+    char *t = xfm_write(dz->root);
     int m = strcmp(t, dz->saved) != 0;
     free(t);
     return m;
@@ -90,7 +90,7 @@ int designer_modified(const Designer *dz)
 
 /* ---- the live controls ------------------------------------------------------------------------------------- */
 
-static AxControl *live_of(const Designer *dz, const DfmObj *o)
+static AxControl *live_of(const Designer *dz, const XfmObj *o)
 {
     if (o == dz->root)
         return dz->surface;
@@ -100,11 +100,11 @@ static AxControl *live_of(const Designer *dz, const DfmObj *o)
     return NULL;
 }
 
-static int client_w(const Designer *dz) { return dfm_int(dz->root, "ClientWidth", 400); }
-static int client_h(const Designer *dz) { return dfm_int(dz->root, "ClientHeight", 300); }
+static int client_w(const Designer *dz) { return xfm_int(dz->root, "ClientWidth", 400); }
+static int client_h(const Designer *dz) { return xfm_int(dz->root, "ClientHeight", 300); }
 
 /* where an object is, in the client's coordinates */
-static int obj_rect(const Designer *dz, const DfmObj *o, int *x, int *y, int *w, int *h)
+static int obj_rect(const Designer *dz, const XfmObj *o, int *x, int *y, int *w, int *h)
 {
     if (o == dz->root) {
         *x = *y = 0, *w = dz->cw, *h = dz->ch;
@@ -121,7 +121,7 @@ static int obj_rect(const Designer *dz, const DfmObj *o, int *x, int *y, int *w,
 }
 
 struct apply_ctx {
-    DfmObj *o;
+    XfmObj *o;
     AxControl *c;
 };
 
@@ -144,7 +144,7 @@ static void apply_one(const PropDef *p, void *data)
     struct apply_ctx *a = data;
     if (!p->set_int && !p->set_str)
         return;
-    const char *v = dfm_get(a->o, p->name);
+    const char *v = xfm_get(a->o, p->name);
     if (!v)
         v = p->def;
     if (!v || !*v)
@@ -166,20 +166,20 @@ static void apply_one(const PropDef *p, void *data)
         p->set_int(a->c, dc_set_value(p, v));
         break;
     case PT_CHAR: {
-        char *s = dfm_unquote(v);
+        char *s = xfm_unquote(v);
         p->set_int(a->c, (int)first_cp(s));
         free(s);
         break;
     }
     case PT_STR: {
-        char *s = dfm_unquote(v);
+        char *s = xfm_unquote(v);
         if (s)
             p->set_str(a->c, s);
         free(s);
         break;
     }
     case PT_STRINGS: {
-        char *s = dfm_strings(a->o, p->name);
+        char *s = xfm_strings(a->o, p->name);
         if (s)
             p->set_str(a->c, s);
         free(s);
@@ -188,7 +188,7 @@ static void apply_one(const PropDef *p, void *data)
     }
 }
 
-static void add_live(Designer *dz, DfmObj *o, AxControl *c)
+static void add_live(Designer *dz, XfmObj *o, AxControl *c)
 {
     if (dz->nlive == dz->caplive) {
         dz->caplive = dz->caplive ? dz->caplive * 2 : 32;
@@ -199,15 +199,15 @@ static void add_live(Designer *dz, DfmObj *o, AxControl *c)
     dz->nlive++;
 }
 
-static void build(Designer *dz, DfmObj *o, AxControl *parent)
+static void build(Designer *dz, XfmObj *o, AxControl *parent)
 {
     for (int i = 0; i < o->nkids; i++) {
-        DfmObj *k = o->kids[i];
+        XfmObj *k = o->kids[i];
         const ClassDef *cd = dc_find(k->cls);
         char lname[32];
         snprintf(lname, sizeof(lname), "dz%d", ++dz->serial);
         AxControl *c;
-        int l = dfm_int(k, "Left", 0), t = dfm_int(k, "Top", 0);
+        int l = xfm_int(k, "Left", 0), t = xfm_int(k, "Top", 0);
         if (cd && cd->nonvisual) {          /* a component: a small box where it is */
             c = ax_create(AX_PANEL, parent, lname);
             ax_set_bounds(c, l, t, 32, 32);
@@ -227,7 +227,7 @@ static void build(Designer *dz, DfmObj *o, AxControl *parent)
         if (!c)
             continue;
         if (!cd || cd->kind != AX_TABSHEET)
-            ax_set_bounds(c, l, t, dfm_int(k, "Width", cd ? cd->w : 65), dfm_int(k, "Height", cd ? cd->h : 65));
+            ax_set_bounds(c, l, t, xfm_int(k, "Width", cd ? cd->w : 65), xfm_int(k, "Height", cd ? cd->h : 65));
         if (cd) {
             struct apply_ctx a = { k, c };
             dc_props(cd, apply_one, &a);
@@ -257,7 +257,7 @@ static void rebuild(Designer *dz)
     while (ax_count(dz->surface))
         ax_free(ax_control(dz->surface, ax_count(dz->surface) - 1));
     dz->nlive = 0;
-    char *cap = dfm_string(dz->root, "Caption");
+    char *cap = xfm_string(dz->root, "Caption");
     char t[300];
     snprintf(t, sizeof(t), "  %s", cap ? cap : dz->root->name);
     free(cap);
@@ -277,7 +277,7 @@ static void rebuild(Designer *dz)
 
 /* ---- the overlay: grips, the mouse, the keys --------------------------------------------------------------- */
 
-static void grip_rects(const Designer *dz, const DfmObj *o, int r[8][4], int *n)
+static void grip_rects(const Designer *dz, const XfmObj *o, int r[8][4], int *n)
 {
     int x, y, w, h;
     *n = 0;
@@ -330,23 +330,23 @@ static int grip_at(const Designer *dz, int x, int y)
 }
 
 /* the deepest object at x, y (the last drawn first); containers_only: the one a drop goes into */
-static DfmObj *hit(const Designer *dz, DfmObj *o, int x, int y, int containers_only)
+static XfmObj *hit(const Designer *dz, XfmObj *o, int x, int y, int containers_only)
 {
     for (int i = o->nkids - 1; i >= 0; i--) {
-        DfmObj *k = o->kids[i];
+        XfmObj *k = o->kids[i];
         int kx, ky, kw, kh;
         if (!obj_rect(dz, k, &kx, &ky, &kw, &kh) || x < kx || y < ky || x >= kx + kw || y >= ky + kh)
             continue;
         const ClassDef *cd = dc_find(k->cls);
         if (cd && cd->container) {
-            DfmObj *in = hit(dz, k, x, y, containers_only);
+            XfmObj *in = hit(dz, k, x, y, containers_only);
             if (in)
                 return in;
             if (cd->kind == AX_PAGECONTROL) {   /* into its page shown */
                 AxControl *pc = live_of(dz, k), *sheet = ax_active_page(pc);
                 for (int j = 0; j < k->nkids; j++)
                     if (live_of(dz, k->kids[j]) == sheet) {
-                        DfmObj *deeper = hit(dz, k->kids[j], x, y, containers_only);
+                        XfmObj *deeper = hit(dz, k->kids[j], x, y, containers_only);
                         return deeper ? deeper : containers_only ? k->kids[j] : k;
                     }
             }
@@ -358,7 +358,7 @@ static DfmObj *hit(const Designer *dz, DfmObj *o, int x, int y, int containers_o
     return NULL;
 }
 
-static int is_selected(const Designer *dz, const DfmObj *o)
+static int is_selected(const Designer *dz, const XfmObj *o)
 {
     for (int i = 0; i < dz->nsel; i++)
         if (dz->sel[i] == o)
@@ -366,7 +366,7 @@ static int is_selected(const Designer *dz, const DfmObj *o)
     return 0;
 }
 
-void designer_select(Designer *dz, DfmObj *o, int add)
+void designer_select(Designer *dz, XfmObj *o, int add)
 {
     if (!o)
         o = dz->root;
@@ -388,7 +388,7 @@ void designer_select(Designer *dz, DfmObj *o, int add)
         dz->nsel = 1;
         dz->sel[0] = o;
         /* a page shown when it or what is on it is chosen */
-        for (DfmObj *p = o; p && p->parent; p = p->parent)
+        for (XfmObj *p = o; p && p->parent; p = p->parent)
             if (!strcmp(p->cls, "TTabSheet")) {
                 AxControl *pc = live_of(dz, p->parent), *sh = live_of(dz, p);
                 if (pc && sh && ax_kind(pc) == AX_PAGECONTROL)
@@ -412,7 +412,7 @@ static void snapshot(Designer *dz)
         dz->nundo--;
     }
     dz->undo = realloc(dz->undo, (size_t)(dz->nundo + 1) * sizeof(char *));
-    dz->undo[dz->nundo++] = dfm_write(dz->root);
+    dz->undo[dz->nundo++] = xfm_write(dz->root);
     for (int i = 0; i < dz->nredo; i++)
         free(dz->redo[i]);
     dz->nredo = 0;
@@ -424,7 +424,7 @@ static void changed(Designer *dz)
     tell(dz, DZ_MODEL | DZ_SELECTION);
 }
 
-/* the selected controls' rectangles, as the .dfm has them */
+/* the selected controls' rectangles, as the .xfm has them */
 static void keep_orig(Designer *dz)
 {
     for (int i = 0; i < dz->nsel; i++) {
@@ -434,9 +434,9 @@ static void keep_orig(Designer *dz)
     }
 }
 
-static int aligned(const DfmObj *o)
+static int aligned(const XfmObj *o)
 {
-    const char *a = dfm_get(o, "Align");
+    const char *a = xfm_get(o, "Align");
     return a && strcmp(a, "alNone");
 }
 
@@ -480,7 +480,7 @@ void designer_mouse(Designer *dz, int ev, int x, int y, unsigned shift)
                 keep_orig(dz);
             return;
         }
-        DfmObj *o = hit(dz, dz->root, x, y, 0);
+        XfmObj *o = hit(dz, dz->root, x, y, 0);
         if (!o)
             o = dz->root;
         if (shift & AX_SSSHIFT) {
@@ -523,7 +523,7 @@ void designer_mouse(Designer *dz, int ev, int x, int y, unsigned shift)
     int mode = dz->mode;
     dz->mode = M_NONE;
     if (mode == M_DROP) {
-        DfmObj *p = dz->drop_parent;
+        XfmObj *p = dz->drop_parent;
         int px = 0, py = 0, pw, ph;
         if (p != dz->root)
             obj_rect(dz, p, &px, &py, &pw, &ph);
@@ -544,23 +544,23 @@ void designer_mouse(Designer *dz, int ev, int x, int y, unsigned shift)
         for (int i = 0; i < dz->nsel; i++) {
             AxControl *c = live_of(dz, dz->sel[i]);
             if (c && dz->sel[i] != dz->root && !aligned(dz->sel[i])) {
-                dfm_set_int(dz->sel[i], "Left", ax_left(c));
-                dfm_set_int(dz->sel[i], "Top", ax_top(c));
+                xfm_set_int(dz->sel[i], "Left", ax_left(c));
+                xfm_set_int(dz->sel[i], "Top", ax_top(c));
             }
         }
-        ab_trace("moved: %s to %d,%d", dz->sel[0]->name, dfm_int(dz->sel[0], "Left", 0), dfm_int(dz->sel[0], "Top", 0));
+        ab_trace("moved: %s to %d,%d", dz->sel[0]->name, xfm_int(dz->sel[0], "Left", 0), xfm_int(dz->sel[0], "Top", 0));
         changed(dz);
     } else if (mode == M_RESIZE) {
         int l, t, w, h;
         resized_rect(dz, dx, dy, &l, &t, &w, &h);
         snapshot(dz);
-        DfmObj *o = dz->sel[0];
+        XfmObj *o = dz->sel[0];
         if (o == dz->root) {
-            dfm_set_int(o, "ClientWidth", w);
-            dfm_set_int(o, "ClientHeight", h);
+            xfm_set_int(o, "ClientWidth", w);
+            xfm_set_int(o, "ClientHeight", h);
         } else {
-            dfm_set_int(o, "Left", l), dfm_set_int(o, "Top", t);
-            dfm_set_int(o, "Width", w), dfm_set_int(o, "Height", h);
+            xfm_set_int(o, "Left", l), xfm_set_int(o, "Top", t);
+            xfm_set_int(o, "Width", w), xfm_set_int(o, "Height", h);
         }
         ab_trace("sized: %s to %d,%d %dx%d", o->name, o == dz->root ? 0 : l, o == dz->root ? 0 : t, w, h);
         changed(dz);
@@ -606,23 +606,23 @@ int designer_key(Designer *dz, unsigned scan, unsigned shift)
         return 1;
     }
     if (scan == 0x01) {                     /* Escape: the parent chosen */
-        DfmObj *o = dz->sel[0];
+        XfmObj *o = dz->sel[0];
         designer_select(dz, o->parent ? o->parent : dz->root, 0);
         return 1;
     }
     if ((dx || dy) && (shift & (AX_SSCTRL | AX_SSSHIFT)) && !(dz->nsel == 1 && dz->sel[0] == dz->root)) {
         snapshot(dz);                       /* Ctrl+arrows move by a pixel, Shift+arrows size */
         for (int i = 0; i < dz->nsel; i++) {
-            DfmObj *o = dz->sel[i];
+            XfmObj *o = dz->sel[i];
             if (o == dz->root || aligned(o))
                 continue;
             AxControl *c = live_of(dz, o);
             if (shift & AX_SSCTRL) {
-                dfm_set_int(o, "Left", (c ? ax_left(c) : 0) + dx);
-                dfm_set_int(o, "Top", (c ? ax_top(c) : 0) + dy);
+                xfm_set_int(o, "Left", (c ? ax_left(c) : 0) + dx);
+                xfm_set_int(o, "Top", (c ? ax_top(c) : 0) + dy);
             } else if (c) {
-                dfm_set_int(o, "Width", ax_width(c) + dx > 1 ? ax_width(c) + dx : 1);
-                dfm_set_int(o, "Height", ax_height(c) + dy > 1 ? ax_height(c) + dy : 1);
+                xfm_set_int(o, "Width", ax_width(c) + dx > 1 ? ax_width(c) + dx : 1);
+                xfm_set_int(o, "Height", ax_height(c) + dy > 1 ? ax_height(c) + dy : 1);
             }
         }
         changed(dz);
@@ -633,7 +633,7 @@ int designer_key(Designer *dz, unsigned scan, unsigned shift)
 
 /* ---- changes ------------------------------------------------------------------------------------------------- */
 
-static int count_focusable(const DfmObj *p)
+static int count_focusable(const XfmObj *p)
 {
     int n = 0;
     for (int i = 0; i < p->nkids; i++) {
@@ -643,7 +643,7 @@ static int count_focusable(const DfmObj *p)
     return n;
 }
 
-DfmObj *designer_drop(Designer *dz, const char *cls, DfmObj *parent, int x, int y, int w, int h)
+XfmObj *designer_drop(Designer *dz, const char *cls, XfmObj *parent, int x, int y, int w, int h)
 {
     const ClassDef *cd = dc_find(cls);
     if (!cd || cd->kind == 0)
@@ -659,34 +659,34 @@ DfmObj *designer_drop(Designer *dz, const char *cls, DfmObj *parent, int x, int 
     }
     snapshot(dz);
     char name[64];
-    dfm_unique_name(dz->root, cls, name, sizeof(name));
-    DfmObj *o = dfm_new(cls, name);
-    dfm_set_int(o, "Left", snap(x));
-    dfm_set_int(o, "Top", snap(y));
+    xfm_unique_name(dz->root, cls, name, sizeof(name));
+    XfmObj *o = xfm_new(cls, name);
+    xfm_set_int(o, "Left", snap(x));
+    xfm_set_int(o, "Top", snap(y));
     if (!cd->nonvisual) {
         if (!strcmp(cls, "TStatusBar")) {
-            dfm_set(o, "Align", "alBottom");
+            xfm_set(o, "Align", "alBottom");
         } else if (!strcmp(cls, "TSplitter")) {
-            dfm_set(o, "Align", "alLeft");
+            xfm_set(o, "Align", "alLeft");
         }
-        dfm_set_int(o, "Width", w > 0 ? w : cd->w ? cd->w : 100);
-        dfm_set_int(o, "Height", h > 0 ? h : cd->h);
+        xfm_set_int(o, "Width", w > 0 ? w : cd->w ? cd->w : 100);
+        xfm_set_int(o, "Height", h > 0 ? h : cd->h);
         if (cd->text_prop)
-            dfm_set_string(o, cd->text_prop, name);
+            xfm_set_string(o, cd->text_prop, name);
         if (cd->focusable)
-            dfm_set_int(o, "TabOrder", count_focusable(parent));
+            xfm_set_int(o, "TabOrder", count_focusable(parent));
     }
-    dfm_add(parent, o, -1);
-    ab_trace("drop: %s at %d,%d in %s", name, dfm_int(o, "Left", 0), dfm_int(o, "Top", 0), parent->name);
+    xfm_add(parent, o, -1);
+    ab_trace("drop: %s at %d,%d in %s", name, xfm_int(o, "Left", 0), xfm_int(o, "Top", 0), parent->name);
     rebuild(dz);
     designer_select(dz, o, 0);
     tell(dz, DZ_MODEL);
     return o;
 }
 
-static int has_selected_ancestor(const Designer *dz, const DfmObj *o)
+static int has_selected_ancestor(const Designer *dz, const XfmObj *o)
 {
-    for (DfmObj *p = o->parent; p; p = p->parent)
+    for (XfmObj *p = o->parent; p; p = p->parent)
         if (is_selected(dz, p))
             return 1;
     return 0;
@@ -697,16 +697,16 @@ void designer_delete(Designer *dz)
     if (dz->nsel == 1 && dz->sel[0] == dz->root)
         return;
     snapshot(dz);
-    DfmObj *gone[MAXSEL];
+    XfmObj *gone[MAXSEL];
     int n = 0;
     for (int i = 0; i < dz->nsel; i++)
         if (dz->sel[i] != dz->root && !has_selected_ancestor(dz, dz->sel[i]))
             gone[n++] = dz->sel[i];
-    DfmObj *parent = n ? gone[0]->parent : dz->root;
+    XfmObj *parent = n ? gone[0]->parent : dz->root;
     for (int i = 0; i < n; i++) {
         ab_trace("deleted: %s", gone[i]->name);
-        dfm_detach(gone[i]);
-        dfm_free(gone[i]);
+        xfm_detach(gone[i]);
+        xfm_free(gone[i]);
     }
     dz->nsel = 1;
     dz->sel[0] = parent ? parent : dz->root;
@@ -720,14 +720,14 @@ static void restore(Designer *dz, const char *text)
     for (int i = 0; i < n; i++)
         snprintf(names[i], sizeof(names[i]), "%s", dz->sel[i]->name);
     char err[200];
-    DfmObj *r = dfm_read(text, err, sizeof(err));
+    XfmObj *r = xfm_read(text, err, sizeof(err));
     if (!r)
         return;
-    dfm_free(dz->root);
+    xfm_free(dz->root);
     dz->root = r;
     dz->nsel = 0;
     for (int i = 0; i < n; i++) {
-        DfmObj *o = dfm_find(r, names[i]);
+        XfmObj *o = xfm_find(r, names[i]);
         if (o)
             dz->sel[dz->nsel++] = o;
     }
@@ -741,7 +741,7 @@ void designer_undo(Designer *dz)
     if (!dz->nundo)
         return;
     dz->redo = realloc(dz->redo, (size_t)(dz->nredo + 1) * sizeof(char *));
-    dz->redo[dz->nredo++] = dfm_write(dz->root);
+    dz->redo[dz->nredo++] = xfm_write(dz->root);
     char *t = dz->undo[--dz->nundo];
     restore(dz, t);
     free(t);
@@ -753,7 +753,7 @@ void designer_redo(Designer *dz)
     if (!dz->nredo)
         return;
     dz->undo = realloc(dz->undo, (size_t)(dz->nundo + 1) * sizeof(char *));
-    dz->undo[dz->nundo++] = dfm_write(dz->root);
+    dz->undo[dz->nundo++] = xfm_write(dz->root);
     char *t = dz->redo[--dz->nredo];
     restore(dz, t);
     free(t);
@@ -774,12 +774,12 @@ int designer_set_prop(Designer *dz, const char *name, const char *value, char *e
 {
     err[0] = 0;
     if (!_stricmp(name, "Name")) {
-        DfmObj *o = dz->sel[0];
+        XfmObj *o = dz->sel[0];
         if (dz->nsel != 1 || !ident(value)) {
             snprintf(err, nerr, "'%s' is not a valid component name", value ? value : "");
             return -1;
         }
-        DfmObj *same = dfm_find(dz->root, value);
+        XfmObj *same = xfm_find(dz->root, value);
         if (same && same != o) {
             snprintf(err, nerr, "A component named %s already exists", value);
             return -1;
@@ -788,9 +788,9 @@ int designer_set_prop(Designer *dz, const char *name, const char *value, char *e
         /* a caption that was its name follows it, as Delphi's does */
         const ClassDef *cd = designer_class(o);
         if (cd && cd->text_prop) {
-            char *t = dfm_string(o, cd->text_prop);
+            char *t = xfm_string(o, cd->text_prop);
             if (t && !strcmp(t, o->name))
-                dfm_set_string(o, cd->text_prop, value);
+                xfm_set_string(o, cd->text_prop, value);
             free(t);
         }
         snprintf(o->name, sizeof(o->name), "%s", value);
@@ -800,7 +800,7 @@ int designer_set_prop(Designer *dz, const char *name, const char *value, char *e
     }
     snapshot(dz);
     for (int i = 0; i < dz->nsel; i++) {
-        DfmObj *o = dz->sel[i];
+        XfmObj *o = dz->sel[i];
         const ClassDef *cd = designer_class(o);
         const PropDef *p = cd ? dc_prop(cd, name) : NULL;
         if (p && p->type == PT_ENUM && value && dc_enum_value(p, value) < 0) {
@@ -821,7 +821,7 @@ int designer_set_prop(Designer *dz, const char *name, const char *value, char *e
         }
         if (value && p && p->def && *p->def && !strcmp(value, p->def) && p->type != PT_STR)
             value = NULL;                   /* the default: not written */
-        dfm_set(o, name, value);
+        xfm_set(o, name, value);
     }
     ab_trace("set: %s = %s", name, value ? value : "(default)");
     changed(dz);
@@ -831,7 +831,7 @@ int designer_set_prop(Designer *dz, const char *name, const char *value, char *e
 void designer_select_all(Designer *dz)
 {
     dz->nsel = 0;
-    DfmObj *p = dz->sel[0] && dz->sel[0] != dz->root && dz->sel[0]->parent ? dz->sel[0]->parent : dz->root;
+    XfmObj *p = dz->sel[0] && dz->sel[0] != dz->root && dz->sel[0]->parent ? dz->sel[0]->parent : dz->root;
     for (int i = 0; i < p->nkids && dz->nsel < MAXSEL; i++)
         dz->sel[dz->nsel++] = p->kids[i];
     if (!dz->nsel)
@@ -848,7 +848,7 @@ void designer_copy(Designer *dz)
     for (int i = 0; i < dz->nsel; i++) {
         if (dz->sel[i] == dz->root || has_selected_ancestor(dz, dz->sel[i]))
             continue;
-        char *w = dfm_write(dz->sel[i]);
+        char *w = xfm_write(dz->sel[i]);
         size_t k = strlen(w);
         if (n + k + 1 > cap)
             t = realloc(t, cap = (n + k + 1) * 2);
@@ -870,11 +870,11 @@ void designer_cut(Designer *dz)
         designer_delete(dz);
 }
 
-static void rename_all(Designer *dz, DfmObj *o)
+static void rename_all(Designer *dz, XfmObj *o)
 {
-    if (dfm_find(dz->root, o->name)) {
+    if (xfm_find(dz->root, o->name)) {
         char name[64];
-        dfm_unique_name(dz->root, o->cls, name, sizeof(name));
+        xfm_unique_name(dz->root, o->cls, name, sizeof(name));
         snprintf(o->name, sizeof(o->name), "%s", name);
     }
     for (int i = 0; i < o->nkids; i++)
@@ -888,11 +888,11 @@ void designer_paste(Designer *dz)
     size_t n = strlen(g_clip) + 64;
     char *t = malloc(n), err[200];
     snprintf(t, n, "object Clip: TClip\r\n%send\r\n", g_clip);
-    DfmObj *clip = dfm_read(t, err, sizeof(err));
+    XfmObj *clip = xfm_read(t, err, sizeof(err));
     free(t);
     if (!clip)
         return;
-    DfmObj *target = dz->root;
+    XfmObj *target = dz->root;
     if (dz->nsel == 1) {
         const ClassDef *cd = designer_class(dz->sel[0]);
         if (cd && cd->container && cd->kind != AX_PAGECONTROL)
@@ -901,22 +901,22 @@ void designer_paste(Designer *dz)
     snapshot(dz);
     dz->nsel = 0;
     while (clip->nkids) {
-        DfmObj *o = clip->kids[0];
-        dfm_detach(o);
+        XfmObj *o = clip->kids[0];
+        xfm_detach(o);
         rename_all(dz, o);
         for (int i = 0; i < target->nkids; i++)     /* not right over a control already there */
-            if (dfm_int(target->kids[i], "Left", -1) == dfm_int(o, "Left", 0) &&
-                dfm_int(target->kids[i], "Top", -1) == dfm_int(o, "Top", 0)) {
-                dfm_set_int(o, "Left", dfm_int(o, "Left", 0) + GRID);
-                dfm_set_int(o, "Top", dfm_int(o, "Top", 0) + GRID);
+            if (xfm_int(target->kids[i], "Left", -1) == xfm_int(o, "Left", 0) &&
+                xfm_int(target->kids[i], "Top", -1) == xfm_int(o, "Top", 0)) {
+                xfm_set_int(o, "Left", xfm_int(o, "Left", 0) + GRID);
+                xfm_set_int(o, "Top", xfm_int(o, "Top", 0) + GRID);
                 i = -1;
             }
-        dfm_add(target, o, -1);
+        xfm_add(target, o, -1);
         if (dz->nsel < MAXSEL)
             dz->sel[dz->nsel++] = o;
         ab_trace("pasted: %s in %s", o->name, target->name);
     }
-    dfm_free(clip);
+    xfm_free(clip);
     if (!dz->nsel)
         dz->sel[dz->nsel++] = dz->root;
     changed(dz);
@@ -924,17 +924,17 @@ void designer_paste(Designer *dz)
 
 void designer_new_page(Designer *dz)
 {
-    DfmObj *pc = dz->sel[0];
+    XfmObj *pc = dz->sel[0];
     while (pc && strcmp(pc->cls, "TPageControl"))
         pc = pc->parent;
     if (!pc)
         return;
     snapshot(dz);
     char name[64];
-    dfm_unique_name(dz->root, "TTabSheet", name, sizeof(name));
-    DfmObj *o = dfm_new("TTabSheet", name);
-    dfm_set_string(o, "Caption", name);
-    dfm_add(pc, o, -1);
+    xfm_unique_name(dz->root, "TTabSheet", name, sizeof(name));
+    XfmObj *o = xfm_new("TTabSheet", name);
+    xfm_set_string(o, "Caption", name);
+    xfm_add(pc, o, -1);
     ab_trace("page: %s in %s", name, pc->name);
     rebuild(dz);
     designer_select(dz, o, 0);
@@ -945,13 +945,13 @@ void designer_dbl_click(Designer *dz)
 {
     if (dz->nsel != 1)
         return;
-    DfmObj *o = dz->sel[0];
+    XfmObj *o = dz->sel[0];
     const ClassDef *cd = designer_class(o);
     if (!cd || !cd->events || !*cd->events)
         return;
     char ev[64];
     snprintf(ev, sizeof(ev), "%.*s", (int)strcspn(cd->events, " "), cd->events);
-    const char *have = dfm_get(o, ev);
+    const char *have = xfm_get(o, ev);
     char handler[160];
     if (have) {
         snprintf(handler, sizeof(handler), "%s", have);
@@ -973,12 +973,12 @@ void designer_overlay_pos(const Designer *dz, int *x, int *y)
 
 Designer *designer_create(AxControl *sheet, const char *path, char *err, size_t nerr)
 {
-    DfmObj *root = dfm_load(path, err, nerr);
+    XfmObj *root = xfm_load(path, err, nerr);
     if (!root)
         return NULL;
     Designer *dz = calloc(1, sizeof(*dz));
     dz->root = root;
-    dz->saved = dfm_write(root);
+    dz->saved = xfm_write(root);
     snprintf(dz->path, sizeof(dz->path), "%s", path);
     dz->sheet = sheet;
     static int n;
@@ -1022,7 +1022,7 @@ void designer_free(Designer *dz)
 {
     if (!dz)
         return;
-    dfm_free(dz->root);
+    xfm_free(dz->root);
     free(dz->saved);
     free(dz->live);
     for (int i = 0; i < dz->nundo; i++)
@@ -1036,10 +1036,10 @@ void designer_free(Designer *dz)
 
 int designer_save(Designer *dz, const char *path)
 {
-    if (dfm_save(dz->root, path))
+    if (xfm_save(dz->root, path))
         return -1;
     free(dz->saved);
-    dz->saved = dfm_write(dz->root);
+    dz->saved = xfm_write(dz->root);
     snprintf(dz->path, sizeof(dz->path), "%s", path);
     tell(dz, DZ_MODEL);
     return 0;

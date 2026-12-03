@@ -66,11 +66,11 @@ void ab_update(void)
         ax_set_panel_text(StatusBar1, 0, t);
         ax_set_panel_text(StatusBar1, 1, ax_code_modified(c) ? "Modified" : "");
     } else if (dz) {
-        DfmObj *o = designer_sel(dz, 0);
+        XfmObj *o = designer_sel(dz, 0);
         if (designer_sel_count(dz) == 1 && o && o->parent)
-            snprintf(t, sizeof(t), "%d, %d", dfm_int(o, "Left", 0), dfm_int(o, "Top", 0));
+            snprintf(t, sizeof(t), "%d, %d", xfm_int(o, "Left", 0), xfm_int(o, "Top", 0));
         else if (designer_sel_count(dz) == 1)
-            snprintf(t, sizeof(t), "%d x %d", dfm_int(o, "ClientWidth", 0), dfm_int(o, "ClientHeight", 0));
+            snprintf(t, sizeof(t), "%d x %d", xfm_int(o, "ClientWidth", 0), xfm_int(o, "ClientHeight", 0));
         else
             snprintf(t, sizeof(t), "%d selected", designer_sel_count(dz));
         ax_set_panel_text(StatusBar1, 0, t);
@@ -91,7 +91,7 @@ void ab_update(void)
     enable("Save", *page != 0);
     enable("SaveAll", editor_count() > 0);
     enable("CloseFile", *page != 0);
-    enable("ToggleForm", strstr(page, ".dfm") != NULL);
+    enable("ToggleForm", strstr(page, ".xfm") || strstr(page, ".dfm"));
     enable("NewPage", dz != NULL);
     enable("Delete", dz != NULL);
     enable("CloseProject", ab_project != NULL);
@@ -211,20 +211,20 @@ static void new_file(void)
     editor_open(path);
 }
 
-/* a new form: Form<n>.dfm, empty, in the project's folder (B4 makes its C unit) */
+/* a new form: Form<n>.xfm, empty, in the project's folder (B4 makes its C unit) */
 static void new_form(void)
 {
     char name[256], path[AB_PATH];
     struct stat st;
     int n = 1;
     do {
-        snprintf(name, sizeof(name), "Form%d.dfm", n++);
+        snprintf(name, sizeof(name), "Form%d.xfm", n++);
         snprintf(path, sizeof(path), "%s\\%s", start_dir(), name);
     } while (!stat(path, &st));
     if (!dlg_new_file(name, sizeof(name)))
         return;
     if (!strchr(name, '.'))
-        strncat(name, ".dfm", sizeof(name) - strlen(name) - 1);
+        strncat(name, ".xfm", sizeof(name) - strlen(name) - 1);
     snprintf(path, sizeof(path), "%s\\%s", start_dir(), name);
     if (stat(path, &st)) {
         char form[128];

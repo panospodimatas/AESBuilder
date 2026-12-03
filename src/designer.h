@@ -1,4 +1,4 @@
-/* AESBuilder: the form designer -- a .dfm's form shown as the real AESXCL controls on a page, a paint box over
+/* AESBuilder: the form designer -- a .xfm's form shown as the real AESXCL controls on a page, a paint box over
  * them taking the mouse and the keys (select, move, size, drop, delete) and drawing the selection's grips.
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
@@ -6,7 +6,7 @@
 #define DESIGNER_H
 
 #include "aesxcl.h"
-#include "dfm.h"
+#include "xfm.h"
 #include "dclass.h"
 
 typedef struct Designer Designer;
@@ -19,21 +19,21 @@ Designer *designer_create(AxControl *sheet, const char *path, char *err, size_t 
 void designer_free(Designer *dz);
 int designer_save(Designer *dz, const char *path);     /* 0 done */
 int designer_modified(const Designer *dz);
-char *designer_text(const Designer *dz);               /* the .dfm's text, malloc'd */
-DfmObj *designer_root(const Designer *dz);
+char *designer_text(const Designer *dz);               /* the .xfm's text, malloc'd */
+XfmObj *designer_root(const Designer *dz);
 
 int designer_sel_count(const Designer *dz);
-DfmObj *designer_sel(const Designer *dz, int i);
-void designer_select(Designer *dz, DfmObj *o, int add);         /* NULL: the form */
-const ClassDef *designer_class(const DfmObj *o);       /* the root: TForm's; NULL a class not known */
+XfmObj *designer_sel(const Designer *dz, int i);
+void designer_select(Designer *dz, XfmObj *o, int add);         /* NULL: the form */
+const ClassDef *designer_class(const XfmObj *o);       /* the root: TForm's; NULL a class not known */
 
 /* the palette's tool: the class the next click drops (NULL: the arrow) */
 void designer_set_tool(const char *cls);
 const char *designer_tool(void);
 
-/* the selected objects' property: text as the .dfm writes it (NULL: its default); "Name" renames (one) */
+/* the selected objects' property: text as the .xfm writes it (NULL: its default); "Name" renames (one) */
 int designer_set_prop(Designer *dz, const char *name, const char *value, char *err, size_t nerr);
-DfmObj *designer_drop(Designer *dz, const char *cls, DfmObj *parent, int x, int y, int w, int h);
+XfmObj *designer_drop(Designer *dz, const char *cls, XfmObj *parent, int x, int y, int w, int h);
 void designer_delete(Designer *dz);
 void designer_undo(Designer *dz);
 void designer_redo(Designer *dz);

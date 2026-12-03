@@ -13,7 +13,7 @@
  *   dz:down:X,Y[,SHIFT] dz:move:X,Y dz:up:X,Y dz:click:X,Y[,SHIFT]   the mouse, in the form's client
  *   dz:dbl           a double click on the selection;  dz:key:SCAN[,SHIFT]  a key (hex scan code)
  *   sel:NAME         a component chosen;  prop:NAME=VALUE  the Inspector: a property, a value typed
- *   insp:NAME        the Inspector's line traced;  obj:NAME  a component's place traced;  dfm  the text traced
+ *   insp:NAME        the Inspector's line traced;  obj:NAME  a component's place traced;  xfm  the text traced
  *   selected         the selection traced
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
@@ -124,18 +124,18 @@ static void Tick(AxControl *s, void *d)
             sscanf(step + 7, "%x,%u", &scan, &sh);
             designer_key(dz, scan, sh);
         } else if (!strncmp(step, "sel:", 4)) {
-            designer_select(dz, dfm_find(designer_root(dz), step + 4), 0);
+            designer_select(dz, xfm_find(designer_root(dz), step + 4), 0);
         } else if (!strncmp(step, "obj:", 4)) {
-            DfmObj *o = dfm_find(designer_root(dz), step + 4);
+            XfmObj *o = xfm_find(designer_root(dz), step + 4);
             if (o)
                 ab_trace("obj: %s %s in %s at %d,%d size %dx%d", o->name, o->cls, o->parent ? o->parent->name : "-",
-                         dfm_int(o, "Left", 0), dfm_int(o, "Top", 0), dfm_int(o, "Width", 0), dfm_int(o, "Height", 0));
+                         xfm_int(o, "Left", 0), xfm_int(o, "Top", 0), xfm_int(o, "Width", 0), xfm_int(o, "Height", 0));
             else
                 ab_trace("obj: no %s", step + 4);
-        } else if (!strcmp(step, "dfm")) {
+        } else if (!strcmp(step, "xfm")) {
             char *t = designer_text(dz), *save = NULL;
             for (char *l = strtok_s(t, "\r\n", &save); l; l = strtok_s(NULL, "\r\n", &save))
-                ab_trace("dfm: %s", l);
+                ab_trace("xfm: %s", l);
             free(t);
         } else if (!strcmp(step, "selected")) {
             ab_trace("selected: %d, first %s", designer_sel_count(dz), designer_sel(dz, 0)->name);

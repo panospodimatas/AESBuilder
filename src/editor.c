@@ -1,4 +1,4 @@
-/* AESBuilder: the editor's pages -- a page control, one TTabSheet a file: a TCodeEdit on it, or for a form (.dfm)
+/* AESBuilder: the editor's pages -- a page control, one TTabSheet a file: a TCodeEdit on it, or for a form (.xfm; Delphi's text .dfm too)
  * the form designer (Alt+F12 shows a form's text instead, and back).
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
@@ -123,7 +123,7 @@ static void show(struct page *p)
 static int is_form(const char *path)
 {
     const char *e = strrchr(path_name(path), '.');
-    return e && !_stricmp(e, ".dfm");
+    return e && (!_stricmp(e, ".xfm") || !_stricmp(e, ".dfm"));    /* (Delphi's text forms open as ours) */
 }
 
 AxControl *editor_open(const char *path)
@@ -156,6 +156,8 @@ AxControl *editor_open(const char *path)
             ax_free(sheet);
             return NULL;
         }
+        if (is_form(path))                  /* a form's text: coloured as Delphi's forms are */
+            ax_code_set_language(code, AX_LANG_DFM);
     }
     if (np == cap) {
         cap = cap ? cap * 2 : 8;

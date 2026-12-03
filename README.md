@@ -4,11 +4,11 @@ An IDE in the manner of C++Builder and NappBuilder (code editor, form designer, 
 build, run, debug) for AESXCL programs: the VCL's components on the AES and VDI, in each operating
 system's own look, from one source (AES Everywhere).
 
-AESBuilder is itself an AESXCL program in C. Forms are Delphi-style text `.dfm` files; C comes
-first, then C++ (C++Builder's model), Pascal (Delphi's) and Basic (VB6's).
+AESBuilder is itself an AESXCL program in C. Forms are `.xfm` files in Delphi's text form format (Delphi's
+text `.dfm` files open too); C comes first, then C++ (C++Builder's model), Pascal (Delphi's) and Basic (VB6's).
 
 Status: B3 (Windows): projects (`.axproj`), Scintilla editor pages, Build and Run with the AESXCL SDK,
-compiler messages that open the file at the line; the form designer (`.dfm` forms, Tool Palette, Object
+compiler messages that open the file at the line; the form designer (`.xfm` forms, Tool Palette, Object
 Inspector, Structure view). See [doc/plan.md](doc/plan.md).
 
 ## Building and testing

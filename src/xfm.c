@@ -1,23 +1,23 @@
-/* AESBuilder: Delphi's text .dfm -- read, written, its values (dfm.h).
+/* AESBuilder: .xfm forms (Delphi's text form format) -- read, written, their values (xfm.h).
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
-#include "dfm.h"
+#include "xfm.h"
 
 /* ---- objects ---------------------------------------------------------------------------------------------- */
 
-DfmObj *dfm_new(const char *cls, const char *name)
+XfmObj *xfm_new(const char *cls, const char *name)
 {
-    DfmObj *o = calloc(1, sizeof(*o));
+    XfmObj *o = calloc(1, sizeof(*o));
     snprintf(o->cls, sizeof(o->cls), "%s", cls ? cls : "");
     snprintf(o->name, sizeof(o->name), "%s", name ? name : "");
     return o;
 }
 
-void dfm_free(DfmObj *o)
+void xfm_free(XfmObj *o)
 {
     if (!o)
         return;
@@ -27,23 +27,23 @@ void dfm_free(DfmObj *o)
     }
     free(o->props);
     for (int i = 0; i < o->nkids; i++)
-        dfm_free(o->kids[i]);
+        xfm_free(o->kids[i]);
     free(o->kids);
     free(o);
 }
 
-DfmObj *dfm_clone(const DfmObj *o)
+XfmObj *xfm_clone(const XfmObj *o)
 {
-    DfmObj *c = dfm_new(o->cls, o->name);
+    XfmObj *c = xfm_new(o->cls, o->name);
     c->inherited = o->inherited;
     for (int i = 0; i < o->nprops; i++)
-        dfm_set(c, o->props[i].name, o->props[i].value);
+        xfm_set(c, o->props[i].name, o->props[i].value);
     for (int i = 0; i < o->nkids; i++)
-        dfm_add(c, dfm_clone(o->kids[i]), -1);
+        xfm_add(c, xfm_clone(o->kids[i]), -1);
     return c;
 }
 
-void dfm_add(DfmObj *parent, DfmObj *kid, int at)
+void xfm_add(XfmObj *parent, XfmObj *kid, int at)
 {
     parent->kids = realloc(parent->kids, (size_t)(parent->nkids + 1) * sizeof(*parent->kids));
     if (at < 0 || at > parent->nkids)
@@ -54,7 +54,7 @@ void dfm_add(DfmObj *parent, DfmObj *kid, int at)
     kid->parent = parent;
 }
 
-int dfm_index(const DfmObj *o)
+int xfm_index(const XfmObj *o)
 {
     if (o->parent)
         for (int i = 0; i < o->parent->nkids; i++)
@@ -63,44 +63,44 @@ int dfm_index(const DfmObj *o)
     return -1;
 }
 
-void dfm_detach(DfmObj *o)
+void xfm_detach(XfmObj *o)
 {
-    int i = dfm_index(o);
+    int i = xfm_index(o);
     if (i < 0)
         return;
-    DfmObj *p = o->parent;
+    XfmObj *p = o->parent;
     memmove(p->kids + i, p->kids + i + 1, (size_t)(p->nkids - i - 1) * sizeof(*p->kids));
     p->nkids--;
     o->parent = NULL;
 }
 
-DfmObj *dfm_find(DfmObj *root, const char *name)
+XfmObj *xfm_find(XfmObj *root, const char *name)
 {
     if (!root)
         return NULL;
     if (!_stricmp(root->name, name))
         return root;
     for (int i = 0; i < root->nkids; i++) {
-        DfmObj *f = dfm_find(root->kids[i], name);
+        XfmObj *f = xfm_find(root->kids[i], name);
         if (f)
             return f;
     }
     return NULL;
 }
 
-void dfm_unique_name(DfmObj *root, const char *cls, char *out, size_t n)
+void xfm_unique_name(XfmObj *root, const char *cls, char *out, size_t n)
 {
     const char *base = cls[0] == 'T' && cls[1] ? cls + 1 : cls;
     for (int i = 1;; i++) {
         snprintf(out, n, "%s%d", base, i);
-        if (!dfm_find(root, out))
+        if (!xfm_find(root, out))
             return;
     }
 }
 
 /* ---- properties ------------------------------------------------------------------------------------------- */
 
-static DfmProp *prop(const DfmObj *o, const char *name)
+static XfmProp *prop(const XfmObj *o, const char *name)
 {
     for (int i = 0; i < o->nprops; i++)
         if (!_stricmp(o->props[i].name, name))
@@ -108,15 +108,15 @@ static DfmProp *prop(const DfmObj *o, const char *name)
     return NULL;
 }
 
-const char *dfm_get(const DfmObj *o, const char *name)
+const char *xfm_get(const XfmObj *o, const char *name)
 {
-    DfmProp *p = prop(o, name);
+    XfmProp *p = prop(o, name);
     return p ? p->value : NULL;
 }
 
-void dfm_set(DfmObj *o, const char *name, const char *value)
+void xfm_set(XfmObj *o, const char *name, const char *value)
 {
-    DfmProp *p = prop(o, name);
+    XfmProp *p = prop(o, name);
     if (!value) {
         if (p) {
             int i = (int)(p - o->props);
@@ -139,9 +139,9 @@ void dfm_set(DfmObj *o, const char *name, const char *value)
     o->nprops++;
 }
 
-int dfm_int(const DfmObj *o, const char *name, int def)
+int xfm_int(const XfmObj *o, const char *name, int def)
 {
-    const char *v = dfm_get(o, name);
+    const char *v = xfm_get(o, name);
     if (!v)
         return def;
     char *e;
@@ -149,17 +149,17 @@ int dfm_int(const DfmObj *o, const char *name, int def)
     return e == v ? def : (int)n;
 }
 
-int dfm_bool(const DfmObj *o, const char *name, int def)
+int xfm_bool(const XfmObj *o, const char *name, int def)
 {
-    const char *v = dfm_get(o, name);
+    const char *v = xfm_get(o, name);
     return !v ? def : !_stricmp(v, "True");
 }
 
-void dfm_set_int(DfmObj *o, const char *name, int v)
+void xfm_set_int(XfmObj *o, const char *name, int v)
 {
     char t[32];
     snprintf(t, sizeof(t), "%d", v);
-    dfm_set(o, name, t);
+    xfm_set(o, name, t);
 }
 
 /* ---- strings: 'a''b' #13#10 'c' (+ between pieces on separate lines) --------------------------------------- */
@@ -244,7 +244,7 @@ static int string_expr(const char **pp, char *out, size_t *k)
     return any;
 }
 
-char *dfm_unquote(const char *value)
+char *xfm_unquote(const char *value)
 {
     if (!value)
         return NULL;
@@ -260,9 +260,9 @@ char *dfm_unquote(const char *value)
     return out;
 }
 
-char *dfm_string(const DfmObj *o, const char *name)
+char *xfm_string(const XfmObj *o, const char *name)
 {
-    return dfm_unquote(dfm_get(o, name));
+    return xfm_unquote(xfm_get(o, name));
 }
 
 /* the next code point of UTF-8 text */
@@ -280,7 +280,7 @@ static unsigned next_cp(const unsigned char **pp)
     return c;
 }
 
-char *dfm_quote(const char *utf8)
+char *xfm_quote(const char *utf8)
 {
     size_t n = strlen(utf8 ? utf8 : "");
     char *out = malloc(n * 16 + 3), *w = out;
@@ -315,16 +315,16 @@ char *dfm_quote(const char *utf8)
     return out;
 }
 
-void dfm_set_string(DfmObj *o, const char *name, const char *utf8)
+void xfm_set_string(XfmObj *o, const char *name, const char *utf8)
 {
-    char *q = dfm_quote(utf8);
-    dfm_set(o, name, q);
+    char *q = xfm_quote(utf8);
+    xfm_set(o, name, q);
     free(q);
 }
 
-char *dfm_strings(const DfmObj *o, const char *name)
+char *xfm_strings(const XfmObj *o, const char *name)
 {
-    const char *v = dfm_get(o, name);
+    const char *v = xfm_get(o, name);
     if (!v)
         return NULL;
     const char *p = strchr(v, '(');
@@ -346,10 +346,10 @@ char *dfm_strings(const DfmObj *o, const char *name)
     return out;
 }
 
-void dfm_set_strings(DfmObj *o, const char *name, const char *lines)
+void xfm_set_strings(XfmObj *o, const char *name, const char *lines)
 {
     if (!lines || !*lines) {
-        dfm_set(o, name, NULL);
+        xfm_set(o, name, NULL);
         return;
     }
     size_t cap = strlen(lines) * 16 + 16, k = 0;
@@ -364,7 +364,7 @@ void dfm_set_strings(DfmObj *o, const char *name, const char *lines)
         char *line = malloc(n + 1);
         memcpy(line, p, n);
         line[n] = 0;
-        char *q = dfm_quote(line);
+        char *q = xfm_quote(line);
         k += (size_t)snprintf(v + k, cap - k, "\n%s", q);
         free(q);
         free(line);
@@ -375,7 +375,7 @@ void dfm_set_strings(DfmObj *o, const char *name, const char *lines)
             break;
     }
     snprintf(v + k, cap - k, ")");
-    dfm_set(o, name, v);
+    xfm_set(o, name, v);
     free(v);
 }
 
@@ -422,15 +422,15 @@ static void rtrim(char *s)
         s[--n] = 0;
 }
 
-DfmObj *dfm_read(const char *text, char *err, size_t nerr)
+XfmObj *xfm_read(const char *text, char *err, size_t nerr)
 {
-    DfmObj *root = NULL, *cur = NULL;
+    XfmObj *root = NULL, *cur = NULL;
     const char *p = text;
     int lineno = 0;
     if ((unsigned char)p[0] == 0xEF && (unsigned char)p[1] == 0xBB && (unsigned char)p[2] == 0xBF)
         p += 3;                             /* (a UTF-8 BOM) */
     char *line = malloc(strlen(text) + 1);
-#define FAIL(...) do { snprintf(err, nerr, __VA_ARGS__); dfm_free(root); free(line); return NULL; } while (0)
+#define FAIL(...) do { snprintf(err, nerr, __VA_ARGS__); xfm_free(root); free(line); return NULL; } while (0)
     while (*p) {
         const char *e = strchr(p, '\n');
         size_t n = e ? (size_t)(e - p) : strlen(p);
@@ -464,14 +464,14 @@ DfmObj *dfm_read(const char *text, char *err, size_t nerr)
             char *nsp = strchr(name, ' ');
             if (nsp)
                 *nsp = 0;
-            DfmObj *o = dfm_new(cls, name);
+            XfmObj *o = xfm_new(cls, name);
             o->inherited = inh;
             if (!cur) {
                 if (root)
                     FAIL("line %d: a second form", lineno);
                 root = o;
             } else {
-                dfm_add(cur, o, -1);
+                xfm_add(cur, o, -1);
             }
             cur = o;
             continue;
@@ -521,7 +521,7 @@ DfmObj *dfm_read(const char *text, char *err, size_t nerr)
             memcpy(val + k, c, cn + 1);
             k += cn;
         }
-        dfm_set(cur, name, val);
+        xfm_set(cur, name, val);
         free(val);
     }
     if (cur)
@@ -533,7 +533,7 @@ DfmObj *dfm_read(const char *text, char *err, size_t nerr)
 #undef FAIL
 }
 
-DfmObj *dfm_load(const char *path, char *err, size_t nerr)
+XfmObj *xfm_load(const char *path, char *err, size_t nerr)
 {
     FILE *f = fopen(path, "rb");
     if (!f) {
@@ -547,12 +547,12 @@ DfmObj *dfm_load(const char *path, char *err, size_t nerr)
     size_t got = fread(t, 1, (size_t)(n > 0 ? n : 0), f);
     fclose(f);
     t[got] = 0;
-    if (got >= 2 && (unsigned char)t[0] == 0xFF && t[1] == 0x0A) {    /* (a binary .dfm) */
+    if (got >= 2 && (unsigned char)t[0] == 0xFF && t[1] == 0x0A) {    /* (a binary form: Delphi's .dfm default) */
         free(t);
         snprintf(err, nerr, "%s is a binary form: save it as text in Delphi first", path);
         return NULL;
     }
-    DfmObj *o = dfm_read(t, err, nerr);
+    XfmObj *o = xfm_read(t, err, nerr);
     free(t);
     return o;
 }
@@ -583,7 +583,7 @@ static void spaces(struct buf *b, int n)
         put(b, " ", 1);
 }
 
-static void write_obj(struct buf *b, const DfmObj *o, int ind)
+static void write_obj(struct buf *b, const XfmObj *o, int ind)
 {
     spaces(b, ind);
     puts_(b, o->inherited ? "inherited " : "object ");
@@ -614,7 +614,7 @@ static void write_obj(struct buf *b, const DfmObj *o, int ind)
     puts_(b, "end\r\n");
 }
 
-char *dfm_write(const DfmObj *o)
+char *xfm_write(const XfmObj *o)
 {
     struct buf b = { NULL, 0, 0 };
     put(&b, "", 0);
@@ -622,9 +622,9 @@ char *dfm_write(const DfmObj *o)
     return b.s;
 }
 
-int dfm_save(const DfmObj *o, const char *path)
+int xfm_save(const XfmObj *o, const char *path)
 {
-    char *t = dfm_write(o);
+    char *t = xfm_write(o);
     FILE *f = fopen(path, "wb");
     if (!f) {
         free(t);

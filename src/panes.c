@@ -11,7 +11,7 @@
 
 static AxControl *Structure, *InspTitle, *InspPages, *PropList, *EventList, *ValueBox, *ValueMore, *Palette;
 static Designer *g_dz;
-static DfmObj **g_nodes;            /* the Structure's lines' objects */
+static XfmObj **g_nodes;            /* the Structure's lines' objects */
 static int g_nnodes;
 static const PropDef *g_props[96];  /* the Properties' lines */
 static int g_nprops;
@@ -22,7 +22,7 @@ static int g_npal;
 
 /* ---- the Structure view ------------------------------------------------------------------------------------ */
 
-static void structure_add(DfmObj *o, int depth)
+static void structure_add(XfmObj *o, int depth)
 {
     char t[200];
     snprintf(t, sizeof(t), "%*s%s: %s", depth * 3, "", o->name, o->cls);
@@ -63,15 +63,15 @@ static void StructureClick(AxControl *s, void *d)
 /* ---- the Object Inspector ---------------------------------------------------------------------------------- */
 
 /* a property's value as the Inspector shows it */
-static void shown_value(const DfmObj *o, const PropDef *p, char *out, size_t n)
+static void shown_value(const XfmObj *o, const PropDef *p, char *out, size_t n)
 {
-    const char *v = dfm_get(o, p->name);
+    const char *v = xfm_get(o, p->name);
     if (!v)
         v = p->def ? p->def : "";
     if (p->type == PT_STRINGS) {
         snprintf(out, n, "(TStrings)");
     } else if (p->type == PT_STR || p->type == PT_CHAR) {
-        char *s = dfm_unquote(v);
+        char *s = xfm_unquote(v);
         snprintf(out, n, "%s", s ? s : "");
         free(s);
     } else {
@@ -80,7 +80,7 @@ static void shown_value(const DfmObj *o, const PropDef *p, char *out, size_t n)
 }
 
 struct fill_ctx {
-    const DfmObj *o;
+    const XfmObj *o;
 };
 
 static void prop_line(const PropDef *p, void *data)
@@ -107,11 +107,11 @@ static void value_show(void)
     ax_set_text(ValueBox, "");
     if (!g_dz || !designer_sel_count(g_dz))
         return;
-    DfmObj *o = designer_sel(g_dz, 0);
+    XfmObj *o = designer_sel(g_dz, 0);
     if (ax_tab_index(InspPages) == 1) {
         int i = ax_item_index(EventList);
         if (i > 0) {
-            const char *h = dfm_get(o, g_events[i]);
+            const char *h = xfm_get(o, g_events[i]);
             ax_set_text(ValueBox, h ? h : "");
         }
         return;
@@ -150,7 +150,7 @@ static void inspector_fill(void)
         value_show();
         return;
     }
-    DfmObj *o = designer_sel(g_dz, 0);
+    XfmObj *o = designer_sel(g_dz, 0);
     const ClassDef *cd = designer_class(o);
     char t[200];
     if (designer_sel_count(g_dz) > 1)
@@ -168,7 +168,7 @@ static void inspector_fill(void)
         for (const char *s = cd->events; s && *s && g_nevents < 48;) {
             size_t k = strcspn(s, " ");
             snprintf(g_events[g_nevents], sizeof(g_events[0]), "%.*s", (int)k, s);
-            const char *h = dfm_get(o, g_events[g_nevents]);
+            const char *h = xfm_get(o, g_events[g_nevents]);
             snprintf(t, sizeof(t), "%s = %s", g_events[g_nevents], h ? h : "");
             ax_items_add(EventList, t);
             g_nevents++;
@@ -184,7 +184,7 @@ static void inspector_fill(void)
     value_show();
 }
 
-/* the value typed or chosen, set: as the .dfm writes it */
+/* the value typed or chosen, set: as the .xfm writes it */
 static void apply_value(void)
 {
     if (!g_dz)
@@ -208,9 +208,9 @@ static void apply_value(void)
             if (p->type == PT_STRINGS)
                 return;
             if (p->type == PT_STR)
-                raw = dfm_quote(v);
+                raw = xfm_quote(v);
             else if (p->type == PT_CHAR)
-                raw = *v ? dfm_quote(v) : _strdup("#0");    /* (its first character; dfm_quote keeps all) */
+                raw = *v ? xfm_quote(v) : _strdup("#0");    /* (its first character; xfm_quote keeps all) */
             else if (*v)
                 raw = _strdup(v);
             r = designer_set_prop(g_dz, p->name, raw, err, sizeof(err));
@@ -250,8 +250,8 @@ static void EventDbl(AxControl *s, void *d)
     int i = ax_item_index(s);
     if (!g_dz || i < 1 || designer_sel_count(g_dz) != 1)
         return;
-    DfmObj *o = designer_sel(g_dz, 0);
-    if (dfm_get(o, g_events[i]))
+    XfmObj *o = designer_sel(g_dz, 0);
+    if (xfm_get(o, g_events[i]))
         return;
     char h[160], err[200];
     snprintf(h, sizeof(h), "%s%s", o->parent ? o->name : "Form", g_events[i] + 2);
@@ -265,17 +265,17 @@ static void MoreClick(AxControl *s, void *d)
     if (!g_dz || i < 1 || g_props[i - 1]->type != PT_STRINGS)
         return;
     const PropDef *p = g_props[i - 1];
-    char *lines = dfm_strings(designer_sel(g_dz, 0), p->name);
+    char *lines = xfm_strings(designer_sel(g_dz, 0), p->name);
     char *edited = dlg_strings(p->name, lines ? lines : "");
     free(lines);
     if (!edited)
         return;
-    DfmObj tmp;
+    XfmObj tmp;
     memset(&tmp, 0, sizeof(tmp));
-    dfm_set_strings(&tmp, p->name, edited);
+    xfm_set_strings(&tmp, p->name, edited);
     char err[200];
-    designer_set_prop(g_dz, p->name, dfm_get(&tmp, p->name), err, sizeof(err));
-    dfm_set(&tmp, p->name, NULL);
+    designer_set_prop(g_dz, p->name, xfm_get(&tmp, p->name), err, sizeof(err));
+    xfm_set(&tmp, p->name, NULL);
     free(tmp.props);
     free(edited);
 }
@@ -317,7 +317,7 @@ static void PaletteDbl(AxControl *s, void *d)
     if (!g_dz || !cls)
         return;
     designer_set_tool(NULL);
-    DfmObj *into = designer_sel(g_dz, 0);
+    XfmObj *into = designer_sel(g_dz, 0);
     const ClassDef *cd = into ? designer_class(into) : NULL;
     if (!cd || !cd->container)
         into = into && into->parent ? into->parent : designer_root(g_dz);

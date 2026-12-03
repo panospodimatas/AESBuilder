@@ -13,10 +13,11 @@ the web as AES Everywhere's shells arrive (its phases A7 to A10).
   `TSynEdit`). Scintilla's core is portable and each system has a platform for it: Win32's
   `ScintillaWin` on Windows, GemX's own (`apps/notepad`: `PlatGemX.cxx`, `ScintillaOT.cxx`, on
   cairo) for GemX and later Linux and the BSDs, `ScintillaCocoa` on macOS.
-- **C first, Delphi-style text forms.** A form is a `.dfm` text file as Delphi and C++Builder
-  write it (`object Form1: TForm1 ... object Button1: TButton ... end end`), with the VCL's class
-  and property names; AESBuilder generates the AESXCL C that builds it. C++ (C++Builder's model,
-  after AESXCL's A4), Pascal (Delphi's) and Basic (VB6's) come later on the same form files.
+- **C first, Delphi-style text forms.** A form is a `.xfm` file (the name: the user, 2026-12-03) in the text
+  format Delphi and C++Builder write their `.dfm` files in (`object Form1: TForm1 ... object Button1: TButton
+  ... end end`), with the VCL's class and property names; Delphi's text `.dfm` files open too. AESBuilder
+  generates the AESXCL C that builds it. C++ (C++Builder's model, after AESXCL's A4), Pascal (Delphi's) and
+  Basic (VB6's) come later on the same form files.
 
 ## Phases
 
@@ -25,8 +26,8 @@ the web as AES Everywhere's shells arrive (its phases A7 to A10).
 | B0 | This repository, the plan | pushed |
 | B1 | `AX_CODEEDIT` in AESXCL (AES Everywhere, branch `codeedit`): Scintilla as a native child of the AES window on Windows (the shell places, shows and hides it with its control; keys the editor does not own go to the AES, so menu shortcuts work), Lexilla's C/C++ lexer, line numbers, the theme's colours, `OnChange`; a demo and a test | a C file opens, is coloured, edited and saved in an AESXCL demo |
 | B2 | The IDE shell: main form (menu, tool bar, project files, editor pages, messages, status bar), the project file (`.axproj`), New/Open/Save, Build and Run with the SDK's `aesxcl-cc`, compiler messages that open the file at the line | AESBuilder builds and runs an AESXCL program made in it |
-| B3 | The form designer: palette, the design surface (the real AESXCL controls with grips: select, move, size, drop, delete, undo), the Object Inspector (properties and events), the Structure view; `.dfm` read and written | a form is designed, saved and opened again |
-| B4 | Code from forms: each `.dfm` gives a generated C part (the controls, their properties, the handlers' connections) and handler stubs in the form's own `.c`, kept in step both ways as NappBuilder's I4 | a designed form with handlers builds and runs |
+| B3 | The form designer: palette, the design surface (the real AESXCL controls with grips: select, move, size, drop, delete, undo), the Object Inspector (properties and events), the Structure view; `.xfm` read and written | a form is designed, saved and opened again |
+| B4 | Code from forms: each `.xfm` gives a generated C part (the controls, their properties, the handlers' connections) and handler stubs in the form's own `.c`, kept in step both ways as NappBuilder's I4 | a designed form with handlers builds and runs |
 | B5 | Code intelligence: clangd (completion, signatures, diagnostics, go to definition), from NappBuilder's `lsp.c`, `rpc.c`, `json.c` | as NappBuilder's |
 | B6 | The debugger: lldb-dap (breakpoints, stepping, locals, call stack), from NappBuilder's `dap.c`, `debug.c` | as NappBuilder's |
 | B7 | More languages on the same forms: C++ (C++Builder's classes, after AESXCL's A4), Pascal and Basic (after A5) | each language's form runs |
@@ -47,14 +48,14 @@ the web as AES Everywhere's shells arrive (its phases A7 to A10).
   AES's file selector), `script.c` (`AESB_SCRIPT`, the tests' steps). `tests\test.ps1`: build, errors (fixed,
   rebuilt, run), keys (F9 and Ctrl+S from inside Scintilla), ask-save on closing; all pass.
   Not yet: a Save As dialog (AESXCL's A3d brings TSaveDialog), project options as a form, recent files.
-- **B3** done 2026-12-03 (branch `b3`): `src\dfm.c` (Delphi's text `.dfm` read and written as Delphi writes it,
-  unknown values kept as text; `tests\dfmtest.c`), `dclass.c` (31 VCL classes: kind, palette page, properties with
+- **B3** done 2026-12-03 (branch `b3`): `src\xfm.c` (`.xfm`, Delphi's text form format, read and written as Delphi writes it,
+  unknown values kept as text; `tests\xfmtest.c`), `dclass.c` (31 VCL classes: kind, palette page, properties with
   their types, defaults and AESXCL setters, events), `designer.c` (the form as real AESXCL controls on a surface, a
   `TPaintBox` overlay over it: select, Shift+click, move and size on an 8-pixel grid, drop from the palette,
-  Delete, Ctrl/Shift+arrows, Escape, copy/cut/paste as `.dfm` text, undo/redo, a page control's new page, the
+  Delete, Ctrl/Shift+arrows, Escape, copy/cut/paste as `.xfm` text, undo/redo, a page control's new page, the
   default event's handler name on a double click), `panes.c` (Structure, Object Inspector with Properties and Events
   and a String List Editor, Tool Palette), Alt+F12 form/text, File > New Form. AESXCL got `TPaintBox` for it
-  (`codeedit` 59f4274, merged into a3). Tests: dfm, designer, designer-file, designer-mouse, form-text.
+  (`codeedit` 59f4274, merged into a3). Tests: xfm, designer, designer-file, designer-mouse, form-text.
   Not yet: rubber-band selection, alignment palette, a grid in the Inspector (list + value field now), menus'
   designer, collections (TStatusBar's Panels), the code (B4). Children are not clipped to their parent's box
   (AESXCL's known gap), so a control past the form's edge shows outside it.

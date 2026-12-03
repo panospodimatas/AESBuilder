@@ -14,7 +14,7 @@ typedef struct PropDef {
     const char *name;
     int type;
     const char *values;             /* an enum's or a set's names, ' ' between ("-": no value of that number) */
-    const char *def;                /* the default, as the .dfm writes it ("" none: nothing written) */
+    const char *def;                /* the default, as the .xfm writes it ("" none: nothing written) */
     void (*set_int)(AxControl *c, int v);           /* the live control's setter: numbers, booleans, enums, sets */
     void (*set_str)(AxControl *c, const char *s);   /* strings, lists of strings ('\n' between) */
 } PropDef;

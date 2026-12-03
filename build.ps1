@@ -22,7 +22,7 @@ $ErrorActionPreference = 'Continue'
 $log = & $cc @args 2>&1 | Out-String
 if ($LASTEXITCODE) { Write-Host $log; throw 'build failed' }
 if ($log.Trim()) { Write-Host $log }
-# dfm.c's own test (tests\dfmtest.c), a console program
-$log = & $cc -O1 -g -Wall "$here\tests\dfmtest.c" "$here\src\dfm.c" -o "$out\dfmtest.exe" 2>&1 | Out-String
-if ($LASTEXITCODE) { Write-Host $log; throw 'dfmtest build failed' }
-Write-Host "built $out\aesbuilder.exe, $out\dfmtest.exe"
+# xfm.c's own test (tests\xfmtest.c), a console program
+$log = & $cc -O1 -g -Wall "$here\tests\xfmtest.c" "$here\src\xfm.c" -o "$out\xfmtest.exe" 2>&1 | Out-String
+if ($LASTEXITCODE) { Write-Host $log; throw 'xfmtest build failed' }
+Write-Host "built $out\aesbuilder.exe, $out\xfmtest.exe"
