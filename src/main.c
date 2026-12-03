@@ -10,6 +10,7 @@
 #include "ab.h"
 #include "aes.h"
 #include "designer.h"
+#include "intel.h"
 
 AbProject *ab_project;
 AxControl *ab_form;
@@ -109,6 +110,7 @@ int ab_close_project(void)
         return 0;
     if (ab_project) {
         ab_trace("project closed: %s", ab_project->name);
+        intel_project(NULL);
         project_free(ab_project);
         ab_project = NULL;
     }
@@ -131,6 +133,7 @@ int ab_open_project(const char *path)
     ab_project = p;
     list_files();
     ab_trace("project: %s, %d files", p->name, p->nfiles);
+    intel_project(p);                       /* clangd for it, before its files open */
     char f[AB_PATH];
     for (int i = 0; i < p->nfiles; i++)     /* its first source shown */
         if (strrchr(p->files[i], '.') && _stricmp(strrchr(p->files[i], '.'), ".h")) {
@@ -380,6 +383,12 @@ void ab_command(const char *n)
         find(0);
     else if (!strcmp(n, "FindNext"))
         find(1);
+    else if (!strcmp(n, "Complete"))
+        intel_complete();
+    else if (!strcmp(n, "Parameters"))
+        intel_signature();
+    else if (!strcmp(n, "FindDeclaration"))
+        intel_definition();
     else if (!strcmp(n, "GotoLine")) {
         int line = c ? ax_code_line(c) : 1;
         if (c && dlg_goto(&line))
@@ -462,6 +471,10 @@ static void menus(void)
     item(m, "FindNext", "Find &Next", "F3");
     item(m, "Sep5", "-", NULL);
     item(m, "GotoLine", "&Go to Line Number...", "Ctrl+G");
+    item(m, "Sep8", "-", NULL);
+    item(m, "Complete", "Complete the &Word", "Ctrl+Space");
+    item(m, "Parameters", "Show the &Parameters", "Shift+Ctrl+Space");
+    item(m, "FindDeclaration", "Find &Declaration", "F12");
     m = ax_create(AX_MENUITEM, MainMenu1, "ProjectMenu");
     ax_set_caption(m, "&Project");
     item(m, "AddFile", "&Add to Project...", "Shift+F11");
@@ -589,6 +602,7 @@ int main(int argc, char **argv)
     ab_update();
     script_init();
     ax_run();
+    intel_project(NULL);
     ab_trace("ended");
     ax_done();
     return 0;

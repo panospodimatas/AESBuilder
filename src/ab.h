@@ -66,6 +66,7 @@ void build_init(AxControl *messages);
 void build_start(int then_run);             /* save all, compile; then_run: the program started when it built */
 void build_run(void);                       /* the program, built if it changed */
 int build_busy(void);
+int build_gen(void);                        /* the project's forms as C, not built (for clangd) */
 void build_open_message(int i);             /* the file at the message's line */
 const char *build_sdk(void);                /* the SDK's folder */
 
@@ -76,6 +77,12 @@ int proc_read(AbProc *p, char *buf, int n);         /* bytes now (0 none yet), -
 int proc_done(AbProc *p, int *code);                /* 1 ended (and all read) */
 void proc_free(AbProc *p);
 const char *proc_exe_dir(void);
+typedef struct AbProcIo AbProcIo;
+AbProcIo *proc_start_io(const char *cmdline, const char *dir);  /* its input written, its output read */
+int proc_io_write(AbProcIo *p, const char *buf, size_t n);
+int proc_io_read(AbProcIo *p, char *buf, int n);                /* bytes now (0 none yet), -1 ended */
+void proc_io_free(AbProcIo *p, int kill);                       /* its input closed; kill: ended if it lingers */
+const char *ab_llvm(void);                  /* llvm-mingw's folder (clang, clangd) */
 
 /* dialogs.c */
 int dlg_find(char *what, size_t n, int *flags);     /* 1 OK */

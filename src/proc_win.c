@@ -87,6 +87,87 @@ int proc_done(AbProc *p, int *code)
     return 1;
 }
 
+/* a program whose input AESBuilder writes and whose output it reads (a language server); its errors to NUL */
+struct AbProcIo {
+    HANDLE proc, in, out;
+    int eof;
+};
+
+AbProcIo *proc_start_io(const char *cmdline, const char *dir)
+{
+    SECURITY_ATTRIBUTES sa = { sizeof(sa), NULL, TRUE };
+    HANDLE in_rd, in_wr, out_rd, out_wr;
+    if (!CreatePipe(&in_rd, &in_wr, &sa, 0))
+        return NULL;
+    if (!CreatePipe(&out_rd, &out_wr, &sa, 1 << 20)) {
+        CloseHandle(in_rd), CloseHandle(in_wr);
+        return NULL;
+    }
+    SetHandleInformation(in_wr, HANDLE_FLAG_INHERIT, 0);
+    SetHandleInformation(out_rd, HANDLE_FLAG_INHERIT, 0);
+    HANDLE nul = CreateFileW(L"NUL", GENERIC_WRITE, FILE_SHARE_WRITE, &sa, OPEN_EXISTING, 0, NULL);
+    STARTUPINFOW si;
+    ZeroMemory(&si, sizeof(si));
+    si.cb = sizeof(si);
+    si.dwFlags = STARTF_USESTDHANDLES;
+    si.hStdInput = in_rd, si.hStdOutput = out_wr, si.hStdError = nul;
+    PROCESS_INFORMATION pi;
+    wchar_t *wcmd = wide(cmdline), *wdir = dir && *dir ? wide(dir) : NULL;
+    BOOL ok = CreateProcessW(NULL, wcmd, NULL, NULL, TRUE, CREATE_NO_WINDOW, NULL, wdir, &si, &pi);
+    free(wcmd);
+    free(wdir);
+    CloseHandle(in_rd), CloseHandle(out_wr), CloseHandle(nul);
+    if (!ok) {
+        CloseHandle(in_wr), CloseHandle(out_rd);
+        return NULL;
+    }
+    CloseHandle(pi.hThread);
+    AbProcIo *p = calloc(1, sizeof(*p));
+    p->proc = pi.hProcess, p->in = in_wr, p->out = out_rd;
+    return p;
+}
+
+int proc_io_write(AbProcIo *p, const char *buf, size_t n)
+{
+    while (n) {
+        DWORD put = 0;
+        if (!WriteFile(p->in, buf, (DWORD)n, &put, NULL))
+            return -1;
+        buf += put, n -= put;
+    }
+    return 0;
+}
+
+int proc_io_read(AbProcIo *p, char *buf, int n)
+{
+    if (p->eof)
+        return -1;
+    DWORD avail = 0, got = 0;
+    if (!PeekNamedPipe(p->out, NULL, 0, NULL, &avail, NULL)) {
+        p->eof = 1;
+        return -1;
+    }
+    if (!avail)
+        return 0;
+    if (!ReadFile(p->out, buf, avail < (DWORD)n ? avail : (DWORD)n, &got, NULL)) {
+        p->eof = 1;
+        return -1;
+    }
+    return (int)got;
+}
+
+void proc_io_free(AbProcIo *p, int kill)
+{
+    if (!p)
+        return;
+    CloseHandle(p->in);
+    if (kill && WaitForSingleObject(p->proc, 1500) != WAIT_OBJECT_0)
+        TerminateProcess(p->proc, 1);
+    CloseHandle(p->out);
+    CloseHandle(p->proc);
+    free(p);
+}
+
 /* the folder AESBuilder's program is in */
 const char *proc_exe_dir(void)
 {

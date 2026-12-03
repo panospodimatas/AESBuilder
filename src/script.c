@@ -3,12 +3,14 @@
  *   open:PATH        a project or a file opened
  *   cmd:NAME         a menu item's action (ab_command)
  *   type:TEXT        typed at the caret of the file shown (Scintilla's own insertion)
- *   goto:LINE        the caret to that line of the file shown
+ *   goto:LINE[,COL]  the caret to that line (and column) of the file shown
  *   waitbuild        until the build has ended
  *   msg:I            the messages' line I opened (as a double click does)
  *   state            the state traced: the project, the pages, the file shown, its caret
  *   quit             the main form closed
  *   newproject:DIR|NAME  a new project made there (as File > New Project does) and opened
+ *   waitintel        until clangd has answered (ready, the changes' diagnostics, the requests), 30 s at most
+ *   autocomplete     the completion list's chosen word put in (as Return does);  line  the caret's line traced
  * the form designer's (the page shown):
  *   tool:CLASS       the Palette's class clicked (paldbl:CLASS double clicked: dropped)
  *   dz:down:X,Y[,SHIFT] dz:move:X,Y dz:up:X,Y dz:click:X,Y[,SHIFT]   the mouse, in the form's client
@@ -24,6 +26,7 @@
 #include "ab.h"
 #include <Scintilla.h>
 #include "designer.h"
+#include "intel.h"
 
 static char g_steps[8192];
 static char *g_at;
@@ -57,6 +60,15 @@ static void Tick(AxControl *s, void *d)
         return;
     if (!end && !strncmp(step, "waitbuild", 9) && build_busy())
         return;
+    static long long intel_since;
+    if (!strncmp(step, "waitintel", 9) && intel_busy()) {
+        if (!intel_since)
+            intel_since = now_ms();
+        if (now_ms() - intel_since < 30000)
+            return;
+        ab_trace("waitintel: gave up");
+    }
+    intel_since = 0;
     if (end)
         *end = 0;
     g_at = end ? end + 1 : step + strlen(step);
@@ -82,12 +94,32 @@ static void Tick(AxControl *s, void *d)
             ab_trace("replaced: %d", ax_code_replace_all(c, step + 8, bar + 1, AX_FIND_CASE));
         }
     } else if (!strncmp(step, "goto:", 5)) {
-        if (c)
-            editor_goto(editor_path(c), atoi(step + 5), 1);
+        if (c) {
+            const char *comma = strchr(step + 5, ',');
+            editor_goto(editor_path(c), atoi(step + 5), comma ? atoi(comma + 1) : 1);
+        }
     } else if (!strncmp(step, "msg:", 4))
         build_open_message(atoi(step + 4));
     else if (!strcmp(step, "state"))
         state();
+    else if (!strcmp(step, "autocomplete")) {
+        if (c && ax_code_send(c, SCI_AUTOCACTIVE, 0, 0))
+            ax_code_send(c, SCI_AUTOCCOMPLETE, 0, 0);
+        else
+            ab_trace("autocomplete: no list");
+    } else if (!strcmp(step, "line")) {
+        if (c) {
+            intptr_t line = ax_code_send(c, SCI_LINEFROMPOSITION, (uintptr_t)ax_code_send(c, SCI_GETCURRENTPOS, 0, 0), 0);
+            char buf[512] = "";
+            intptr_t n = ax_code_send(c, SCI_LINELENGTH, (uintptr_t)line, 0);
+            if (n < (intptr_t)sizeof(buf)) {
+                ax_code_send(c, SCI_GETLINE, (uintptr_t)line, (intptr_t)buf);
+                buf[n] = 0;
+            }
+            buf[strcspn(buf, "\r\n")] = 0;
+            ab_trace("line: %d [%s]", (int)line + 1, buf);
+        }
+    }
     else if (!strcmp(step, "quit"))
         ax_close(ab_form);
     else if (!strncmp(step, "newproject:", 11)) {

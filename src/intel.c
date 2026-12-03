@@ -1,0 +1,652 @@
+/* AESBuilder: code intelligence (intel.h).
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <ctype.h>
+#include <time.h>
+#include <sys/stat.h>
+#include <direct.h>
+#include "intel.h"
+#include "lsp.h"
+#include <Scintilla.h>
+#include <SciLexer.h>
+
+#define IND_ERROR   INDICATOR_CONTAINER
+#define IND_WARNING (INDICATOR_CONTAINER + 1)
+
+struct diag {
+    intptr_t from, to;
+    int severity;                   /* 1 error, 2 warning, 3 information, 4 hint */
+    char *msg;
+};
+
+struct doc {
+    AxControl *code;
+    char path[AB_PATH];
+    char *uri;
+    int version, dirty, answered;   /* answered: its diagnostics have come since its last change */
+    char *sent;                     /* the text clangd has */
+    long long due;                  /* its change sent then */
+    struct diag *d;
+    int nd;
+};
+
+static Lsp *g_lsp;
+static AxControl *g_timer;
+static struct doc *D;
+static int nd, capd;
+static int g_comp, g_sig, g_def;    /* the requests waiting: their ids */
+static AxControl *g_comp_code;
+static intptr_t g_comp_start, g_comp_word;  /* where the completion was asked: the caret, its word's start */
+
+static long long now_ms(void)
+{
+    struct timespec ts;
+    timespec_get(&ts, TIME_UTC);
+    return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+
+#define S(c, m, w, l) ax_code_send((c), (m), (uintptr_t)(w), (intptr_t)(l))
+
+static struct doc *doc_of(const AxControl *code)
+{
+    for (int i = 0; i < nd; i++)
+        if (D[i].code == code)
+            return &D[i];
+    return NULL;
+}
+
+static struct doc *doc_of_uri(const char *uri)
+{
+    char *p = lsp_path(uri);
+    struct doc *found = NULL;
+    for (int i = 0; i < nd && !found; i++)
+        if (path_same(D[i].path, p))
+            found = &D[i];
+    free(p);
+    return found;
+}
+
+static int is_c(const char *path)
+{
+    const char *e = strrchr(path_name(path), '.');
+    return e && (!_stricmp(e, ".c") || !_stricmp(e, ".h") || !_stricmp(e, ".cpp") || !_stricmp(e, ".hpp") ||
+                 !_stricmp(e, ".cc") || !_stricmp(e, ".cxx"));
+}
+
+static const char *lang_id(const char *path)
+{
+    const char *e = strrchr(path_name(path), '.');
+    return e && (!_stricmp(e, ".c") || !_stricmp(e, ".h")) ? "c" : "cpp";
+}
+
+/* ---- positions: UTF-8 bytes, as clangd was asked ------------------------------------------------------------- */
+
+static void pos_json(JBuf *b, AxControl *c, intptr_t pos)
+{
+    intptr_t line = S(c, SCI_LINEFROMPOSITION, pos, 0);
+    jb_add(b, "{\"line\":%d,\"character\":%d}", (int)line, (int)(pos - S(c, SCI_POSITIONFROMLINE, line, 0)));
+}
+
+static intptr_t pos_of(AxControl *c, const Json *p)
+{
+    int line = (int)json_num(json_get(p, "line"), 0), ch = (int)json_num(json_get(p, "character"), 0);
+    intptr_t start = S(c, SCI_POSITIONFROMLINE, line, 0), end = S(c, SCI_GETLINEENDPOSITION, line, 0);
+    if (start < 0)
+        return S(c, SCI_GETLENGTH, 0, 0);
+    return start + ch > end ? end : start + ch;
+}
+
+static char *text_doc_pos(struct doc *d, intptr_t pos)
+{
+    JBuf b = { 0 };
+    jb_add(&b, "{\"textDocument\":{\"uri\":");
+    jb_str(&b, d->uri);
+    jb_add(&b, "},\"position\":");
+    pos_json(&b, d->code, pos);
+    jb_add(&b, "}");
+    return b.s;
+}
+
+/* ---- the documents ------------------------------------------------------------------------------------------- */
+
+static void send_change(struct doc *d)
+{
+    const char *text = ax_text(d->code);
+    d->dirty = 0;
+    if (d->sent && !strcmp(d->sent, text))
+        return;                             /* (the same text: clangd says nothing new about it) */
+    free(d->sent);
+    d->sent = _strdup(text);
+    JBuf b = { 0 };
+    d->version++;
+    jb_add(&b, "{\"textDocument\":{\"uri\":");
+    jb_str(&b, d->uri);
+    jb_add(&b, ",\"version\":%d},\"contentChanges\":[{\"text\":", d->version);
+    jb_str(&b, text);
+    jb_add(&b, "}]}");
+    lsp_notify(g_lsp, "textDocument/didChange", b.s);
+    jb_free(&b);
+    d->dirty = 0;
+    d->answered = 0;
+}
+
+static void CodeChange(AxControl *s, void *data)
+{
+    (void)data;
+    struct doc *d = doc_of(s);
+    if (d && g_lsp) {
+        d->dirty = 1;
+        d->due = now_ms() + 300;
+    }
+}
+
+static int in_comment_or_string(AxControl *c, intptr_t pos)
+{
+    int st = (int)S(c, SCI_GETSTYLEAT, pos > 0 ? pos - 1 : 0, 0) & 63;
+    return st == SCE_C_COMMENT || st == SCE_C_COMMENTLINE || st == SCE_C_COMMENTDOC || st == SCE_C_STRING ||
+           st == SCE_C_CHARACTER || st == SCE_C_COMMENTLINEDOC || st == SCE_C_STRINGEOL;
+}
+
+static void request_completion(struct doc *d, intptr_t word_start)
+{
+    if (d->dirty)
+        send_change(d);
+    intptr_t pos = S(d->code, SCI_GETCURRENTPOS, 0, 0);
+    char *p = text_doc_pos(d, pos);
+    g_comp = lsp_request(g_lsp, "textDocument/completion", p);
+    free(p);
+    g_comp_code = d->code, g_comp_start = pos, g_comp_word = word_start;
+}
+
+static void request_signature(struct doc *d)
+{
+    if (d->dirty)
+        send_change(d);
+    char *p = text_doc_pos(d, S(d->code, SCI_GETCURRENTPOS, 0, 0));
+    g_sig = lsp_request(g_lsp, "textDocument/signatureHelp", p);
+    free(p);
+}
+
+/* what the editor says: a character typed (completions, the call's parameters), the mouse resting (a message) */
+static void CodeNotify(AxControl *c, int code, intptr_t a, intptr_t b, void *data)
+{
+    (void)b, (void)data;
+    struct doc *d = doc_of(c);
+    if (!d || !lsp_ready(g_lsp))
+        return;
+    if (code == SCN_CHARADDED) {
+        intptr_t pos = S(c, SCI_GETCURRENTPOS, 0, 0);
+        if (in_comment_or_string(c, pos))
+            return;
+        int ch = (int)a;
+        if (isalnum(ch) || ch == '_') {
+            intptr_t ws = S(c, SCI_WORDSTARTPOSITION, pos, 1);
+            if (pos - ws >= 2 && !S(c, SCI_AUTOCACTIVE, 0, 0) && !(g_comp && g_comp_word == ws))
+                request_completion(d, ws);
+        } else if (ch == '.' || (ch == '>' && pos >= 2 && S(c, SCI_GETCHARAT, pos - 2, 0) == '-')) {
+            request_completion(d, pos);
+        } else if (ch == '(' || (ch == ',' && S(c, SCI_CALLTIPACTIVE, 0, 0))) {
+            request_signature(d);
+        } else if (ch == ')') {
+            S(c, SCI_CALLTIPCANCEL, 0, 0);
+        }
+    } else if (code == SCN_DWELLSTART && a >= 0) {
+        for (int i = 0; i < d->nd; i++)
+            if (a >= d->d[i].from && a <= d->d[i].to && d->d[i].msg) {
+                S(c, SCI_CALLTIPSHOW, a, d->d[i].msg);
+                break;
+            }
+    } else if (code == SCN_DWELLEND) {
+        if (!g_sig)
+            S(c, SCI_CALLTIPCANCEL, 0, 0);
+    }
+}
+
+static void indicators(AxControl *c)
+{
+    S(c, SCI_INDICSETSTYLE, IND_ERROR, INDIC_SQUIGGLE);
+    S(c, SCI_INDICSETFORE, IND_ERROR, 0x2020E0);    /* (BGR: red) */
+    S(c, SCI_INDICSETSTYLE, IND_WARNING, INDIC_SQUIGGLE);
+    S(c, SCI_INDICSETFORE, IND_WARNING, 0x0090C0);  /* (amber) */
+}
+
+void intel_open(AxControl *code, const char *path)
+{
+    if (!g_lsp || !is_c(path) || doc_of(code))
+        return;
+    if (nd == capd) {
+        capd = capd ? capd * 2 : 8;
+        D = realloc(D, (size_t)capd * sizeof(*D));
+    }
+    struct doc *d = &D[nd++];
+    memset(d, 0, sizeof(*d));
+    d->code = code;
+    snprintf(d->path, sizeof(d->path), "%s", path);
+    d->uri = lsp_uri(path);
+    d->version = 1;
+    indicators(code);
+    ax_on_change(code, CodeChange, NULL);
+    ax_code_on_notify(code, CodeNotify, NULL);
+    JBuf b = { 0 };
+    jb_add(&b, "{\"textDocument\":{\"uri\":");
+    jb_str(&b, d->uri);
+    jb_add(&b, ",\"languageId\":\"%s\",\"version\":1,\"text\":", lang_id(path));
+    d->sent = _strdup(ax_text(code));
+    jb_str(&b, d->sent);
+    jb_add(&b, "}}");
+    lsp_notify(g_lsp, "textDocument/didOpen", b.s);
+    jb_free(&b);
+}
+
+static void free_diags(struct doc *d)
+{
+    for (int i = 0; i < d->nd; i++)
+        free(d->d[i].msg);
+    free(d->d);
+    d->d = NULL;
+    d->nd = 0;
+}
+
+void intel_close(AxControl *code)
+{
+    struct doc *d = doc_of(code);
+    if (!d)
+        return;
+    if (g_lsp) {
+        JBuf b = { 0 };
+        jb_add(&b, "{\"textDocument\":{\"uri\":");
+        jb_str(&b, d->uri);
+        jb_add(&b, "}}");
+        lsp_notify(g_lsp, "textDocument/didClose", b.s);
+        jb_free(&b);
+    }
+    if (g_comp_code == code)
+        g_comp_code = NULL;
+    free_diags(d);
+    free(d->uri);
+    free(d->sent);
+    *d = D[--nd];
+}
+
+void intel_saved(AxControl *code)
+{
+    struct doc *d = doc_of(code);
+    if (!d || !g_lsp)
+        return;
+    if (d->dirty)
+        send_change(d);
+    JBuf b = { 0 };
+    jb_add(&b, "{\"textDocument\":{\"uri\":");
+    jb_str(&b, d->uri);
+    jb_add(&b, "}}");
+    lsp_notify(g_lsp, "textDocument/didSave", b.s);
+    jb_free(&b);
+}
+
+/* ---- what clangd says ---------------------------------------------------------------------------------------- */
+
+static void on_diagnostics(const Json *params)
+{
+    struct doc *d = doc_of_uri(json_str(json_get(params, "uri")));
+    if (!d)
+        return;
+    if (json_num(json_get(params, "version"), d->version) != d->version)
+        return;                             /* (about an older text) */
+    AxControl *c = d->code;
+    free_diags(d);
+    intptr_t len = S(c, SCI_GETLENGTH, 0, 0);
+    S(c, SCI_SETINDICATORCURRENT, IND_ERROR, 0);
+    S(c, SCI_INDICATORCLEARRANGE, 0, len);
+    S(c, SCI_SETINDICATORCURRENT, IND_WARNING, 0);
+    S(c, SCI_INDICATORCLEARRANGE, 0, len);
+    const Json *list = json_get(params, "diagnostics");
+    int errors = 0, warnings = 0;
+    char first[300] = "";
+    d->d = calloc((size_t)json_count(list) + 1, sizeof(*d->d));
+    for (int i = 0; i < json_count(list); i++) {
+        const Json *g = json_at(list, i);
+        struct diag *x = &d->d[d->nd++];
+        x->from = pos_of(c, json_path(g, "range.start"));
+        x->to = pos_of(c, json_path(g, "range.end"));
+        if (x->to <= x->from)
+            x->to = S(c, SCI_WORDENDPOSITION, x->from, 1) > x->from ? S(c, SCI_WORDENDPOSITION, x->from, 1) : x->from + 1;
+        x->severity = (int)json_num(json_get(g, "severity"), 1);
+        const char *m = json_str(json_get(g, "message"));
+        x->msg = _strdup(m ? m : "");
+        if (x->severity <= 2) {
+            S(c, SCI_SETINDICATORCURRENT, x->severity == 1 ? IND_ERROR : IND_WARNING, 0);
+            S(c, SCI_INDICATORFILLRANGE, x->from, x->to - x->from);
+        }
+        if (x->severity == 1 && !errors++)
+            snprintf(first, sizeof(first), ": %d:%d %.*s", (int)S(c, SCI_LINEFROMPOSITION, x->from, 0) + 1,
+                     (int)S(c, SCI_GETCOLUMN, x->from, 0) + 1, (int)strcspn(x->msg, "\r\n"), x->msg);
+        warnings += x->severity == 2;
+    }
+    d->answered = 1;
+    ab_trace("diagnostics: %s %d errors, %d warnings%s", path_name(d->path), errors, warnings, first);
+}
+
+static int by_sort(const void *a, const void *b)
+{
+    const Json *x = *(const Json *const *)a, *y = *(const Json *const *)b;
+    const char *sx = json_str(json_get(x, "sortText")), *sy = json_str(json_get(y, "sortText"));
+    return strcmp(sx ? sx : "", sy ? sy : "");
+}
+
+static const char *item_word(const Json *it)
+{
+    const char *w = json_str(json_path(it, "textEdit.newText"));
+    if (!w)
+        w = json_str(json_get(it, "insertText"));
+    if (!w)
+        w = json_str(json_get(it, "filterText"));
+    if (!w)
+        w = json_str(json_get(it, "label"));
+    while (w && *w == ' ')
+        w++;
+    return w;
+}
+
+static void on_completion(const Json *result)
+{
+    AxControl *c = g_comp_code;
+    struct doc *d = c ? doc_of(c) : NULL;
+    if (!d)
+        return;
+    intptr_t pos = S(c, SCI_GETCURRENTPOS, 0, 0);
+    if (pos < g_comp_word || S(c, SCI_LINEFROMPOSITION, pos, 0) != S(c, SCI_LINEFROMPOSITION, g_comp_start, 0))
+        return;                             /* (the caret has gone from that word) */
+    const Json *items = result && result->type == JS_OBJECT ? json_get(result, "items") : result;
+    int n = json_count(items);
+    const Json **list = malloc((size_t)(n + 1) * sizeof(*list));
+    for (int i = 0; i < n; i++)
+        list[i] = json_at(items, i);
+    qsort(list, (size_t)n, sizeof(*list), by_sort);
+    JBuf words = { 0 };
+    int shown = 0;
+    char firsts[200] = "";
+    for (int i = 0; i < n && shown < 400; i++) {
+        const char *w = item_word(list[i]);
+        if (!w || !*w)
+            continue;
+        size_t wl = strcspn(w, "\n(");
+        int dup = 0;                        /* (overloads: one name once) */
+        for (const char *p = words.s; p && *p && !dup;) {
+            const char *e = strchr(p, '\n');
+            size_t k = e ? (size_t)(e - p) : strlen(p);
+            dup = k == wl && !strncmp(p, w, wl);
+            p = e ? e + 1 : p + k;
+        }
+        if (dup)
+            continue;
+        jb_add(&words, "%s%.*s", shown ? "\n" : "", (int)wl, w);
+        if (shown < 5)
+            snprintf(firsts + strlen(firsts), sizeof(firsts) - strlen(firsts), "%s%.*s", shown ? " " : "", (int)wl, w);
+        shown++;
+    }
+    free(list);
+    ab_trace("completion: %d items: %s", shown, firsts);
+    if (shown) {
+        S(c, SCI_AUTOCSETSEPARATOR, '\n', 0);
+        S(c, SCI_AUTOCSETIGNORECASE, 1, 0);
+        S(c, SCI_AUTOCSETORDER, SC_ORDER_CUSTOM, 0);
+        S(c, SCI_AUTOCSETMAXHEIGHT, 12, 0);
+        S(c, SCI_AUTOCSHOW, pos - g_comp_word, words.s);
+    }
+    jb_free(&words);
+}
+
+static void on_signature(const Json *result)
+{
+    struct doc *d = NULL;
+    for (int i = 0; i < nd && !d; i++)
+        if (D[i].code == editor_current())
+            d = &D[i];
+    const Json *sigs = json_get(result, "signatures");
+    if (!d || !json_count(sigs)) {
+        if (d)
+            S(d->code, SCI_CALLTIPCANCEL, 0, 0);
+        return;
+    }
+    int as = (int)json_num(json_get(result, "activeSignature"), 0);
+    const Json *sig = json_at(sigs, as < json_count(sigs) ? as : 0);
+    const char *label = json_str(json_get(sig, "label"));
+    int ap = (int)json_num(json_get(result, "activeParameter"), json_num(json_get(sig, "activeParameter"), 0));
+    const Json *par = json_at(json_get(sig, "parameters"), ap);
+    const Json *lab = json_get(par, "label");
+    int hs = -1, he = -1;
+    if (lab && lab->type == JS_ARRAY)
+        hs = (int)json_num(json_at(lab, 0), -1), he = (int)json_num(json_at(lab, 1), -1);
+    else if (json_str(lab) && label && strstr(label, json_str(lab)))
+        hs = (int)(strstr(label, json_str(lab)) - label), he = hs + (int)strlen(json_str(lab));
+    intptr_t pos = S(d->code, SCI_GETCURRENTPOS, 0, 0);
+    S(d->code, SCI_CALLTIPSHOW, pos, label ? label : "");
+    if (hs >= 0)
+        S(d->code, SCI_CALLTIPSETHLT, hs, he);
+    ab_trace("signature: %s, parameter %d", label ? label : "", ap + 1);
+}
+
+static void on_definition(const Json *result)
+{
+    const Json *loc = result && result->type == JS_ARRAY ? json_at(result, 0) : result;
+    if (!loc || loc->type != JS_OBJECT) {
+        ab_status("No definition found");
+        ab_trace("definition: none");
+        return;
+    }
+    const char *uri = json_str(json_get(loc, "uri"));
+    const Json *range = json_get(loc, "range");
+    if (!uri) {                             /* (a LocationLink) */
+        uri = json_str(json_get(loc, "targetUri"));
+        range = json_get(loc, "targetSelectionRange");
+    }
+    if (!uri)
+        return;
+    char *path = lsp_path(uri);
+    int line = (int)json_num(json_path(range, "start.line"), 0) + 1;
+    int col = (int)json_num(json_path(range, "start.character"), 0) + 1;
+    ab_trace("definition: %s:%d", path_name(path), line);
+    editor_goto(path, line, col);
+    free(path);
+}
+
+static void Tick(AxControl *s, void *data)
+{
+    (void)s, (void)data;
+    if (!g_lsp)
+        return;
+    long long now = now_ms();
+    if (lsp_ready(g_lsp))
+        for (int i = 0; i < nd; i++)
+            if (D[i].dirty && now >= D[i].due)
+                send_change(&D[i]);
+    Json *m;
+    for (int k = 0; k < 32 && (m = lsp_next(g_lsp)) != NULL; k++) {
+        const char *method = json_str(json_get(m, "method"));
+        int id = (int)json_num(json_get(m, "id"), -1);
+        if (method && !strcmp(method, "textDocument/publishDiagnostics")) {
+            on_diagnostics(json_get(m, "params"));
+        } else if (method && id >= 0) {     /* a request of clangd's (none expected): answered, empty */
+            lsp_respond(g_lsp, id, NULL);
+        } else if (id >= 0 && id == g_comp) {
+            g_comp = 0;
+            on_completion(json_get(m, "result"));
+        } else if (id >= 0 && id == g_sig) {
+            g_sig = 0;
+            on_signature(json_get(m, "result"));
+        } else if (id >= 0 && id == g_def) {
+            g_def = 0;
+            on_definition(json_get(m, "result"));
+        }
+        json_free(m);
+    }
+    static int was_ready;
+    if (lsp_ready(g_lsp) && !was_ready) {
+        was_ready = 1;
+        ab_trace("intel: clangd ready");
+        ab_status("clangd ready");
+    }
+    if (lsp_ended(g_lsp)) {
+        ab_trace("intel: clangd ended");
+        ab_status("clangd ended");
+        lsp_stop(g_lsp);
+        g_lsp = NULL;
+        was_ready = 0;
+    }
+}
+
+/* ---- the project ------------------------------------------------------------------------------------------- */
+
+static void arg(JBuf *b, int *first, const char *s)
+{
+    jb_add(b, *first ? "" : ",");
+    jb_str(b, s);
+    *first = 0;
+}
+
+/* compile_commands.json in the project's gen folder: each source as aesxcl-cc compiles it */
+static int write_commands(const AbProject *p)
+{
+    char gen[AB_PATH], file[AB_PATH], clang[AB_PATH], sdkinc[AB_PATH], incgen[AB_PATH], out[AB_PATH];
+    snprintf(gen, sizeof(gen), "%s\\gen", p->dir);
+    _mkdir(gen);
+    snprintf(clang, sizeof(clang), "%s\\bin\\clang.exe", ab_llvm());
+    snprintf(sdkinc, sizeof(sdkinc), "-I%s\\include", build_sdk());
+    snprintf(incgen, sizeof(incgen), "-I%s", gen);
+    JBuf b = { 0 };
+    jb_add(&b, "[");
+    int any = 0;
+    for (int i = 0; i < p->nfiles + 64; i++) {
+        if (i < p->nfiles) {
+            project_file(p, i, file, sizeof(file));
+        } else {                            /* the forms' made sources */
+            int k = i - p->nfiles, n = 0;
+            file[0] = 0;
+            for (int j = 0; j < p->nfiles; j++) {
+                const char *e = strrchr(p->files[j], '.');
+                if (e && (!_stricmp(e, ".xfm") || !_stricmp(e, ".dfm")) && n++ == k) {
+                    char base[128];
+                    snprintf(base, sizeof(base), "%s", path_name(p->files[j]));
+                    *strrchr(base, '.') = 0;
+                    snprintf(file, sizeof(file), "%s\\%s_xfm.c", gen, base);
+                }
+            }
+            if (!file[0])
+                break;
+        }
+        const char *e = strrchr(path_name(file), '.');
+        if (!e || (_stricmp(e, ".c") && _stricmp(e, ".cpp") && _stricmp(e, ".cc") && _stricmp(e, ".cxx")))
+            continue;
+        jb_add(&b, "%s\n  {\"directory\":", any ? "," : "");
+        jb_str(&b, p->dir);
+        jb_add(&b, ",\"file\":");
+        jb_str(&b, file);
+        jb_add(&b, ",\"arguments\":[");
+        int first = 1;
+        arg(&b, &first, clang);
+        arg(&b, &first, "--target=x86_64-w64-mingw32");
+        arg(&b, &first, _stricmp(e, ".c") ? "-std=gnu++17" : "-std=gnu11");
+        arg(&b, &first, sdkinc);
+        arg(&b, &first, incgen);
+        char flags[512];
+        snprintf(flags, sizeof(flags), "%s", p->cflags);
+        char *save = NULL;
+        for (char *t = strtok_s(flags, " ", &save); t; t = strtok_s(NULL, " ", &save))
+            arg(&b, &first, t);
+        arg(&b, &first, "-c");
+        arg(&b, &first, file);
+        jb_add(&b, "]}");
+        any = 1;
+    }
+    jb_add(&b, "\n]\n");
+    snprintf(out, sizeof(out), "%s\\compile_commands.json", gen);
+    FILE *f = fopen(out, "wb");
+    int ok = f && fputs(b.s, f) >= 0;
+    if (f)
+        ok &= fclose(f) == 0;
+    jb_free(&b);
+    return ok ? 0 : -1;
+}
+
+void intel_project(const AbProject *p)
+{
+    if (g_lsp) {
+        while (nd)
+            intel_close(D[nd - 1].code);
+        lsp_stop(g_lsp);
+        g_lsp = NULL;
+        g_comp = g_sig = g_def = 0;
+    }
+    if (!p)
+        return;
+    if (!g_timer) {
+        g_timer = ax_create(AX_TIMER, ab_form, "IntelTimer");
+        ax_set_interval(g_timer, 30);
+        ax_on_timer(g_timer, Tick, NULL);
+    }
+    build_gen();                            /* the forms' headers, for clangd to read */
+    if (write_commands(p)) {
+        ab_trace("intel: compile_commands.json could not be written");
+        return;
+    }
+    char clangd[AB_PATH], cmd[AB_PATH * 3];
+    snprintf(clangd, sizeof(clangd), "%s\\bin\\clangd.exe", ab_llvm());
+    struct stat st;
+    if (stat(clangd, &st)) {
+        ab_trace("intel: no clangd at %s", clangd);
+        ab_status("No clangd: code completion is off");
+        return;
+    }
+    snprintf(cmd, sizeof(cmd), "\"%s\" --compile-commands-dir=\"%s\\gen\" --header-insertion=never "
+             "--background-index=false --log=error --pch-storage=memory", clangd, p->dir);
+    g_lsp = lsp_start(cmd, p->dir);
+    ab_trace(g_lsp ? "intel: clangd started" : "intel: clangd could not be started");
+}
+
+int intel_running(void) { return g_lsp != NULL; }
+
+int intel_busy(void)
+{
+    if (!g_lsp)
+        return 0;
+    if (!lsp_ready(g_lsp) || g_comp || g_sig || g_def)
+        return 1;
+    for (int i = 0; i < nd; i++)
+        if (D[i].dirty || !D[i].answered)
+            return 1;
+    return 0;
+}
+
+static struct doc *shown_doc(void)
+{
+    return g_lsp && lsp_ready(g_lsp) ? doc_of(editor_current()) : NULL;
+}
+
+void intel_complete(void)
+{
+    struct doc *d = shown_doc();
+    if (d)
+        request_completion(d, S(d->code, SCI_WORDSTARTPOSITION, S(d->code, SCI_GETCURRENTPOS, 0, 0), 1));
+}
+
+void intel_signature(void)
+{
+    struct doc *d = shown_doc();
+    if (d)
+        request_signature(d);
+}
+
+void intel_definition(void)
+{
+    struct doc *d = shown_doc();
+    if (!d)
+        return;
+    if (d->dirty)
+        send_change(d);
+    char *p = text_doc_pos(d, S(d->code, SCI_GETCURRENTPOS, 0, 0));
+    g_def = lsp_request(g_lsp, "textDocument/definition", p);
+    free(p);
+}

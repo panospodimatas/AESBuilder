@@ -68,6 +68,15 @@ the web as AES Everywhere's shells arrive (its phases A7 to A10).
   at its body. New Project makes a forms program (`main.c`, `Form1.xfm`, `Form1.c`); New Form makes its unit.
   Tests: new-project, new-project-gen, form-program-build and -run (the built program clicked, its output read),
   stubs. Not yet: renaming a component or handler in the code, OnDestroy, menus' items, collections.
+- **B5** done 2026-12-03 (branch `b5`): clangd (llvm-mingw's) for the open project: `src\json.c` (JSON read and written),
+  `lsp.c` (LSP over clangd's input and output, read from a timer, never waited for; UTF-8 positions),
+  `intel.c` (the documents kept in step, 300 ms after a change and only when the text differs; diagnostics as
+  squiggles and their message when the mouse rests; completions after two letters of a word, '.', '->', Ctrl+Space;
+  the call's parameters on '(' and ',' with the current one lit; F12 the definition), `compile_commands.json` in the
+  project's gen folder (the SDK's and gen's include folders; the forms' made sources too; their headers made when a
+  project opens and a form is saved). TCodeEdit gives the program Scintilla's notifications (`codeedit` c966389).
+  Tests: intel, intel-keys (Ctrl+Space and F12 typed inside Scintilla). Not yet: hover help, find references,
+  rename, a file outside a project (clangd only runs for a project).
 
 The Object Inspector wants a grid and the Structure view a tree view: AESXCL's A3c brings
 `TStringGrid`, `TValueListEditor` and `TTreeView`. Until then B3 uses list boxes and edit fields.

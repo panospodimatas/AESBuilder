@@ -263,7 +263,7 @@ static int gen_forms(char *cmd, size_t *k, size_t cap)
     char gen[AB_PATH], file[AB_PATH], out[AB_PATH], err[300];
     char *bases[64], *forms[64];
     int n = 0, bad = 0;
-    snprintf(gen, sizeof(gen), "%s\\gen", g_dir);
+    snprintf(gen, sizeof(gen), "%s\\gen", ab_project->dir);
     for (int i = 0; i < ab_project->nfiles && n < 64; i++) {
         project_file(ab_project, i, file, sizeof(file));
         if (!is_form_file(file))
@@ -291,7 +291,8 @@ static int gen_forms(char *cmd, size_t *k, size_t cap)
             parse("AESBuilder: error: the gen folder could not be written");
             bad = 1;
         }
-        *k += (size_t)snprintf(cmd + *k, cap - *k, " \"%s\"", out);
+        if (cmd)
+            *k += (size_t)snprintf(cmd + *k, cap - *k, " \"%s\"", out);
         bases[n] = _strdup(base);
         forms[n] = _strdup(root->name);
         n++;
@@ -305,12 +306,54 @@ static int gen_forms(char *cmd, size_t *k, size_t cap)
         snprintf(out, sizeof(out), "%s\\forms_xfm.c", gen);
         write_if_changed(out, c);
         free(h), free(c);
-        *k += (size_t)snprintf(cmd + *k, cap - *k, " \"%s\" -I\"%s\"", out, gen);
+        if (cmd)
+            *k += (size_t)snprintf(cmd + *k, cap - *k, " \"%s\" -I\"%s\"", out, gen);
         ab_trace("forms: %d made as C in gen", n);
     }
     for (int i = 0; i < n; i++)
         free(bases[i]), free(forms[i]);
     return bad ? -1 : n;
+}
+
+/* the project's forms as C (their headers too), without building: for clangd */
+int build_gen(void)
+{
+    return ab_project ? gen_forms(NULL, NULL, 0) : 0;
+}
+
+/* llvm-mingw's folder: AESXCL_LLVM, else llvm beside AESBuilder (the bundle), else the one the SDK's aesxcl-cc
+ * was made with */
+const char *ab_llvm(void)
+{
+    static char llvm[AB_PATH];
+    const char *e = getenv("AESXCL_LLVM");
+    char t[AB_PATH];
+    if (e && *e) {
+        snprintf(llvm, sizeof(llvm), "%s", e);
+        return llvm;
+    }
+    snprintf(llvm, sizeof(llvm), "%s\\llvm", proc_exe_dir());
+    snprintf(t, sizeof(t), "%s\\bin\\clang.exe", llvm);
+    if (exists(t))
+        return llvm;
+    llvm[0] = 0;
+    snprintf(t, sizeof(t), "%s\\bin\\aesxcl-cc.cmd", build_sdk());
+    FILE *f = fopen(t, "rb");
+    char line[AB_PATH + 64];
+    while (f && fgets(line, sizeof(line), f)) {
+        char *s = strstr(line, "set \"AESXCL_LLVM=");
+        if (s) {
+            s += 17;
+            char *q = strchr(s, '"');
+            if (q)
+                *q = 0;
+            snprintf(llvm, sizeof(llvm), "%s", s);
+            break;
+        }
+    }
+    if (f)
+        fclose(f);
+    return llvm;
 }
 
 void build_start(int then_run)
@@ -340,7 +383,7 @@ void build_start(int then_run)
         snprintf(g_output, sizeof(g_output), "%s", ab_project->output);
         flags = ab_project->cflags;
         gui = ab_project->gui;
-        k += (size_t)snprintf(cmd + k, sizeof(cmd) - k, " %s%s", flags, gui ? " -mwindows" : "");
+        k += (size_t)snprintf(cmd + k, sizeof(cmd) - k, " %s%s", flags, gui ? " -mwindows" : " -mconsole");
         int nf = gen_forms(cmd, &k, sizeof(cmd));
         if (nf < 0) {
             add("Build failed: a form could not be made as C", NULL, 0, 0, -1);

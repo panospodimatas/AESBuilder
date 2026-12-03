@@ -163,5 +163,23 @@ Invoke-Case 'stubs' "newproject:$t\p7|Hello;open:$t\p7\Form1.xfm;sel:Label1;dz:d
     '~shown Form1.c 12:5 *', 'set: OnDblClick = Button1Click', 'stub: Form1_Button1Click there in Form1.c, line 5',
     'saved: Form1.c', 'saved: Form1.xfm', 'build: ok, 0 warnings', 'ended')
 
+# ---- B5: code intelligence (clangd) ----
+# a new project's form unit: completion (Search > Complete the Word) and the word chosen, the call's parameters,
+# errors as typed (one found through the form's generated header), the definition of a word (into aesxcl.h)
+Remove-Item "$t\p8" -Recurse -Force -ErrorAction SilentlyContinue
+Invoke-Case 'intel' ("newproject:$t\p8|Hello;waitintel;open:$t\p8\Form1.c;waitintel;goto:8;type:    ax_set_ena;cmd:Complete;" +
+    "waitintel;wait:300;autocomplete;line;type:(;cmd:Parameters;waitintel;type:Form1.Nothing, 1);;wait:600;waitintel;" +
+    "goto:8,9;cmd:FindDeclaration;waitintel;state;cmd:SaveAll;quit") @(
+    'intel: clangd started', 'intel: clangd ready', 'diagnostics: main.c 0 errors, 0 warnings',
+    'diagnostics: Form1.c 0 errors, 0 warnings', 'completion: 1 items: ax_set_enabled', 'line: 8 [    ax_set_enabled}]',
+    'signature: ax_set_enabled(AxControl *c, int on) -> void, parameter 1',
+    "diagnostics: Form1.c 2 errors, 0 warnings: 8:26 No member named 'Nothing' in 'struct TForm1'",
+    '~definition: aesxcl.h:', '~shown aesxcl.h', 'saved: Form1.c', 'ended')
+
+# the keys from inside Scintilla: Ctrl+Space (completion) and F12 (the definition) reach the IDE's menu
+Remove-Item "$t\p9" -Recurse -Force -ErrorAction SilentlyContinue
+Invoke-Case 'intel-keys' "newproject:$t\p9|Hello;open:$t\p9\Form1.c;waitintel;goto:7,10;wait:6000;state;quit" @(
+    'command: Complete', '~completion:', 'command: FindDeclaration', '~definition: aesxcl.h:', 'ended') 'wait:4500;nkey:20,4,3920;wait:1200;nkey:1B,0,011B;wait:300;nkey:7B,0,5800;wait:800'
+
 if ($failed) { Write-Host "$failed failed"; exit 1 }
 Write-Host 'all passed'

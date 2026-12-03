@@ -7,6 +7,7 @@
 #include <string.h>
 #include "ab.h"
 #include "designer.h"
+#include "intel.h"
 
 struct page {
     AxControl *sheet, *code;        /* code: NULL on a designer's page */
@@ -170,6 +171,7 @@ AxControl *editor_open(const char *path)
     caption(p);
     if (code) {
         ax_on_status_change(code, CodeStatus, NULL);
+        intel_open(code, p->path);
         ab_trace("open: %s, %d lines", path_name(p->path), ax_code_line_count(code));
     } else {
         int x, y;
@@ -217,6 +219,10 @@ static int save_page(struct page *p)
         return -1;
     }
     caption(p);
+    if (p->code)
+        intel_saved(p->code);
+    else if (ab_project)
+        build_gen();                        /* a form's header made again: clangd reads it */
     ab_trace("saved: %s", path_name(p->path));
     ab_update();
     return 0;
@@ -261,9 +267,12 @@ static int close_page(struct page *p, int ask)
     ab_trace("close: %s", path_name(p->path));
     AxControl *sheet = p->sheet;
     Designer *dz = p->dz;
+    AxControl *code = p->code;
     *p = P[--np];
     if (dz)
         panes_show(NULL, DZ_MODEL);
+    if (code)
+        intel_close(code);
     ax_free(sheet);
     designer_free(dz);
     if (ax_page_count(g_pages)) {
