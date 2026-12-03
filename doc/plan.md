@@ -33,6 +33,13 @@ the web as AES Everywhere's shells arrive (its phases A7 to A10).
 | B8 | The bundle: AESBuilder, the SDK and a trimmed llvm-mingw in one folder, as NappBuilder's `make-dist` | runs on a PC with no compiler |
 | B9 | The other systems, following AES Everywhere's shells (GemX A7, Linux and BSD A8, macOS A9, the web A10) | the same tests pass there |
 
+## Progress
+
+- **B0** a98a77c (2026-12-03): this repository and the plan.
+- **B1** done 2026-12-03 in AES Everywhere, branch `codeedit` (b395a70, pushed, not merged): `axcode.h`,
+  `aesxcl\ax_code.c` (portable, Scintilla by its messages), `ax_code_win.c` (Scintilla's Win32 window in the AES
+  window), the shell's native-child support in `spike\aes_win.c`, `demo\code.c` and the `code-edit` test.
+
 The Object Inspector wants a grid and the Structure view a tree view: AESXCL's A3c brings
 `TStringGrid`, `TValueListEditor` and `TTreeView`. Until then B3 uses list boxes and edit fields.
 
