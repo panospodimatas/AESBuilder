@@ -7,6 +7,27 @@ system's own look, from one source (AES Everywhere).
 AESBuilder is itself an AESXCL program in C. Forms are Delphi-style text `.dfm` files; C comes
 first, then C++ (C++Builder's model), Pascal (Delphi's) and Basic (VB6's).
 
-Status: planning and the first phase. See [doc/plan.md](doc/plan.md).
+Status: B2, the IDE shell (Windows): projects (`.axproj`), Scintilla editor pages, Build and Run with the
+AESXCL SDK, compiler messages that open the file at the line. See [doc/plan.md](doc/plan.md).
+
+## Building and testing
+
+```
+.\build.ps1 [-Sdk <the AESXCL SDK's folder>] [-Console]
+.\tests\test.ps1
+```
+
+The SDK comes from AES Everywhere (`spike\build.ps1` makes `spike\out\sdk`). AESBuilder finds it at run time
+through `AESXCL_SDK`, else an `sdk` folder beside `aesbuilder.exe`, else the one it was built with.
+
+`aesbuilder [project.axproj | file ...]` opens what it is given. A project file is plain text:
+
+```
+name = Hello
+output = Hello.exe
+cflags = -O1 -Wall
+gui = 1
+file = main.c
+```
 
 Licence: GPL-2.0-or-later.

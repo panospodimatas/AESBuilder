@@ -1,0 +1,92 @@
+/* AESBuilder: what its parts share.
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+#ifndef AB_H
+#define AB_H
+
+#include <stddef.h>
+#include "aesxcl.h"
+#include "axcode.h"
+
+#define AB_PATH 1024
+
+/* a project (.axproj): its files are relative to its folder */
+typedef struct AbProject {
+    char path[AB_PATH];             /* the .axproj */
+    char dir[AB_PATH];              /* its folder */
+    char name[128];
+    char output[256];               /* the program, in the folder: name.exe */
+    char cflags[512];
+    int gui;                        /* a GUI program: no console window (-mwindows) */
+    char **files;
+    int nfiles;
+} AbProject;
+
+extern AbProject *ab_project;       /* the open one; NULL none */
+extern AxControl *ab_form;          /* the main form */
+
+/* main.c */
+void ab_trace(const char *fmt, ...);        /* what happens, on stdout (the tests read it) */
+void ab_status(const char *s);              /* the status bar's message */
+void ab_update(void);                       /* the caption, the project list, the menus' states */
+int ab_open_project(const char *path);      /* 0 done */
+int ab_close_project(void);                 /* 0 cancelled (a file kept unsaved) */
+void ab_command(const char *name);          /* a menu item's action, by its name */
+
+/* project.c */
+AbProject *project_load(const char *path);
+AbProject *project_create(const char *dir, const char *name);   /* the folder, main.c and the .axproj */
+int project_save(AbProject *p);
+void project_free(AbProject *p);
+int project_add(AbProject *p, const char *path);    /* a file (relative or full); its index, -1 already there */
+void project_remove(AbProject *p, int i);
+const char *project_file(const AbProject *p, int i, char *out, size_t n);   /* the full path */
+const char *path_name(const char *path);    /* the name after the last slash */
+int path_same(const char *a, const char *b);
+void path_full(const char *path, char *out, size_t n);
+
+/* editor.c: the editor's pages, one file each */
+void editor_init(AxControl *pages);
+AxControl *editor_open(const char *path);   /* shown (opened if not yet); NULL could not */
+AxControl *editor_current(void);            /* the shown page's TCodeEdit; NULL none */
+AxControl *editor_find(const char *path);
+const char *editor_path(const AxControl *code);
+int editor_count(void);
+AxControl *editor_code(int i);
+int editor_save(AxControl *code);           /* 0 done */
+int editor_save_all(void);                  /* 0 every one saved */
+int editor_close(AxControl *code, int ask);         /* 0 cancelled */
+int editor_close_all(int ask);
+int editor_modified_count(void);
+void editor_goto(const char *path, int line, int column);
+void editor_mark_clear(void);
+
+/* build.c */
+void build_init(AxControl *messages);
+void build_start(int then_run);             /* save all, compile; then_run: the program started when it built */
+void build_run(void);                       /* the program, built if it changed */
+int build_busy(void);
+void build_open_message(int i);             /* the file at the message's line */
+const char *build_sdk(void);                /* the SDK's folder */
+
+/* proc_win.c: a program started, its output read as it comes */
+typedef struct AbProc AbProc;
+AbProc *proc_start(const char *cmdline, const char *dir, int capture);
+int proc_read(AbProc *p, char *buf, int n);         /* bytes now (0 none yet), -1 the end */
+int proc_done(AbProc *p, int *code);                /* 1 ended (and all read) */
+void proc_free(AbProc *p);
+const char *proc_exe_dir(void);
+
+/* dialogs.c */
+int dlg_find(char *what, size_t n, int *flags);     /* 1 OK */
+int dlg_goto(int *line);
+int dlg_new_project(char *dir, size_t ndir, char *name, size_t nname);
+int dlg_new_file(char *name, size_t n);
+int dlg_ask_save(const char *name);         /* 1 save, 2 do not, 0 cancel */
+void dlg_error(const char *fmt, ...);
+int dlg_pick(const char *label, const char *pattern, const char *dir, char *out, size_t n);   /* 1 picked */
+
+/* script.c: AESB_SCRIPT, the tests' steps */
+void script_init(void);
+
+#endif

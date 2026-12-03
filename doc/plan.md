@@ -38,7 +38,15 @@ the web as AES Everywhere's shells arrive (its phases A7 to A10).
 - **B0** a98a77c (2026-12-03): this repository and the plan.
 - **B1** done 2026-12-03 in AES Everywhere, branch `codeedit` (b395a70, pushed, not merged): `axcode.h`,
   `aesxcl\ax_code.c` (portable, Scintilla by its messages), `ax_code_win.c` (Scintilla's Win32 window in the AES
-  window), the shell's native-child support in `spike\aes_win.c`, `demo\code.c` and the `code-edit` test.
+  window), the shell's native-child support in `spike\aes_win.c`, `demo\code.c` and the `code-edit` test;
+  731ff2e: the keys reach Scintilla when a just-opened page has the focus.
+- **B2** done 2026-12-03 (branch `b2`): `src\main.c` (the main form: menus, tool bar, project list, editor pages,
+  messages, status bar), `project.c` (`.axproj`), `editor.c` (pages, one `TCodeEdit` each), `build.c` (`aesxcl-cc`,
+  output read as it comes, messages that open the file at the line, errors marked, the first one shown),
+  `proc_win.c`, `dialogs.c` (Find, Go to line, New project, New file as AESXCL modal forms; GEM's alerts; the
+  AES's file selector), `script.c` (`AESB_SCRIPT`, the tests' steps). `tests\test.ps1`: build, errors (fixed,
+  rebuilt, run), keys (F9 and Ctrl+S from inside Scintilla), ask-save on closing; all pass.
+  Not yet: a Save As dialog (AESXCL's A3d brings TSaveDialog), project options as a form, recent files.
 
 The Object Inspector wants a grid and the Structure view a tree view: AESXCL's A3c brings
 `TStringGrid`, `TValueListEditor` and `TTreeView`. Until then B3 uses list boxes and edit fields.

@@ -1,0 +1,114 @@
+/* AESBuilder: programs started on Windows -- the compiler with its output through a pipe (read as it comes,
+ * never blocking: the IDE's timer asks), or the built program on its own.
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+#include <windows.h>
+#include <stdlib.h>
+#include <string.h>
+#include "ab.h"
+
+struct AbProc {
+    HANDLE proc, out;
+    int eof;
+};
+
+static wchar_t *wide(const char *s)
+{
+    int n = MultiByteToWideChar(CP_UTF8, 0, s, -1, NULL, 0);
+    wchar_t *w = malloc((size_t)n * sizeof(wchar_t));
+    MultiByteToWideChar(CP_UTF8, 0, s, -1, w, n);
+    return w;
+}
+
+AbProc *proc_start(const char *cmdline, const char *dir, int capture)
+{
+    SECURITY_ATTRIBUTES sa = { sizeof(sa), NULL, TRUE };
+    HANDLE rd = NULL, wr = NULL;
+    if (capture) {
+        if (!CreatePipe(&rd, &wr, &sa, 0))
+            return NULL;
+        SetHandleInformation(rd, HANDLE_FLAG_INHERIT, 0);
+    }
+    STARTUPINFOW si;
+    ZeroMemory(&si, sizeof(si));
+    si.cb = sizeof(si);
+    if (capture) {
+        si.dwFlags = STARTF_USESTDHANDLES;
+        si.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
+        si.hStdOutput = si.hStdError = wr;
+    }
+    PROCESS_INFORMATION pi;
+    wchar_t *wcmd = wide(cmdline), *wdir = dir && *dir ? wide(dir) : NULL;
+    BOOL ok = CreateProcessW(NULL, wcmd, NULL, NULL, capture, capture ? CREATE_NO_WINDOW : 0, NULL, wdir, &si, &pi);
+    free(wcmd);
+    free(wdir);
+    if (wr)
+        CloseHandle(wr);                    /* the child's copy is the only writer: the pipe ends with it */
+    if (!ok) {
+        if (rd)
+            CloseHandle(rd);
+        return NULL;
+    }
+    CloseHandle(pi.hThread);
+    AbProc *p = calloc(1, sizeof(*p));
+    p->proc = pi.hProcess;
+    p->out = rd;
+    p->eof = !capture;
+    return p;
+}
+
+int proc_read(AbProc *p, char *buf, int n)
+{
+    if (p->eof)
+        return -1;
+    DWORD avail = 0;
+    if (!PeekNamedPipe(p->out, NULL, 0, NULL, &avail, NULL)) {
+        p->eof = 1;                         /* broken: the program ended and everything was read */
+        return -1;
+    }
+    if (!avail)
+        return 0;
+    DWORD got = 0;
+    if (!ReadFile(p->out, buf, avail < (DWORD)n ? avail : (DWORD)n, &got, NULL)) {
+        p->eof = 1;
+        return -1;
+    }
+    return (int)got;
+}
+
+int proc_done(AbProc *p, int *code)
+{
+    if (!p->eof || WaitForSingleObject(p->proc, 0) != WAIT_OBJECT_0)
+        return 0;
+    DWORD c = 0;
+    GetExitCodeProcess(p->proc, &c);
+    if (code)
+        *code = (int)c;
+    return 1;
+}
+
+/* the folder AESBuilder's program is in */
+const char *proc_exe_dir(void)
+{
+    static char dir[AB_PATH];
+    if (!dir[0]) {
+        wchar_t w[MAX_PATH];
+        DWORD n = GetModuleFileNameW(NULL, w, MAX_PATH);
+        w[n < MAX_PATH ? n : MAX_PATH - 1] = 0;
+        WideCharToMultiByte(CP_UTF8, 0, w, -1, dir, sizeof(dir), NULL, NULL);
+        char *s = strrchr(dir, '\\');
+        if (s)
+            *s = 0;
+    }
+    return dir;
+}
+
+void proc_free(AbProc *p)
+{
+    if (!p)
+        return;
+    if (p->out)
+        CloseHandle(p->out);
+    CloseHandle(p->proc);
+    free(p);
+}

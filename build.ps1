@@ -1,0 +1,25 @@
+# AESBuilder: built with the AESXCL SDK (AES Everywhere's spike\build.ps1 makes it) and its aesxcl-cc.
+#   .\build.ps1 [-Sdk <the SDK's folder>] [-Console]
+# Output: out\aesbuilder.exe (and fonts\ beside it). -Console keeps a console window (for printf debugging).
+param(
+    [string]$Sdk = 'D:\claudelocal\wt\AES-Everywhere-code\spike\out\sdk',
+    [switch]$Console
+)
+$ErrorActionPreference = 'Stop'
+$here = Split-Path -Parent $MyInvocation.MyCommand.Path
+$out = Join-Path $here 'out'
+New-Item -ItemType Directory -Force $out | Out-Null
+$cc = Join-Path $Sdk 'bin\aesxcl-cc.cmd'
+if (-not (Test-Path $cc)) { throw "no AESXCL SDK at $Sdk (build AES Everywhere's spike\build.ps1 first)" }
+$src = Get-ChildItem "$here\src\*.c" | ForEach-Object { $_.FullName }
+# the SDK's folder AESBuilder was built with (its fallback): a header, as cmd.exe would eat the quotes of a -D
+Set-Content "$out\sdkpath.h" ('#define AESB_SDK "' + $Sdk.Replace('\', '\\') + '"') -Encoding ascii
+$sdkDef = '-include'
+$sdkInc = "$out\sdkpath.h"
+$args = @('-O1', '-g', '-Wall', '-Wno-unused-function', $sdkDef, $sdkInc) + $src + @('-o', "$out\aesbuilder.exe")
+if (-not $Console) { $args = @('-mwindows') + $args }
+$ErrorActionPreference = 'Continue'
+$log = & $cc @args 2>&1 | Out-String
+if ($LASTEXITCODE) { Write-Host $log; throw 'build failed' }
+if ($log.Trim()) { Write-Host $log }
+Write-Host "built $out\aesbuilder.exe"
