@@ -2,7 +2,7 @@
 #   .\build.ps1 [-Sdk <the SDK's folder>] [-Console]
 # Output: out\aesbuilder.exe (and fonts\ beside it). -Console keeps a console window (for printf debugging).
 param(
-    [string]$Sdk = 'D:\claudelocal\wt\AES-Everywhere-code\spike\out\sdk',
+    [string]$Sdk = 'D:\claudelocal\wt\AES-Everywhere\spike\out\sdk',     # a3's (AES Everywhere's worktree)
     [switch]$Console
 )
 $ErrorActionPreference = 'Stop'
