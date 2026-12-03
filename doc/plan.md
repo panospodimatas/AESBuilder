@@ -47,6 +47,17 @@ the web as AES Everywhere's shells arrive (its phases A7 to A10).
   AES's file selector), `script.c` (`AESB_SCRIPT`, the tests' steps). `tests\test.ps1`: build, errors (fixed,
   rebuilt, run), keys (F9 and Ctrl+S from inside Scintilla), ask-save on closing; all pass.
   Not yet: a Save As dialog (AESXCL's A3d brings TSaveDialog), project options as a form, recent files.
+- **B3** done 2026-12-03 (branch `b3`): `src\dfm.c` (Delphi's text `.dfm` read and written as Delphi writes it,
+  unknown values kept as text; `tests\dfmtest.c`), `dclass.c` (31 VCL classes: kind, palette page, properties with
+  their types, defaults and AESXCL setters, events), `designer.c` (the form as real AESXCL controls on a surface, a
+  `TPaintBox` overlay over it: select, Shift+click, move and size on an 8-pixel grid, drop from the palette,
+  Delete, Ctrl/Shift+arrows, Escape, copy/cut/paste as `.dfm` text, undo/redo, a page control's new page, the
+  default event's handler name on a double click), `panes.c` (Structure, Object Inspector with Properties and Events
+  and a String List Editor, Tool Palette), Alt+F12 form/text, File > New Form. AESXCL got `TPaintBox` for it
+  (`codeedit` 59f4274, merged into a3). Tests: dfm, designer, designer-file, designer-mouse, form-text.
+  Not yet: rubber-band selection, alignment palette, a grid in the Inspector (list + value field now), menus'
+  designer, collections (TStatusBar's Panels), the code (B4). Children are not clipped to their parent's box
+  (AESXCL's known gap), so a control past the form's edge shows outside it.
 
 The Object Inspector wants a grid and the Structure view a tree view: AESXCL's A3c brings
 `TStringGrid`, `TValueListEditor` and `TTreeView`. Until then B3 uses list boxes and edit fields.

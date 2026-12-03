@@ -7,8 +7,9 @@ system's own look, from one source (AES Everywhere).
 AESBuilder is itself an AESXCL program in C. Forms are Delphi-style text `.dfm` files; C comes
 first, then C++ (C++Builder's model), Pascal (Delphi's) and Basic (VB6's).
 
-Status: B2, the IDE shell (Windows): projects (`.axproj`), Scintilla editor pages, Build and Run with the
-AESXCL SDK, compiler messages that open the file at the line. See [doc/plan.md](doc/plan.md).
+Status: B3 (Windows): projects (`.axproj`), Scintilla editor pages, Build and Run with the AESXCL SDK,
+compiler messages that open the file at the line; the form designer (`.dfm` forms, Tool Palette, Object
+Inspector, Structure view). See [doc/plan.md](doc/plan.md).
 
 ## Building and testing
 

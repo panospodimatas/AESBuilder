@@ -37,6 +37,10 @@ function New-Project($dir, $main)
 }
 
 New-Item -ItemType Directory -Force $t | Out-Null
+
+# dfm.c: Delphi's text forms read and written
+$d = & "$out\dfmtest.exe" | Out-String
+if ($LASTEXITCODE -eq 0 -and $d.Contains('all passed')) { Write-Host 'PASS dfm' } else { Write-Host 'FAIL dfm'; Write-Host $d; $failed++ }
 $good = @'
 #include "aesxcl.h"
 
@@ -78,5 +82,48 @@ Invoke-Case 'ask-save' "open:$t\p4\main.c;type:/* changed */;quit" @(
     'open: main.c, 12 lines', 'ask save: main.c -> 1', 'saved: main.c', 'close query: 1', 'ended') 'wait:2500;key:1C0D'
 if ((Get-Content "$t\p4\main.c" -TotalCount 1).StartsWith('/* changed */')) { Write-Host 'PASS ask-save-file' } else { Write-Host 'FAIL ask-save-file'; $failed++ }
 
+# ---- B3: the form designer ----
+function New-Form($dir)
+{
+    Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue
+    New-Item -ItemType Directory -Force $dir | Out-Null
+    Set-Content "$dir\Form1.dfm" "object Form1: TForm1`r`n  Left = 0`r`n  Top = 0`r`n  Caption = 'Form1'`r`n  ClientHeight = 240`r`n  ClientWidth = 360`r`nend`r`n" -NoNewline -Encoding ascii
+}
+
+# drop, move, size (a grip), drop into a panel, properties and their errors, a double click (the handler's name),
+# copy and paste into a panel, Delete, undo, redo, a page control's new page and a drop onto it, saved
+New-Form "$t\f1"
+$s = "open:$t\f1\Form1.dfm;tool:TButton;dz:click:100,100;dz:down:110,110;dz:move:150,140;dz:up:150,140;" +
+     "dz:down:216,158;dz:move:230,165;dz:move:240,170;dz:up:240,170;tool:TPanel;dz:click:200,20;tool:TCheckBox;dz:click:210,30;" +
+     "obj:CheckBox1;sel:Button1;prop:Caption=&OK;prop:Default=True;insp:Caption;dz:dbl;insp:OnClick;" +
+     "prop:Name=1bad;prop:Left=abc;prop:Align=alWrong;sel:Panel1;cmd:Copy;cmd:Paste;obj:Panel2;obj:CheckBox2;" +
+     "dz:key:53;obj:Panel2;cmd:Undo;obj:Panel2;cmd:Redo;obj:Panel2;tool:TPageControl;dz:click:16,176;cmd:NewPage;" +
+     "tool:TLabel;dz:click:40,224;state;cmd:Save;quit"
+Invoke-Case 'designer' $s @(
+    'open: Form1.dfm, the form Form1 with 0 components, its client at 271,101', 'drop: Button1 at 104,104 in Form1',
+    'moved: Button1 to 144,136', 'sized: Button1 to 144,136 96x40', 'drop: Panel1 at 200,24 in Form1',
+    'drop: CheckBox1 at 8,8 in Panel1', 'obj: CheckBox1 TCheckBox in Panel1 at 8,8 size 97x17', "set: Caption = '&OK'",
+    'set: Default = True', 'insp: Caption = &OK', 'handler: Button1.OnClick = Button1Click', 'insp: OnClick = Button1Click',
+    "inspector: '1bad' is not a valid component name", "inspector: 'abc' is not a number",
+    "inspector: 'alWrong' is not a value of Align", 'pasted: Panel2 in Panel1',
+    'obj: Panel2 TPanel in Panel1 at 200,24 size 185x41', 'obj: CheckBox2 TCheckBox in Panel2 at 8,8 size 97x17',
+    'deleted: Panel2', 'obj: no Panel2', 'undo: 9 left', 'redo: 0 left', 'drop: PageControl1 at 16,176 in Form1',
+    'page: TabSheet1 in PageControl1', '~in TabSheet1', 'saved: Form1.dfm', 'ended')
+$f = Get-Content "$t\f1\Form1.dfm" -Raw
+$want = @('OnClick = Button1Click', "Caption = '&OK'", 'object TabSheet1: TTabSheet', 'object Label1: TLabel', 'Width = 96')
+$bad = @($want | Where-Object { -not $f.Contains($_) })
+if (-not $bad.Count -and -not $f.Contains('Panel2')) { Write-Host 'PASS designer-file' } else { Write-Host "FAIL designer-file: $($bad -join ', ')"; $failed++ }
+
+# the real mouse on the overlay (the AES shell's clicks): a drop, a drag, Delete (the overlay has the keys), undo
+New-Form "$t\f2"
+Invoke-Case 'designer-mouse' "open:$t\f2\Form1.dfm;tool:TButton;wait:11000;obj:Button1;cmd:Save;quit" @(
+    'drop: Button1 at 64,152 in Form1', 'moved: Button1 to 104,176', 'deleted: Button1', 'undo: 2 left',
+    'obj: Button1 TButton in Form1 at 104,176 size 75x25', 'saved: Form1.dfm', 'ended') 'wait:2200;clickw:331,251;wait:600;downw:372,265;wait:250;movew:392,277;wait:250;movew:412,289;wait:400;upw:412,289;wait:800;key:5300;wait:600;key:2C1A,4'
+
+# Alt+F12: the form as its text (Scintilla, .dfm colours), changed there, back to the form
+New-Form "$t\f3"
+Invoke-Case 'form-text' "open:$t\f3\Form1.dfm;cmd:ToggleForm;state;replace:'Form1'|'Hello';cmd:ToggleForm;state;insp:Caption;quit" @(
+    'view: Form1.dfm as text', 'state: project -, 0 files, 1 pages, shown Form1.dfm 1:1, modified 0', 'replaced: 1',
+    'saved: Form1.dfm', 'view: Form1.dfm as form', 'insp: Caption = Hello', 'ended')
 if ($failed) { Write-Host "$failed failed"; exit 1 }
 Write-Host 'all passed'

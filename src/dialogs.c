@@ -130,6 +130,24 @@ int dlg_new_file(char *name, size_t n)
     return ok && *name;
 }
 
+/* a list of strings (Items, Lines), one a line: the edited text (malloc'd), NULL cancelled */
+char *dlg_strings(const char *title, const char *lines)
+{
+    struct dlg d;
+    char cap[160];
+    snprintf(cap, sizeof(cap), "String List Editor - %s", title);
+    dlg_begin(&d, cap);
+    AxControl *m = ax_create(AX_MEMO, d.form, "Lines");
+    ax_set_bounds(m, 16, 16, 404, 220);
+    ax_set_scroll_bars(m, AX_SSVERTICAL);
+    ax_set_text(m, lines ? lines : "");
+    d.y = 246;
+    int ok = dlg_run(&d, m);
+    char *out = ok ? _strdup(ax_text(m)) : NULL;
+    ax_free(d.form);
+    return out;
+}
+
 /* ---- GEM's alerts ----------------------------------------------------------------------------------------- */
 
 /* text as an alert's lines: at most 5 of 40 characters, '|' between, no brackets */

@@ -86,6 +86,22 @@ int dlg_ask_save(const char *name);         /* 1 save, 2 do not, 0 cancel */
 void dlg_error(const char *fmt, ...);
 int dlg_pick(const char *label, const char *pattern, const char *dir, char *out, size_t n);   /* 1 picked */
 
+char *dlg_strings(const char *title, const char *lines);     /* the edited lines (malloc'd); NULL cancelled */
+
+/* panes.c: the Structure view, the Object Inspector, the Tool Palette */
+struct Designer;
+void panes_init(AxControl *left, AxControl *right_bottom);
+void panes_show(struct Designer *dz, int what);     /* NULL: no form shown */
+void panes_tool_changed(void);
+int panes_inspect(const char *prop, const char *value);     /* (tests) the Inspector: a property, a value typed */
+int panes_palette(const char *cls, int dbl);                /* (tests) the Palette clicked, or double clicked */
+const char *panes_inspector_line(const char *prop);
+
+/* editor.c: a form's page */
+struct Designer *editor_designer(void);     /* the shown page's form designer; NULL none */
+const char *editor_page_path(void);         /* the shown page's file; "" none */
+int editor_toggle_text(void);               /* a form shown as its text, or its text as the form (Alt+F12) */
+
 /* script.c: AESB_SCRIPT, the tests' steps */
 void script_init(void);
 

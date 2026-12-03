@@ -8,6 +8,13 @@
  *   msg:I            the messages' line I opened (as a double click does)
  *   state            the state traced: the project, the pages, the file shown, its caret
  *   quit             the main form closed
+ * the form designer's (the page shown):
+ *   tool:CLASS       the Palette's class clicked (paldbl:CLASS double clicked: dropped)
+ *   dz:down:X,Y[,SHIFT] dz:move:X,Y dz:up:X,Y dz:click:X,Y[,SHIFT]   the mouse, in the form's client
+ *   dz:dbl           a double click on the selection;  dz:key:SCAN[,SHIFT]  a key (hex scan code)
+ *   sel:NAME         a component chosen;  prop:NAME=VALUE  the Inspector: a property, a value typed
+ *   insp:NAME        the Inspector's line traced;  obj:NAME  a component's place traced;  dfm  the text traced
+ *   selected         the selection traced
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 #include <stdio.h>
@@ -15,6 +22,7 @@
 #include <string.h>
 #include "ab.h"
 #include <Scintilla.h>
+#include "designer.h"
 
 static char g_steps[8192];
 static char *g_at;
@@ -81,6 +89,58 @@ static void Tick(AxControl *s, void *d)
         state();
     else if (!strcmp(step, "quit"))
         ax_close(ab_form);
+    else if (!strncmp(step, "tool:", 5))
+        panes_palette(step + 5, 0);
+    else if (!strncmp(step, "paldbl:", 7))
+        panes_palette(step + 7, 1);
+    else if (!strncmp(step, "prop:", 5)) {
+        char *eq = strchr(step + 5, '=');
+        if (eq) {
+            *eq = 0;
+            if (panes_inspect(step + 5, eq + 1))
+                ab_trace("inspector: no %s", step + 5);
+        }
+    } else if (!strncmp(step, "insp:", 5))
+        ab_trace("insp: %s", panes_inspector_line(step + 5));
+    else if (editor_designer()) {
+        Designer *dz = editor_designer();
+        int x = 0, y = 0;
+        unsigned sh = 0;
+        if (!strncmp(step, "dz:down:", 8) || !strncmp(step, "dz:click:", 9)) {
+            sscanf(strchr(step + 3, ':') + 1, "%d,%d,%u", &x, &y, &sh);
+            designer_mouse(dz, DZM_DOWN, x, y, sh);
+            if (step[3] == 'c')
+                designer_mouse(dz, DZM_UP, x, y, sh);
+        } else if (!strncmp(step, "dz:move:", 8)) {
+            sscanf(step + 8, "%d,%d", &x, &y);
+            designer_mouse(dz, DZM_MOVE, x, y, 0);
+        } else if (!strncmp(step, "dz:up:", 6)) {
+            sscanf(step + 6, "%d,%d", &x, &y);
+            designer_mouse(dz, DZM_UP, x, y, 0);
+        } else if (!strcmp(step, "dz:dbl")) {
+            designer_dbl_click(dz);
+        } else if (!strncmp(step, "dz:key:", 7)) {
+            unsigned scan = 0;
+            sscanf(step + 7, "%x,%u", &scan, &sh);
+            designer_key(dz, scan, sh);
+        } else if (!strncmp(step, "sel:", 4)) {
+            designer_select(dz, dfm_find(designer_root(dz), step + 4), 0);
+        } else if (!strncmp(step, "obj:", 4)) {
+            DfmObj *o = dfm_find(designer_root(dz), step + 4);
+            if (o)
+                ab_trace("obj: %s %s in %s at %d,%d size %dx%d", o->name, o->cls, o->parent ? o->parent->name : "-",
+                         dfm_int(o, "Left", 0), dfm_int(o, "Top", 0), dfm_int(o, "Width", 0), dfm_int(o, "Height", 0));
+            else
+                ab_trace("obj: no %s", step + 4);
+        } else if (!strcmp(step, "dfm")) {
+            char *t = designer_text(dz), *save = NULL;
+            for (char *l = strtok_s(t, "\r\n", &save); l; l = strtok_s(NULL, "\r\n", &save))
+                ab_trace("dfm: %s", l);
+            free(t);
+        } else if (!strcmp(step, "selected")) {
+            ab_trace("selected: %d, first %s", designer_sel_count(dz), designer_sel(dz, 0)->name);
+        }
+    }
 }
 
 void script_init(void)
