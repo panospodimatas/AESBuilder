@@ -1,10 +1,13 @@
 # AESBuilder's tests: out\aesbuilder.exe driven by AESB_SCRIPT (its own steps, src\script.c) and AESW_INJECT (the
 # AES shell's: keys as a user types them), its trace on stdout checked line by line.  Run after build.ps1.
 # The projects are made in out\t\; Hello.exe started by Run is ended by the test.
+#   .\tests\test.ps1 [-Exe <an AESBuilder.exe: the bundle's, tests\dist.ps1>]
+param([string]$Exe = '')
 $ErrorActionPreference = 'Continue'
 $root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 $out = Join-Path $root 'out'
 $t = Join-Path $out 't'
+if (-not $Exe) { $Exe = "$out\aesbuilder.exe" }
 $failed = 0
 
 function Invoke-Case($name, $script, [string[]]$expect, [string]$inject = '', [string[]]$argv = @())
@@ -12,7 +15,7 @@ function Invoke-Case($name, $script, [string[]]$expect, [string]$inject = '', [s
     $env:AESB_SCRIPT = $script
     if ($inject) { $env:AESW_INJECT = $inject }
     $more = @{}; if ($argv.Count) { $more.ArgumentList = $argv }
-    $p = Start-Process "$out\aesbuilder.exe" @more -PassThru -WorkingDirectory $t -RedirectStandardOutput "$t\$name.out" -RedirectStandardError "$t\$name.err"
+    $p = Start-Process $Exe @more -PassThru -WorkingDirectory $t -RedirectStandardOutput "$t\$name.out" -RedirectStandardError "$t\$name.err"
     $done = $p.WaitForExit(60000)
     if (-not $done) { $p.Kill() }
     Remove-Item Env:AESB_SCRIPT, Env:AESW_INJECT -ErrorAction SilentlyContinue

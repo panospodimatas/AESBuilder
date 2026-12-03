@@ -7,20 +7,23 @@ system's own look, from one source (AES Everywhere).
 AESBuilder is itself an AESXCL program in C. Forms are `.xfm` files in Delphi's text form format (Delphi's
 text `.dfm` files open too); C comes first, then C++ (C++Builder's model), Pascal (Delphi's) and Basic (VB6's).
 
-Status: B7 (Windows): projects (`.axproj`), Scintilla editor pages, Build and Run with the AESXCL SDK,
+Status: B8 (Windows): projects (`.axproj`), Scintilla editor pages, Build and Run with the AESXCL SDK,
 compiler messages that open the file at the line; the form designer (`.xfm` forms, Tool Palette, Object
 Inspector, Structure view); forms made as C at each build, handlers' stubs in each form's unit; C++ projects as
 C++Builder's (`Unit1.cpp`, `Unit1.h` with its `__published` section kept by the IDE, `TForm1::Button1Click`); Basic
 projects as VB6's on gxBasic (`Form1.frm` beside `Form1.xfm`, `Button1_Click`); Pascal projects as Delphi's on
 gxPascal (`Project1.dpr`, `Unit1.pas` with its class and uses kept by the IDE, `TForm1.Button1Click`);
 code intelligence by clangd (errors as typed, completion, parameters, Alt+Up); the integrated debugger (lldb-dap:
-breakpoints, stepping, local variables, call stack); laid out as C++Builder is. See [doc/plan.md](doc/plan.md).
+breakpoints, stepping, local variables, call stack); laid out as C++Builder is; a bundle that runs on a PC with no
+compiler (AESBuilder, the SDK and a trimmed llvm-mingw in one folder). See [doc/plan.md](doc/plan.md).
 
 ## Building and testing
 
 ```
 .\build.ps1 [-Sdk <the AESXCL SDK's folder>] [-Console]
 .\tests\test.ps1
+.\tools\make-dist.ps1 [-Dest <folder>] [-Zip]     # the bundle (D:\claudelocal\dist\AESBuilder)
+.\tests\dist.ps1                                 # the bundle as on a PC with no compiler
 ```
 
 The SDK comes from AES Everywhere (`spike\build.ps1` makes `spike\out\sdk`). AESBuilder finds it at run time

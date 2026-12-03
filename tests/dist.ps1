@@ -1,0 +1,39 @@
+# The bundle's test (tools\make-dist.ps1 first): as on a PC with no compiler -- PATH only Windows's own folders, no
+# AESXCL_SDK or AESXCL_LLVM -- the bundle's AESBuilder.exe uses the SDK and llvm-mingw beside it (its first trace line
+# says which), nothing in it names the machine it was made on, and the whole of test.ps1 passes with it.
+#   .\tests\dist.ps1 [-Dest <the bundle>]
+param([string]$Dest = 'D:\claudelocal\dist\AESBuilder')
+$ErrorActionPreference = 'Continue'
+$root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
+$t = Join-Path $root 'out\t'
+$failed = 0
+if (-not (Test-Path "$Dest\AESBuilder.exe")) { Write-Host "no $Dest\AESBuilder.exe (tools\make-dist.ps1)" -ForegroundColor Red; exit 1 }
+New-Item -ItemType Directory -Force $t | Out-Null
+
+$keep = @{ PATH = $env:PATH; AESXCL_SDK = $env:AESXCL_SDK; AESXCL_LLVM = $env:AESXCL_LLVM }
+$env:PATH = "$env:SystemRoot\System32;$env:SystemRoot;$env:SystemRoot\System32\WindowsPowerShell\v1.0"
+Remove-Item Env:AESXCL_SDK, Env:AESXCL_LLVM -ErrorAction SilentlyContinue
+try {
+    # its text files name no folder of the machine it was made on
+    $where = @(Get-ChildItem $Dest -Recurse -File -Include *.cmd, *.cfg, *.txt, *.ps1 |
+        Select-String -SimpleMatch -Pattern 'claudelocal', 'ClaudeSpace' | ForEach-Object { "$($_.Path):$($_.LineNumber)" })
+    if ($where.Count -eq 0) { Write-Host 'PASS dist-paths' } else { Write-Host 'FAIL dist-paths'; $where | Select-Object -First 10 | ForEach-Object { "   $_" }; $failed++ }
+
+    # AESBuilder takes the SDK and llvm-mingw beside it
+    $env:AESB_SCRIPT = 'quit'
+    $p = Start-Process "$Dest\AESBuilder.exe" -PassThru -WorkingDirectory $t -RedirectStandardOutput "$t\dist-ready.out" -RedirectStandardError "$t\dist-ready.err"
+    if (-not $p.WaitForExit(30000)) { $p.Kill() }
+    Remove-Item Env:AESB_SCRIPT
+    $ready = @(Get-Content "$t\dist-ready.out" | Where-Object { $_ -like 'ready:*' }) -join ''
+    if ($ready -eq "ready: build SDK $Dest\sdk, llvm $Dest\llvm") { Write-Host 'PASS dist-ready' } else { Write-Host "FAIL dist-ready: [$ready]"; $failed++ }
+
+    # everything test.ps1 checks, with the bundle's AESBuilder (a PowerShell of its own: its exit code is its result)
+    & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$root\tests\test.ps1" -Exe "$Dest\AESBuilder.exe"
+    if ($LASTEXITCODE -ne 0) { $failed++ }
+} finally {
+    $env:PATH = $keep.PATH
+    if ($keep.AESXCL_SDK) { $env:AESXCL_SDK = $keep.AESXCL_SDK }
+    if ($keep.AESXCL_LLVM) { $env:AESXCL_LLVM = $keep.AESXCL_LLVM }
+}
+if ($failed) { Write-Host "dist: $failed failed"; exit 1 }
+Write-Host 'dist: all passed'

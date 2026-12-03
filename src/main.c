@@ -828,7 +828,10 @@ int main(int argc, char **argv)
         path_full(argv[i], full, sizeof(full));
         open_any(full);
     }
-    ab_trace("ready: build SDK %s", build_sdk());
+    /* the tools AESBuilder starts (the SDK's wrappers among them) use its llvm-mingw: the bundle's own beside it */
+    if (!getenv("AESXCL_LLVM") && *ab_llvm())
+        _putenv_s("AESXCL_LLVM", ab_llvm());
+    ab_trace("ready: build SDK %s, llvm %s", build_sdk(), ab_llvm());
     ab_update();
     script_init();
     ax_run();
