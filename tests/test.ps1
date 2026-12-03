@@ -275,14 +275,19 @@ Invoke-Case 'cpp-intel' ("newproject:$t\c3|Hello|c++;waitintel;open:$t\c3\Unit1.
     "diagnostics: Unit1.cpp 1 errors, 0 warnings: 20:24 Use of undeclared identifier 'Edit1'", 'definition: Unit1.h:10',
     'state: project Hello, 4 files, 2 pages, shown Unit1.h 10:13, modified 1', 'saved: Unit1.cpp', 'ended')
 
-# the debugger on C++: a breakpoint in the form's constructor, its locals (this, Owner), Step Over, Program Reset;
-# the program's unbuffered stderr in the Messages as whole lines
+# the debugger on C++: a breakpoint in the form's constructor, its locals (this, Owner, n), Step Over, Program
+# Reset; the program's unbuffered stderr in the Messages as whole lines.  (The steps are over plain statements:
+# lldb-dap now and then loses a Step Over across LoadForm -- the program goes on, no stop comes; lldb's own
+# command line does not.  Known, doc/plan.md.)
 Remove-Item "$t\c4" -Recurse -Force -ErrorAction SilentlyContinue
-Invoke-Case 'cpp-debug' ("newproject:$t\c4|Hello|c++;open:$t\c4\Unit1.cpp;goto:14;cmd:ToggleBreakpoint;cmd:Run;waitbuild;" +
+Invoke-Case 'cpp-debug-new' "newproject:$t\c4|Hello|c++;quit" @('project: Hello, 4 files', 'ended')
+$u = (Get-Content "$t\c4\Unit1.cpp" -Raw).Replace("{`r`n    LoadForm(this,", "{`r`n    int n = 21;`r`n    n = n * 2;`r`n    LoadForm(this,")
+Set-Content "$t\c4\Unit1.cpp" $u -NoNewline -Encoding ascii
+Invoke-Case 'cpp-debug' ("open:$t\c4\Hello.axproj;open:$t\c4\Unit1.cpp;goto:15;cmd:ToggleBreakpoint;cmd:Run;waitbuild;" +
     "waitstop;wait:800;cmd:StepOver;waitstop;wait:800;cmd:Stop;waitend;quit") @(
-    'breakpoint: Unit1.cpp:14 on', 'build: ok, 0 warnings', 'debug: started Hello.exe', '~output: theme: no ',
-    'debug: stopped, breakpoint', 'stack: TForm1::TForm1(TComponent*) (Unit1.cpp:14)', '~locals: this = 0x',
-    'debug: at Unit1.cpp:15', 'debug: reset', 'debug: ended', 'ended')
+    'breakpoint: Unit1.cpp:15 on', 'build: ok, 0 warnings', 'debug: started Hello.exe', '~output: theme: no ',
+    'debug: stopped, breakpoint', 'stack: TForm1::TForm1(TComponent*) (Unit1.cpp:15)', '~locals: this = 0x',
+    '~, n = 21', 'debug: at Unit1.cpp:16', '~, n = 42', 'debug: reset', 'debug: ended', 'ended')
 
 # ---- B7b: Basic (VB6's code in Form1.frm beside Form1.xfm, gxBasic) ----
 # a new Basic project (Form1.frm, Form1.xfm), its handler changed to say what it sees and end, built with gxbasic

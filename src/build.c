@@ -367,123 +367,47 @@ const char *ab_llvm(void)
     return llvm;
 }
 
-/* a Basic project's build: gxbasic (its .frm and .bas files as C in gen\basic, each form's .xfm carried in), then
- * clang with gxBasic's run time (gx) and AESXCL -- written as gen\build-basic.cmd, its command line put in cmd.
- * Until the SDK has gxbasic.cmd (A5e) the tools are the AES Everywhere tree's: its spike\out\lang, spike\out\gx and
- * lang\src beside the SDK.  -1: no gxBasic (its message shown) */
-/* gxBasic's and gxPascal's tools: the AES Everywhere tree's beside the SDK (spike\out\lang, spike\out\gx, lang\src,
- * lang\rtl); 0 there (compiler: lang\bin\<exe>), -1 not (its message shown) */
-struct langtools {
-    char sdk[AB_PATH], compiler[AB_PATH], gx[AB_PATH], langlib[AB_PATH], langsrc[AB_PATH], rtl[AB_PATH];
-};
-
-static int lang_tools(struct langtools *t, const char *exe, const char *what)
+/* a Basic or Pascal project's build: the SDK's gxbasic.cmd (the project's .frm, .bas and .cls files: the forms'
+ * code first, as the first form starts the program) or gxpascal.cmd (its program, the .dpr; its units are found
+ * beside it), each form's .xfm carried in; the C in gen\basic or gen\pascal; -g for Debug, -console for a program
+ * without a window.  The wrapper's messages are file:line:col: error: ... (the .frm, .pas or .xfm line); it puts
+ * fonts\UNIFONT.OTF beside the program.  -1: no wrapper in the SDK, or nothing to build (its message shown) */
+static int lang_command(int pascal, char *cmd, size_t n)
 {
-    char out[AB_PATH], f[AB_PATH];
-    path_full(build_sdk(), t->sdk, sizeof(t->sdk));
-    snprintf(f, sizeof(f), "%s\\..", t->sdk);
-    path_full(f, out, sizeof(out));
-    snprintf(t->compiler, sizeof(t->compiler), "%s\\lang\\bin\\%s", out, exe);
-    snprintf(t->gx, sizeof(t->gx), "%s\\gx", out);
-    snprintf(t->langlib, sizeof(t->langlib), "%s\\lang\\lib", out);
-    snprintf(f, sizeof(f), "%s\\..\\..\\lang\\src", out);
-    path_full(f, t->langsrc, sizeof(t->langsrc));
-    snprintf(f, sizeof(f), "%s\\..\\..\\lang\\rtl", out);
-    path_full(f, t->rtl, sizeof(t->rtl));
-    if (exists(t->compiler) && exists(t->gx))
-        return 0;
-    char m[300];
-    snprintf(m, sizeof(m), "No %s: it is built in the AES Everywhere tree beside the SDK (spike\\out\\lang, spike\\out\\gx).",
-             what);
-    add(m, NULL, 0, 0, -1);
-    ab_trace("build: no %s", what);
-    return -1;
-}
-
-/* a Pascal project's build: gxpascal on its program (the .dpr; its units found beside it, each form's .xfm carried
- * in) into gen\pascal, then clang with gxPascal's run time (gx's libgxpgui, lang's libnprt) and AESXCL -- written as
- * gen\build-pascal.cmd, its command line put in cmd */
-static int pascal_command(char *cmd, size_t n)
-{
-    struct langtools t;
-    char gen[AB_PATH], script[AB_PATH], dpr[AB_PATH] = "";
-    if (lang_tools(&t, "gxpascal.exe", "gxPascal"))
-        return -1;
-    for (int i = 0; i < ab_project->nfiles && !dpr[0]; i++) {
-        const char *e = strrchr(path_name(ab_project->files[i]), '.');
-        if (e && !_stricmp(e, ".dpr"))
-            project_file(ab_project, i, dpr, sizeof(dpr));
-    }
-    if (!dpr[0]) {
-        add("Nothing to build: the project has no program (.dpr).", NULL, 0, 0, -1);
-        ab_trace("build: no program");
+    char tool[AB_PATH], file[AB_PATH];
+    snprintf(tool, sizeof(tool), "%s\\bin\\%s", build_sdk(), pascal ? "gxpascal.cmd" : "gxbasic.cmd");
+    if (!exists(tool)) {
+        add(pascal ? "No gxPascal: the SDK has no bin\\gxpascal.cmd." : "No gxBasic: the SDK has no bin\\gxbasic.cmd.",
+            NULL, 0, 0, -1);
+        ab_trace("build: no %s", pascal ? "gxPascal" : "gxBasic");
         return -1;
     }
-    snprintf(gen, sizeof(gen), "%s\\gen", ab_project->dir);
-    _mkdir(gen);
-    snprintf(script, sizeof(script), "%s\\build-pascal.cmd", gen);
-    FILE *f = fopen(script, "wb");
-    if (!f) {
-        add("The build's script could not be written in the gen folder.", NULL, 0, 0, -1);
-        return -1;
-    }
-    fprintf(f, "@echo off\r\nrem AESBuilder: the Pascal project's build (made at each build)\r\nsetlocal enabledelayedexpansion\r\n"
-               "if not exist \"%s\\pascal\" mkdir \"%s\\pascal\"\r\ndel /q \"%s\\pascal\\*.c\" \"%s\\pascal\\*.h\" 2>nul\r\n"
-               "\"%s\" -o \"%s\\pascal\" -I \"%s\" -D WINDOWS -D MSWINDOWS -D CPU64 -T x64 \"%s\" || exit /b 1\r\n"
-               "set \"SRC=\"\r\nfor %%%%F in (\"%s\\pascal\\*.c\") do set SRC=!SRC! \"%%%%F\"\r\n"
-               "\"%s\\bin\\clang.exe\" --target=x86_64-w64-mingw32 -std=gnu11 -fwrapv -fno-color-diagnostics %s -w "
-               "-I\"%s\" -I\"%s\\pascal\" !SRC! -o \"%s\" -L\"%s\" -lgxpgui -lgxbasic -lgx -L\"%s\" -lnprt -lgxrt -L\"%s\\lib\" "
-               "-laesxcl -llexilla -lscintilla -lc++ -static -limm32 -lmsimg32 -lpthread -luxtheme -ldwmapi -lshlwapi "
-               "-lcomctl32 -lole32 -loleaut32 -luuid -lcomdlg32 -lshell32 -lgdi32 -luser32 -lwinmm -mwindows%s || exit /b 1\r\n"
-               "if not exist fonts mkdir fonts\r\ncopy /y \"%s\\fonts\\UNIFONT.OTF\" fonts\\UNIFONT.OTF >nul\r\n",
-            gen, gen, gen, gen, t.compiler, gen, t.rtl, dpr, gen, ab_llvm(), ab_debug_config() ? "-O0 -g" : "-O1",
-            t.langsrc, gen, ab_project->output, t.gx, t.langlib, t.sdk, ab_project->gui ? "" : " -mconsole", t.sdk);
-    fclose(f);
-    snprintf(g_dir, sizeof(g_dir), "%s", ab_project->dir);
-    snprintf(g_output, sizeof(g_output), "%s", ab_project->output);
-    snprintf(cmd, n, "cmd.exe /d /s /c \"\"%s\"\"", script);
-    return 0;
-}
-
-static int basic_command(char *cmd, size_t n)
-{
-    struct langtools lt;
-    char gen[AB_PATH], script[AB_PATH], file[AB_PATH];
-    if (lang_tools(&lt, "gxbasic.exe", "gxBasic"))
-        return -1;
-    const char *gxbasic = lt.compiler, *gx = lt.gx, *langlib = lt.langlib, *langsrc = lt.langsrc, *sdk = lt.sdk;
-    snprintf(gen, sizeof(gen), "%s\\gen", ab_project->dir);
-    _mkdir(gen);
-    snprintf(script, sizeof(script), "%s\\build-basic.cmd", gen);
-    FILE *f = fopen(script, "wb");
-    if (!f) {
-        add("The build's script could not be written in the gen folder.", NULL, 0, 0, -1);
-        return -1;
-    }
-    fprintf(f, "@echo off\r\nrem AESBuilder: the Basic project's build (made at each build)\r\nsetlocal enabledelayedexpansion\r\n"
-               "if not exist \"%s\\basic\" mkdir \"%s\\basic\"\r\ndel /q \"%s\\basic\\*.c\" \"%s\\basic\\*.h\" 2>nul\r\n\"%s\" -o \"%s\\basic\"",
-            gen, gen, gen, gen, gxbasic, gen);
-    for (int i = 0; i < ab_project->nfiles; i++) {     /* (the forms' code first: the first form starts it) */
+    size_t k = (size_t)snprintf(cmd, n, "cmd.exe /d /s /c \"\"%s\"%s %s -gen \"%s\\gen\\%s\"", tool,
+                                ab_debug_config() ? " -g" : "", ab_project->gui ? "-windows" : "-console",
+                                ab_project->dir, pascal ? "pascal" : "basic");
+    int nsrc = 0;
+    for (int i = 0; i < ab_project->nfiles && k < n; i++) {
         project_file(ab_project, i, file, sizeof(file));
         const char *e = strrchr(path_name(file), '.');
-        if (e && (!_stricmp(e, ".frm") || !_stricmp(e, ".bas") || !_stricmp(e, ".cls")))
-            fprintf(f, " \"%s\"", file);
+        int take = e && (pascal ? !_stricmp(e, ".dpr") && !nsrc
+                                : !_stricmp(e, ".frm") || !_stricmp(e, ".bas") || !_stricmp(e, ".cls"));
+        if (take) {
+            k += (size_t)snprintf(cmd + k, n - k, " \"%s\"", file);
+            nsrc++;
+        }
     }
-    int dbg = ab_debug_config();
-    fprintf(f, " || exit /b 1\r\nset \"SRC=\"\r\nfor %%%%F in (\"%s\\basic\\*.c\") do set SRC=!SRC! \"%%%%F\"\r\n"
-               "\"%s\\bin\\clang.exe\" --target=x86_64-w64-mingw32 -std=gnu11 -fno-color-diagnostics %s -w -I\"%s\\basic\" "
-               "-I\"%s\\include\" -I\"%s\\include\" -I\"%s\" !SRC! -o \"%s\" -L\"%s\" -lgxbasic -lgx -L\"%s\" -lgxrt -L\"%s\\lib\" "
-               "-laesxcl -llexilla -lscintilla -lc++ -static -limm32 -lole32 -loleaut32 -luuid -lmsimg32 -lpthread -lgdi32 "
-               "-luser32 -lcomdlg32 -luxtheme -ldwmapi -lshell32 -lshlwapi -lwinmm -mwindows%s || exit /b 1\r\n"
-               "if not exist fonts mkdir fonts\r\ncopy /y \"%s\\fonts\\UNIFONT.OTF\" fonts\\UNIFONT.OTF >nul\r\n",
-            gen, ab_llvm(), dbg ? "-O0 -g" : "-O1", gen, gx, sdk, langsrc, ab_project->output, gx, langlib, sdk,
-            ab_project->gui ? "" : " -mconsole", sdk);
-    fclose(f);
+    if (!nsrc) {
+        add(pascal ? "Nothing to build: the project has no program (.dpr)." :
+                     "Nothing to build: the project has no Basic code (.frm, .bas).", NULL, 0, 0, -1);
+        ab_trace("build: nothing");
+        return -1;
+    }
     snprintf(g_dir, sizeof(g_dir), "%s", ab_project->dir);
     snprintf(g_output, sizeof(g_output), "%s", ab_project->output);
-    snprintf(cmd, n, "cmd.exe /d /s /c \"\"%s\"\"", script);
+    snprintf(cmd + k, n - k, " -o \"%s\\%s\"\"", ab_project->dir, ab_project->output);
     return 0;
 }
+
 
 void build_start(int then_run)
 {
@@ -506,7 +430,7 @@ void build_start(int then_run)
         return;
     }
     if (ab_project && (project_is_basic(ab_project) || project_is_pascal(ab_project))) {
-        if ((project_is_basic(ab_project) ? basic_command : pascal_command)(cmd, sizeof(cmd)))
+        if (lang_command(!project_is_basic(ab_project), cmd, sizeof(cmd)))
             return;
         goto start;
     }

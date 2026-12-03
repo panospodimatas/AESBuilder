@@ -126,6 +126,7 @@ the web as AES Everywhere's shells arrive (its phases A7 to A10).
   with libgxpgui, libnprt and AESXCL; tools as Basic's until A5e). The debugger works on `.pas` lines (gxpascal's
   `#line`s; `Self`, `Sender` and the locals). Tests: pascal-project, pascal-unit, pascal-run, pascal-stubs(-file),
   pascal-debug, pascal-arrays (a control array: one field `opt: array[0..1] of TRadioButton`, its elements' shared `optClick`; gxPascal binds `opt_k` with `Index = k` to `opt[k]`). Not yet: code help for Pascal.
+- **A5e wrappers** (2026-12-03, AES Everywhere a3 00af512): Basic and Pascal projects build with the SDK's `bin\gxbasic.cmd` and `bin\gxpascal.cmd` (`-g` for Debug, `-windows`/`-console`, `-gen gen\basic` or `gen\pascal`, `-o`); the generated build scripts and the AES Everywhere tree's paths are gone. **Known:** lldb-dap now and then loses a Step Over across a C++ form's `LoadForm` call (the program goes on, no stop comes; lldb's command line steps over it 10 times in 10); Pause or F9 recovers. `cpp-debug` steps over plain statements.
 
 The Object Inspector wants a grid and the Structure view a tree view: AESXCL's A3c brings
 `TStringGrid`, `TValueListEditor` and `TTreeView`. Until then B3 uses list boxes and edit fields.
