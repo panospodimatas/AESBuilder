@@ -97,12 +97,17 @@ char *dlg_strings(const char *title, const char *lines);     /* the edited lines
 
 /* panes.c: the Structure view, the Object Inspector, the Tool Palette */
 struct Designer;
-void panes_init(AxControl *left, AxControl *right_bottom);
+void panes_init(AxControl *structure, AxControl *inspector, AxControl *palette);   /* the panes' clients */
 void panes_show(struct Designer *dz, int what);     /* NULL: no form shown */
 void panes_tool_changed(void);
 int panes_inspect(const char *prop, const char *value);     /* (tests) the Inspector: a property, a value typed */
 int panes_palette(const char *cls, int dbl);                /* (tests) the Palette clicked, or double clicked */
 const char *panes_inspector_line(const char *prop);
+void inspector_init(AxControl *client);    /* inspector.c: the Object Inspector */
+void search_glyph(AxControl *parent, const char *name);
+void inspector_show(struct Designer *dz, int what);
+int inspector_set(const char *prop, const char *value);
+const char *inspector_line(const char *prop);
 
 /* editor.c: a form's page */
 struct Designer *editor_designer(void);     /* the shown page's form designer; NULL none */
@@ -113,6 +118,14 @@ int editor_toggle_text(void);               /* a form shown as its text, or its 
 void code_unit_path(const char *xfm, char *out, size_t n);
 int code_new_unit(const char *xfm, const char *form);      /* 0 made or there */
 int code_add_handler(const char *xfm, const char *form, const char *event, const char *handler);
+
+/* dock.c: the IDE's panes (Structure, Inspector, Projects, Palette, Messages) */
+AxControl *dock_pane(AxControl *parent, const char *name, const char *title, int align, int size, int splitter);
+void dock_show(const char *name, int on);
+int dock_shown(const char *name);
+void dock_set_title(const char *name, const char *title);
+int ab_debug_config(void);                  /* the tool bar's configuration: Debug (else Release) */
+int editor_toggle_unit(void);               /* F12: a unit's form, or a form's unit */
 
 /* script.c: AESB_SCRIPT, the tests' steps */
 void script_init(void);

@@ -1,5 +1,5 @@
 /* AESBuilder: the main form -- menus and a tool bar, the project's files on the left, the editor's pages, the
- * build's messages below, a status bar.  aesbuilder [project.axproj | file ...]
+ * build's messages below, a status bar, laid out as C++Builder's.  aesbuilder [project.axproj | file ...]
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 #include <stdio.h>
@@ -12,12 +12,13 @@
 #include "aes.h"
 #include "designer.h"
 #include "intel.h"
+#include "icons.h"
 
 AbProject *ab_project;
 AxControl *ab_form;
 
-static AxControl *MainMenu1, *ToolBar, *LeftPanel, *RightPanel, *ProjectLabel, *ProjectList, *Splitter1, *Pages,
-                 *Splitter2, *Splitter3, *Messages, *StatusBar1;
+static AxControl *MainMenu1, *ToolBar, *LeftPanel, *RightPanel, *Projects, *Pages, *Messages, *StatusBar1,
+                 *Platform, *Config;
 static char g_find[256];
 static int g_find_flags = AX_FIND_WRAP;
 
@@ -45,25 +46,70 @@ void ab_status(const char *s)
     ax_set_panel_text(StatusBar1, 2, s ? s : "");
 }
 
+/* the Projects pane: the project (its program), its build configuration, its target platform, its files -- a
+ * form's unit with its form under it, as C++Builder shows Unit1.cpp with Unit1.dfm */
 static void list_files(void)
 {
-    ax_items_clear(ProjectList);
+    ax_nodes_clear(Projects);
     if (!ab_project) {
-        ax_set_caption(ProjectLabel, " (no project)");
+        dock_set_title("Projects", " Projects");
         return;
     }
-    char t[200];
-    snprintf(t, sizeof(t), " %s", ab_project->name);
-    ax_set_caption(ProjectLabel, t);
-    for (int i = 0; i < ab_project->nfiles; i++)
-        ax_items_add(ProjectList, ab_project->files[i]);
+    char t[300];
+    snprintf(t, sizeof(t), " %s - Projects", path_name(ab_project->path));
+    dock_set_title("Projects", t);
+    AxNode root = ax_node_add(Projects, -1, ab_project->output);
+    ax_set_item_image(Projects, root, IC_PROJECT);
+    snprintf(t, sizeof(t), "Build Configurations (%s)", ax_item_index(Config) == 1 ? "Release" : "Debug");
+    ax_set_item_image(Projects, ax_node_add(Projects, root, t), IC_GEAR);
+    ax_set_item_image(Projects, ax_node_add(Projects, root, "Target Platforms (Windows 64-bit)"), IC_TARGET);
+    for (int i = 0; i < ab_project->nfiles; i++) {
+        const char *f = ab_project->files[i], *e = strrchr(path_name(f), '.');
+        int form = e && (!_stricmp(e, ".xfm") || !_stricmp(e, ".dfm"));
+        if (form) {                         /* under its unit, when the project has it */
+            int unit = -1;
+            for (int k = 0; k < ab_project->nfiles && unit < 0; k++) {
+                const char *u = ab_project->files[k], *ue = strrchr(path_name(u), '.');
+                if (ue && !_stricmp(ue, ".c") && (size_t)(ue - u) == (size_t)(e - f) && !_strnicmp(u, f, (size_t)(e - f)))
+                    unit = k;
+            }
+            if (unit >= 0)
+                continue;                   /* (added with its unit below) */
+        }
+        AxNode n = ax_node_add(Projects, root, f);
+        ax_set_item_image(Projects, n, form ? IC_FILE_FORM : e && !_stricmp(e, ".h") ? IC_FILE_H :
+                                       e && (!_stricmp(e, ".c") || !_stricmp(e, ".cpp")) ? IC_FILE_C : IC_FILE);
+        ax_node_set_data(Projects, n, i + 1);
+        if (e && !_stricmp(e, ".c"))        /* its form */
+            for (int k = 0; k < ab_project->nfiles; k++) {
+                const char *x = ab_project->files[k], *xe = strrchr(path_name(x), '.');
+                if (xe && (!_stricmp(xe, ".xfm") || !_stricmp(xe, ".dfm")) && (size_t)(xe - x) == (size_t)(e - f) &&
+                    !_strnicmp(x, f, (size_t)(e - f))) {
+                    AxNode fn = ax_node_add(Projects, n, x);
+                    ax_set_item_image(Projects, fn, IC_FILE_FORM);
+                    ax_node_set_data(Projects, fn, k + 1);
+                }
+            }
+    }
+    ax_node_expand(Projects, root, 1);
 }
 
+/* the Projects tree's chosen file: its index in the project, -1 none */
+static int chosen_file(void)
+{
+    AxNode n = ax_selected_node(Projects);
+    int k = n >= 0 ? (int)ax_node_data(Projects, n) : 0;
+    return ab_project && k > 0 && k <= ab_project->nfiles ? k - 1 : -1;
+}
 static void enable(const char *name, int on)
 {
-    AxControl *c = ax_find(ab_form, name);
-    if (c && ax_enabled(c) != (on != 0))
-        ax_set_enabled(c, on);
+    char tn[64];
+    snprintf(tn, sizeof(tn), "Tool%s", name);  /* the menu item and its tool button */
+    for (int k = 0; k < 2; k++) {
+        AxControl *c = ax_find(ab_form, k ? tn : name);
+        if (c && ax_enabled(c) != (on != 0))
+            ax_set_enabled(c, on);
+    }
 }
 
 void ab_update(void)
@@ -110,8 +156,9 @@ void ab_update(void)
     enable("RemoveFile", ab_project != NULL);
     enable("Build", !busy && (ab_project || c));
     enable("Run", !busy && (ab_project || c));
-    enable("ToolBuild", !busy && (ab_project || c));
-    enable("ToolRun", !busy && (ab_project || c));
+    enable("BuildAll", !busy && (ab_project || c));
+    enable("RunNoDebug", !busy && (ab_project || c));
+    enable("ToggleUnit", *page != 0);
 }
 
 int ab_close_project(void)
@@ -280,7 +327,7 @@ static void add_file(void){
 
 static void remove_file(void)
 {
-    int i = ax_item_index(ProjectList);
+    int i = chosen_file();
     if (!ab_project || i < 0)
         return;
     ab_trace("removed: %s", ab_project->files[i]);
@@ -289,7 +336,6 @@ static void remove_file(void)
     list_files();
     ab_update();
 }
-
 static void find(int again)
 {
     AxControl *c = editor_current();
@@ -360,6 +406,24 @@ static void command_held(const char *n)
     }
     if (!strcmp(n, "NewProject"))
         new_project();
+    else if (!strcmp(n, "OpenProject")) {
+        char path[AB_PATH];
+        if (dlg_pick("Open Project", "*.axproj", start_dir(), path, sizeof(path)))
+            ab_open_project(path);
+    } else if (!strncmp(n, "View", 4) && strcmp(n, "ViewMenu")) {
+        static const char *const panes[][2] = { { "ViewInspector", "Inspector" }, { "ViewStructure", "Structure" },
+                                                { "ViewProjects", "Projects" }, { "ViewPalette", "Palette" },
+                                                { "ViewMessages", "Messages" } };
+        for (size_t i = 0; i < sizeof(panes) / sizeof(panes[0]); i++)
+            if (!strcmp(n, panes[i][0]))
+                dock_show(panes[i][1], 1);
+    } else if (!strcmp(n, "ToggleUnit")) {
+        editor_toggle_unit();
+    } else if (!strcmp(n, "NextTab") || !strcmp(n, "PrevTab")) {
+        int k = ax_page_count(Pages), i = ax_tab_index(Pages);
+        if (k > 1)
+            ax_set_tab_index(Pages, (i + (n[0] == 'N' ? 1 : k - 1)) % k);
+    }
     else if (!strcmp(n, "Open")) {
         char path[AB_PATH];
         if (dlg_pick("Open", "*.*", start_dir(), path, sizeof(path)))
@@ -419,9 +483,9 @@ static void command_held(const char *n)
     else if (!strcmp(n, "EditProject")) {
         if (ab_project)
             editor_open(ab_project->path);
-    } else if (!strcmp(n, "Build") || !strcmp(n, "ToolBuild"))
+    } else if (!strcmp(n, "Build") || !strcmp(n, "BuildAll"))
         build_start(0);
-    else if (!strcmp(n, "Run") || !strcmp(n, "ToolRun"))
+    else if (!strcmp(n, "Run") || !strcmp(n, "RunNoDebug"))
         build_run();
     else if (!strcmp(n, "About"))
         form_alert(1, "[1][AESBuilder|An IDE for AESXCL programs:|the VCL's components on the AES,|"
@@ -437,7 +501,8 @@ static void HandlerNamed(Designer *dz, const char *event, const char *handler)
 static void Command(AxControl *s, void *d)
 {
     (void)d;
-    ab_command(ax_name(s));
+    const char *n = ax_name(s);
+    ab_command(!strncmp(n, "Tool", 4) && n[4] ? n + 4 : n);    /* (a tool button: its menu item's command) */
 }
 
 static AxControl *item(AxControl *menu, const char *name, const char *caption, const char *keys)
@@ -451,84 +516,113 @@ static AxControl *item(AxControl *menu, const char *name, const char *caption, c
     return c;
 }
 
+static AxControl *menu(AxControl *parent, const char *name, const char *caption)
+{
+    AxControl *m = ax_create(AX_MENUITEM, parent, name);
+    ax_set_caption(m, caption);
+    return m;
+}
+
 static void menus(void)
 {
     MainMenu1 = ax_create(AX_MAINMENU, ab_form, "MainMenu1");
-    AxControl *m;
-    m = ax_create(AX_MENUITEM, MainMenu1, "FileMenu");
-    ax_set_caption(m, "&File");
-    item(m, "NewProject", "&New Project...", NULL);
-    item(m, "NewForm", "New F&orm...", NULL);
-    item(m, "NewFile", "New &File...", "Ctrl+N");
-    item(m, "Open", "&Open...", "Ctrl+O");
+    ax_set_images(MainMenu1, icons_list(ab_form));
+    AxControl *m, *s;
+    m = menu(MainMenu1, "FileMenu", "&File");
+    s = menu(m, "NewMenu", "&New");
+    ax_set_image_index(item(s, "NewProject", "&Forms Application (C)...", NULL), IC_PROJECT);
+    ax_set_image_index(item(s, "NewForm", "F&orm...", NULL), IC_NEWFORM);
+    ax_set_image_index(item(s, "NewFile", "&Unit...", "Ctrl+N"), IC_NEW);
+    ax_set_image_index(item(m, "Open", "&Open...", "Ctrl+O"), IC_OPEN);
+    item(m, "OpenProject", "Open &Project...", "Ctrl+F11");
     item(m, "Sep1", "-", NULL);
-    item(m, "Save", "&Save", "Ctrl+S");
-    item(m, "SaveAll", "Save A&ll", "Shift+Ctrl+S");
+    ax_set_image_index(item(m, "Save", "&Save", "Ctrl+S"), IC_SAVE);
+    ax_set_image_index(item(m, "SaveAll", "Save A&ll", "Shift+Ctrl+S"), IC_SAVEALL);
     item(m, "Sep2", "-", NULL);
     item(m, "CloseFile", "&Close", "Ctrl+F4");
-    item(m, "CloseProject", "Close &Project", NULL);
+    item(m, "CloseProject", "Close A&ll", NULL);
     item(m, "Sep3", "-", NULL);
     item(m, "Exit", "E&xit", NULL);
-    m = ax_create(AX_MENUITEM, MainMenu1, "EditMenu");
-    ax_set_caption(m, "&Edit");
+    m = menu(MainMenu1, "EditMenu", "&Edit");
     item(m, "Undo", "&Undo", "Ctrl+Z");
-    item(m, "Redo", "&Redo", "Ctrl+Y");
+    item(m, "Redo", "&Redo", "Shift+Ctrl+Z");
     item(m, "Sep4", "-", NULL);
     item(m, "Cut", "Cu&t", "Ctrl+X");
     item(m, "Copy", "&Copy", "Ctrl+C");
     item(m, "Paste", "&Paste", "Ctrl+V");
+    item(m, "Delete", "&Delete", NULL);
     item(m, "SelectAll", "Select &All", "Ctrl+A");
-    item(m, "Delete", "&Delete (the form's components)", NULL);
     item(m, "Sep7", "-", NULL);
-    item(m, "NewPage", "New Pa&ge (a page control's)", NULL);
-    m = ax_create(AX_MENUITEM, MainMenu1, "ViewMenu");
-    ax_set_caption(m, "&View");
-    item(m, "ToggleForm", "Toggle &Form/Text", "Alt+F12");
-    m = ax_create(AX_MENUITEM, MainMenu1, "SearchMenu");
-    ax_set_caption(m, "&Search");
+    item(m, "NewPage", "New Pa&ge", NULL);
+    m = menu(MainMenu1, "SearchMenu", "&Search");
     item(m, "Find", "&Find...", "Ctrl+F");
-    item(m, "FindNext", "Find &Next", "F3");
+    item(m, "FindNext", "Search &Again", "F3");
     item(m, "Sep5", "-", NULL);
-    item(m, "GotoLine", "&Go to Line Number...", "Ctrl+G");
+    item(m, "FindDeclaration", "Find &Declaration", "Alt+Up");
+    item(m, "GotoLine", "&Go to Line Number...", "Alt+G");
     item(m, "Sep8", "-", NULL);
-    item(m, "Complete", "Complete the &Word", "Ctrl+Space");
-    item(m, "Parameters", "Show the &Parameters", "Shift+Ctrl+Space");
-    item(m, "FindDeclaration", "Find &Declaration", "F12");
-    m = ax_create(AX_MENUITEM, MainMenu1, "ProjectMenu");
-    ax_set_caption(m, "&Project");
-    item(m, "AddFile", "&Add to Project...", "Shift+F11");
-    item(m, "RemoveFile", "&Remove from Project", NULL);
+    item(m, "Complete", "Code &Completion", "Ctrl+Space");
+    item(m, "Parameters", "Code &Parameters", "Shift+Ctrl+Space");
+    m = menu(MainMenu1, "ViewMenu", "&View");
+    item(m, "ViewInspector", "&Object Inspector", "F11");
+    item(m, "ViewStructure", "&Structure", "Shift+Alt+F11");
+    item(m, "ViewProjects", "&Projects", "Ctrl+Alt+F11");
+    item(m, "ViewPalette", "P&alette", "Ctrl+Alt+P");
+    item(m, "ViewMessages", "&Messages", NULL);
+    item(m, "Sep9", "-", NULL);
+    ax_set_image_index(item(m, "ToggleUnit", "&Toggle Form/Unit", "F12"), IC_TOGGLE);
+    item(m, "ToggleForm", "View as Te&xt", "Alt+F12");
+    m = menu(MainMenu1, "ProjectMenu", "&Project");
+    ax_set_image_index(item(m, "AddFile", "&Add to Project...", "Shift+F11"), IC_ADDFILE);
+    ax_set_image_index(item(m, "RemoveFile", "&Remove from Project", NULL), IC_REMOVEFILE);
     item(m, "Sep6", "-", NULL);
-    item(m, "EditProject", "&Edit the Project File", NULL);
-    m = ax_create(AX_MENUITEM, MainMenu1, "RunMenu");
-    ax_set_caption(m, "&Run");
-    item(m, "Build", "&Build", "Ctrl+F9");
-    item(m, "Run", "&Run", "F9");
-    m = ax_create(AX_MENUITEM, MainMenu1, "HelpMenu");
-    ax_set_caption(m, "&Help");
+    item(m, "EditProject", "&View Source", NULL);
+    item(m, "Sep10", "-", NULL);
+    ax_set_image_index(item(m, "Build", "&Make", "Ctrl+F9"), IC_BUILD);
+    item(m, "BuildAll", "&Build", "Shift+F9");
+    m = menu(MainMenu1, "RunMenu", "&Run");
+    ax_set_image_index(item(m, "Run", "&Run", "F9"), IC_RUN);
+    item(m, "RunNoDebug", "Run &Without Debugging", "Shift+Ctrl+F9");
+    m = menu(MainMenu1, "TabsMenu", "Ta&bs");
+    item(m, "NextTab", "&Next Tab", "Ctrl+Tab");
+    item(m, "PrevTab", "&Previous Tab", "Shift+Ctrl+Tab");
+    m = menu(MainMenu1, "HelpMenu", "&Help");
     item(m, "About", "&About AESBuilder...", NULL);
     ax_set_menu(ab_form, MainMenu1);
 }
 
-static void tool(const char *name, const char *caption, int *x, int w)
+static void tool(const char *name, int image)
 {
-    AxControl *b = ax_create(AX_BUTTON, ToolBar, name);
-    ax_set_caption(b, caption);
-    ax_set_bounds(b, *x, 4, w, 28);
-    ax_set_tab_stop(b, 0);
-    ax_on_click(b, Command, NULL);
-    *x += w + 4;
+    char n[64];
+    snprintf(n, sizeof(n), "Tool%s", name);    /* (its menu item's command, its own name) */
+    AxControl *b = ax_create(AX_TOOLBUTTON, ToolBar, n);
+    ax_set_caption(b, name);
+    ax_set_image_index(b, image);
+    ax_set_button_style(b, image < 0 ? AX_TBSSEPARATOR : AX_TBSBUTTON);
+    if (image >= 0)
+        ax_on_click(b, Command, NULL);
 }
 
 static void ProjectDblClick(AxControl *s, void *d)
 {
-    (void)d;
-    int i = ax_item_index(s);
+    (void)s, (void)d;
+    int i = chosen_file();
     char f[AB_PATH];
-    if (ab_project && i >= 0 && i < ab_project->nfiles)
+    if (i >= 0)
         editor_open(project_file(ab_project, i, f, sizeof(f)));
 }
 
+static void ConfigChange(AxControl *s, void *d)
+{
+    (void)s, (void)d;
+    ab_trace("configuration: %s", ax_text(Config));
+    list_files();
+}
+
+int ab_debug_config(void)
+{
+    return ax_item_index(Config) != 1;
+}
 static void CloseQuery(AxControl *s, int *can, void *d)
 {
     (void)s, (void)d;
@@ -548,17 +642,38 @@ int main(int argc, char **argv)
     ax_on_close_query(ab_form, CloseQuery, NULL);
     menus();
 
-    ToolBar = ax_create(AX_PANEL, ab_form, "ToolBar");
-    ax_set_align(ToolBar, AX_ALTOP);
-    ax_set_height(ToolBar, 36);
-    ax_set_bevel_outer(ToolBar, AX_BVNONE);
-    int x = 4;
-    tool("Open", "Open", &x, 70);
-    tool("Save", "Save", &x, 70);
-    tool("SaveAll", "Save All", &x, 80);
-    x += 12;
-    tool("ToolBuild", "Build", &x, 70);
-    tool("ToolRun", "Run", &x, 70);
+    /* the tool bar: C++Builder's first buttons, the platform and the build configuration */
+    ToolBar = ax_create(AX_TOOLBAR, ab_form, "ToolBar");
+    ax_set_images(ToolBar, icons_list(ab_form));
+    tool("NewForm", IC_NEWFORM);
+    tool("Open", IC_OPEN);
+    tool("Save", IC_SAVE);
+    tool("SaveAll", IC_SAVEALL);
+    tool("TSep1", -1);
+    tool("AddFile", IC_ADDFILE);
+    tool("RemoveFile", IC_REMOVEFILE);
+    tool("ToggleUnit", IC_TOGGLE);
+    tool("TSep2", -1);
+    tool("Run", IC_RUN);
+    tool("Build", IC_BUILD);
+    tool("Pause", IC_PAUSE);
+    tool("Stop", IC_STOP);
+    tool("TSep3", -1);
+    Platform = ax_create(AX_COMBOBOX, ToolBar, "Platform");
+    ax_set_style(Platform, AX_CSDROPDOWNLIST);
+    ax_set_width(Platform, 150);
+    ax_set_items_text(Platform, "Windows 64-bit");
+    ax_set_item_index(Platform, 0);
+    Config = ax_create(AX_COMBOBOX, ToolBar, "Config");
+    ax_set_style(Config, AX_CSDROPDOWNLIST);
+    ax_set_width(Config, 100);
+    ax_set_items_text(Config, "Debug\nRelease");
+    ax_set_item_index(Config, 0);
+    ax_on_change(Config, ConfigChange, NULL);
+    ax_set_tab_stop(Platform, 0);           /* (not the focus at the start: C++Builder's are not either) */
+    ax_set_tab_stop(Config, 0);
+    ax_set_enabled(ax_find(ab_form, "ToolPause"), 0);    /* (B6, the debugger) */
+    ax_set_enabled(ax_find(ab_form, "ToolStop"), 0);
 
     /* (bottom ones: the greater top the lower) */
     StatusBar1 = ax_create(AX_STATUSBAR, ab_form, "StatusBar1");
@@ -567,50 +682,41 @@ int main(int argc, char **argv)
     ax_panels_add(StatusBar1, 90);
     ax_panels_add(StatusBar1, 90);
     ax_panels_add(StatusBar1, 200);
-    Messages = ax_create(AX_LISTBOX, ab_form, "Messages");
-    ax_set_align(Messages, AX_ALBOTTOM);
-    ax_set_bounds(Messages, 0, 20000, 100, 140);
-    Splitter2 = ax_create(AX_SPLITTER, ab_form, "Splitter2");
-    ax_set_align(Splitter2, AX_ALBOTTOM);
-    ax_set_bounds(Splitter2, 0, 19000, 100, 5);
+    AxControl *msg = dock_pane(ab_form, "Messages", " Messages", AX_ALBOTTOM, 150, 1);
+    Messages = ax_create(AX_LISTBOX, msg, "MessageList");
+    ax_set_align(Messages, AX_ALCLIENT);
 
-    /* the left: the Structure and the Object Inspector; the right: the project's files and the Tool Palette */
+    /* the left: the Structure over the Object Inspector; the right: the Projects over the Palette */
     LeftPanel = ax_create(AX_PANEL, ab_form, "LeftPanel");
+    ax_set_bounds(LeftPanel, 0, 0, 290, 100);
     ax_set_align(LeftPanel, AX_ALLEFT);
-    ax_set_bounds(LeftPanel, 0, 0, 250, 100);
     ax_set_bevel_outer(LeftPanel, AX_BVNONE);
-    Splitter1 = ax_create(AX_SPLITTER, ab_form, "Splitter1");
-    ax_set_align(Splitter1, AX_ALLEFT);
-    ax_set_bounds(Splitter1, 250, 0, 5, 100);
+    AxControl *sp = ax_create(AX_SPLITTER, ab_form, "LeftSplitter");
+    ax_set_bounds(sp, 290, 0, 5, 100);
+    ax_set_align(sp, AX_ALLEFT);
     RightPanel = ax_create(AX_PANEL, ab_form, "RightPanel");
+    ax_set_bounds(RightPanel, 10000, 0, 290, 100);
     ax_set_align(RightPanel, AX_ALRIGHT);
-    ax_set_bounds(RightPanel, 10000, 0, 210, 100);
     ax_set_bevel_outer(RightPanel, AX_BVNONE);
-    Splitter3 = ax_create(AX_SPLITTER, ab_form, "Splitter3");
-    ax_set_align(Splitter3, AX_ALRIGHT);
-    ax_set_bounds(Splitter3, 9990, 0, 5, 100);
-    ProjectLabel = ax_create(AX_LABEL, RightPanel, "ProjectLabel");
-    ax_set_align(ProjectLabel, AX_ALTOP);
-    ax_set_auto_size(ProjectLabel, 0);
-    ax_set_height(ProjectLabel, 22);
-    ProjectList = ax_create(AX_LISTBOX, RightPanel, "ProjectList");
-    ax_set_align(ProjectList, AX_ALTOP);
-    ax_set_bounds(ProjectList, 0, 30, 100, 170);
-    ax_on_dbl_click(ProjectList, ProjectDblClick, NULL);
-    AxControl *sp = ax_create(AX_SPLITTER, RightPanel, "ProjectSplitter");
-    ax_set_align(sp, AX_ALTOP);
-    ax_set_bounds(sp, 0, 210, 100, 5);
-    AxControl *pal = ax_create(AX_PANEL, RightPanel, "PalettePanel");
-    ax_set_align(pal, AX_ALCLIENT);
-    ax_set_bevel_outer(pal, AX_BVNONE);
-    panes_init(LeftPanel, pal);
+    sp = ax_create(AX_SPLITTER, ab_form, "RightSplitter");
+    ax_set_bounds(sp, 9990, 0, 5, 100);
+    ax_set_align(sp, AX_ALRIGHT);
+    AxControl *structure = dock_pane(LeftPanel, "Structure", " Structure", AX_ALTOP, 230, 1);
+    AxControl *inspector = dock_pane(LeftPanel, "Inspector", " Object Inspector", AX_ALCLIENT, 290, 0);
+    AxControl *projects = dock_pane(RightPanel, "Projects", " Projects", AX_ALTOP, 260, 1);
+    AxControl *palette = dock_pane(RightPanel, "Palette", " Palette", AX_ALCLIENT, 290, 0);
+    Projects = ax_create(AX_TREEVIEW, projects, "ProjectTree");
+    ax_set_align(Projects, AX_ALCLIENT);
+    ax_set_images(Projects, icons_list(ab_form));
+    ax_on_dbl_click(Projects, ProjectDblClick, NULL);
+    panes_init(structure, inspector, palette);
 
     Pages = ax_create(AX_PAGECONTROL, ab_form, "Pages");
     ax_set_align(Pages, AX_ALCLIENT);
-
     editor_init(Pages);
     designer_on_handler(HandlerNamed);
     build_init(Messages);
+    dock_show("Messages", 0);              /* (shown when a build starts, as C++Builder's) */
     list_files();
     for (int i = 1; i < argc; i++) {
         char full[AB_PATH];

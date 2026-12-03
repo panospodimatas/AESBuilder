@@ -100,7 +100,7 @@ $s = "open:$t\f1\Form1.xfm;tool:TButton;dz:click:100,100;dz:down:110,110;dz:move
      "dz:key:53;obj:Panel2;cmd:Undo;obj:Panel2;cmd:Redo;obj:Panel2;tool:TPageControl;dz:click:16,176;cmd:NewPage;" +
      "tool:TLabel;dz:click:40,224;state;cmd:SaveAll;quit"
 Invoke-Case 'designer' $s @(
-    'open: Form1.xfm, the form Form1 with 0 components, its client at 271,101', 'drop: Button1 at 104,104 in Form1',
+    'open: Form1.xfm, the form Form1 with 0 components, its client at 311,98', 'drop: Button1 at 104,104 in Form1',
     'moved: Button1 to 144,136', 'sized: Button1 to 144,136 96x40', 'drop: Panel1 at 200,24 in Form1',
     'drop: CheckBox1 at 8,8 in Panel1', 'obj: CheckBox1 TCheckBox in Panel1 at 8,8 size 97x17', "set: Caption = '&OK'",
     'set: Default = True', 'insp: Caption = &OK', 'handler: Button1.OnClick = Button1Click', 'insp: OnClick = Button1Click',
@@ -118,7 +118,7 @@ if (-not $bad.Count -and -not $f.Contains('Panel2')) { Write-Host 'PASS designer
 New-Form "$t\f2"
 Invoke-Case 'designer-mouse' "open:$t\f2\Form1.xfm;tool:TButton;wait:11000;obj:Button1;cmd:Save;quit" @(
     'drop: Button1 at 64,152 in Form1', 'moved: Button1 to 104,176', 'deleted: Button1', 'undo: 2 left',
-    'obj: Button1 TButton in Form1 at 104,176 size 75x25', 'saved: Form1.xfm', 'ended') 'wait:2200;clickw:331,251;wait:600;downw:372,265;wait:250;movew:392,277;wait:250;movew:412,289;wait:400;upw:412,289;wait:800;key:5300;wait:600;key:2C1A,4'
+    'obj: Button1 TButton in Form1 at 104,176 size 75x25', 'saved: Form1.xfm', 'ended') 'wait:2200;clickw:371,248;wait:600;downw:412,262;wait:250;movew:432,274;wait:250;movew:452,286;wait:400;upw:452,286;wait:800;key:5300;wait:600;key:2C1A,4'
 
 # Alt+F12: the form as its text (Scintilla, .xfm colours), changed there, back to the form
 New-Form "$t\f3"
@@ -129,7 +129,7 @@ Invoke-Case 'form-text' "open:$t\f3\Form1.xfm;cmd:ToggleForm;state;replace:'Form
 New-Item -ItemType Directory -Force "$t\f4" | Out-Null
 Set-Content "$t\f4\Unit1.dfm" "object Form1: TForm1`r`n  Caption = 'From Delphi'`r`n  ClientHeight = 200`r`n  ClientWidth = 300`r`n  object Button1: TButton`r`n    Left = 8`r`n    Top = 8`r`n    Width = 75`r`n    Height = 25`r`n    Caption = 'OK'`r`n    TabOrder = 0`r`n  end`r`nend`r`n" -NoNewline -Encoding ascii
 Invoke-Case 'delphi-dfm' "open:$t\f4\Unit1.dfm;insp:Caption;quit" @(
-    'open: Unit1.dfm, the form Form1 with 1 components, its client at 271,101', 'insp: Caption = From Delphi', 'ended')
+    'open: Unit1.dfm, the form Form1 with 1 components, its client at 311,98', 'insp: Caption = From Delphi', 'ended')
 
 # ---- B4: forms as C ----
 # a new project (a forms program: main.c, Form1.xfm, Form1.c), built: its form made as C in gen
@@ -163,6 +163,18 @@ Invoke-Case 'stubs' "newproject:$t\p7|Hello;open:$t\p7\Form1.xfm;sel:Label1;dz:d
     '~shown Form1.c 12:5 *', 'set: OnDblClick = Button1Click', 'stub: Form1_Button1Click there in Form1.c, line 5',
     'saved: Form1.c', 'saved: Form1.xfm', 'build: ok, 0 warnings', 'ended')
 
+# ---- the C++Builder layout: a unit's code and design in one tab (F12), the Inspector's grid, the panes ----
+Remove-Item "$t\p11" -Recurse -Force -ErrorAction SilentlyContinue
+Invoke-Case 'ui' ("newproject:$t\p11|Hello;open:$t\p11\Form1.xfm;state;cmd:ToggleUnit;state;cmd:ToggleUnit;sel:Button1;" +
+    "prop:Default=False;insp:Default;prop:Visible=False;insp:Visible;cmd:ViewStructure;cmd:SaveAll;cmd:ViewMessages;quit") @(
+    'open: Form1.c, 9 lines', 'open: Form1.xfm, the form Form1 with 2 components, its client at 311,98',
+    'state: project Hello, 3 files, 2 pages, shown - 0:0, modified 0', 'toggle: Form1.c',
+    'state: project Hello, 3 files, 2 pages, shown Form1.c 1:1, modified 0', 'toggle: Design',
+    'set: Default = (default)', 'insp: Default = False', 'set: Visible = False', 'insp: Visible = False',
+    'saved: Form1.xfm', 'pane: Messages shown', 'ended')
+$f = Get-Content "$t\p11\Form1.xfm" -Raw
+if ($f.Contains('Visible = False') -and -not $f.Contains('Default = True')) { Write-Host 'PASS ui-file' } else { Write-Host 'FAIL ui-file'; $failed++ }
+
 # ---- B5: code intelligence (clangd) ----
 # a new project's form unit: completion (Search > Complete the Word) and the word chosen, the call's parameters,
 # errors as typed (one found through the form's generated header), the definition of a word (into aesxcl.h)
@@ -176,10 +188,10 @@ Invoke-Case 'intel' ("newproject:$t\p8|Hello;waitintel;open:$t\p8\Form1.c;waitin
     "diagnostics: Form1.c 2 errors, 0 warnings: 8:26 No member named 'Nothing' in 'struct TForm1'",
     '~definition: aesxcl.h:', '~shown aesxcl.h', 'saved: Form1.c', 'ended')
 
-# the keys from inside Scintilla: Ctrl+Space (completion) and F12 (the definition) reach the IDE's menu
+# the keys from inside Scintilla: Ctrl+Space (completion) and Alt+Up (Find Declaration, Delphi's key) reach the IDE's menu
 Remove-Item "$t\p9" -Recurse -Force -ErrorAction SilentlyContinue
 Invoke-Case 'intel-keys' "newproject:$t\p9|Hello;open:$t\p9\Form1.c;waitintel;goto:7,10;wait:6000;state;quit" @(
-    'command: Complete', '~completion:', 'command: FindDeclaration', '~definition: aesxcl.h:', 'ended') 'wait:4500;nkey:20,4,3920;wait:1200;nkey:1B,0,011B;wait:300;nkey:7B,0,5800;wait:800'
+    'command: Complete', '~completion:', 'command: FindDeclaration', '~definition: aesxcl.h:', 'ended') 'wait:4500;nkey:20,4,3920;wait:1200;nkey:1B,0,011B;wait:300;nkey:26,8,4800;wait:800'
 
 if ($failed) { Write-Host "$failed failed"; exit 1 }
 Write-Host 'all passed'

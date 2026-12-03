@@ -77,6 +77,16 @@ the web as AES Everywhere's shells arrive (its phases A7 to A10).
   project opens and a form is saved). TCodeEdit gives the program Scintilla's notifications (`codeedit` c966389).
   Tests: intel, intel-keys (Ctrl+Space and F12 typed inside Scintilla). Not yet: hover help, find references,
   rename, a file outside a project (clangd only runs for a project).
+- **UI** done 2026-12-03 (branch `ui`): the user asked for C++Builder's look. `icons.c` (AESBuilder's own 16x16
+  icons, drawn in code), `dock.c` (panes with a title bar and a close button; the View menu shows them again), the
+  Structure and the Palette as icon trees (the Palette with a search box), the Projects tree (the program, its build
+  configuration and target platform, the files: a unit with its form under it), `inspector.c` (the Object
+  Inspector as a property grid: the component chosen, Properties and Events with a search box, check boxes, drop-downs,
+  "..." for lists, in-place editing), `editor.c` (one tab a unit: its code and its form with "Form1.c | Design" at the
+  bottom, F12), the designer's form as a window (icon, caption, its glyphs), a dotted grid and hollow blue grips; an icon
+  tool bar with Windows 64-bit and Debug/Release (Debug: `-O0 -g`); the Messages pane shown when building; C++Builder's
+  menus and keys (F9, Ctrl+F9, Shift+F9, F11, F12, Alt+F12, Alt+Up Find Declaration, Alt+G, Ctrl+Space). Refactor,
+  Component and Tools menus come with their commands. Test `ui`.
 
 The Object Inspector wants a grid and the Structure view a tree view: AESXCL's A3c brings
 `TStringGrid`, `TValueListEditor` and `TTreeView`. Until then B3 uses list boxes and edit fields.

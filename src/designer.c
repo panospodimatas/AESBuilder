@@ -18,7 +18,7 @@
 #define GRID    8
 #define GRIP    6
 #define MAXSEL  128
-#define TITLE_H 26
+#define TITLE_H 30
 
 struct live {
     XfmObj *o;
@@ -261,11 +261,7 @@ static void rebuild(Designer *dz)
     while (ax_count(dz->surface))
         ax_free(ax_control(dz->surface, ax_count(dz->surface) - 1));
     dz->nlive = 0;
-    char *cap = xfm_string(dz->root, "Caption");
-    char t[300];
-    snprintf(t, sizeof(t), "  %s", cap ? cap : dz->root->name);
-    free(cap);
-    ax_set_caption(dz->title, t);
+    ax_repaint(dz->title);                  /* (its caption: the title bar paints the form's) */
     frame_size(dz, client_w(dz), client_h(dz));
     build(dz, dz->root, dz->surface);
     /* the selection: only what is still there */
@@ -302,23 +298,62 @@ static void grip_rects(const Designer *dz, const XfmObj *o, int r[8][4], int *n)
     *n = 8;
 }
 
+/* the form's own controls' boxes (the grid's dots not drawn on them) */
+static int covered(const Designer *dz, int x, int y)
+{
+    for (int i = 0; i < dz->root->nkids; i++) {
+        int cx, cy, cw, ch;
+        if (obj_rect(dz, dz->root->kids[i], &cx, &cy, &cw, &ch) && x >= cx && y >= cy && x < cx + cw && y < cy + ch)
+            return 1;
+    }
+    return 0;
+}
+
 static void OverlayPaint(AxControl *s, void *data)
 {
     Designer *dz = data;
+    /* the grid: a dot every 8 pixels on the form, as C++Builder's */
+    for (int y = GRID; y < dz->ch; y += GRID)
+        for (int x = GRID; x < dz->cw; x += GRID)
+            if (!covered(dz, x, y))
+                ax_canvas_fill_rect(s, x, y, 1, 1, 0x8C8C8C);
+    /* the grips: small hollow squares, blue for one control, grey for several */
     for (int i = 0; i < dz->nsel; i++) {
         int r[8][4], n;
         grip_rects(dz, dz->sel[i], r, &n);
         for (int g = 0; g < n; g++) {
             if (!r[g][2])
                 continue;
-            if (dz->nsel == 1) {
-                ax_canvas_fill_rect(s, r[g][0], r[g][1], r[g][2], r[g][3], 0x000000);
-            } else {
-                ax_canvas_fill_rect(s, r[g][0], r[g][1], r[g][2], r[g][3], 0xA0A0A0);
-                ax_canvas_frame_rect(s, r[g][0], r[g][1], r[g][2], r[g][3], 0x404040);
-            }
+            ax_canvas_fill_rect(s, r[g][0], r[g][1], r[g][2], r[g][3], dz->nsel == 1 ? 0xE4EEF9 : 0xC8C8C8);
+            ax_canvas_frame_rect(s, r[g][0], r[g][1], r[g][2], r[g][3], dz->nsel == 1 ? 0x2E5C9E : 0x606060);
         }
     }
+}
+
+/* the form's title bar, as Windows draws a window's: its icon, its caption, the minimize, maximize and close
+ * glyphs (drawn only: the form is designed, not run) */
+static void TitlePaint(AxControl *s, void *data)
+{
+    Designer *dz = data;
+    int w = ax_width(s), h = ax_height(s);
+    ax_canvas_fill_rect(s, 0, 0, w, h, AX_CLWINDOW);
+    ax_canvas_line(s, 0, h - 1, w, h - 1, 0xDADADA);
+    /* the icon: a small window */
+    int iy = (h - 14) / 2;
+    ax_canvas_fill_rect(s, 8, iy, 16, 14, 0xFFFFFF);
+    ax_canvas_frame_rect(s, 8, iy, 16, 14, 0x1F4A8A);
+    ax_canvas_fill_rect(s, 9, iy + 1, 14, 3, 0x2F6FC0);
+    char *cap = xfm_string(dz->root, "Caption");
+    ax_canvas_text_out(s, 32, (h - ax_canvas_text_height()) / 2, cap ? cap : dz->root->name, 0x606060);
+    free(cap);
+    /* the three glyphs, right to left: close, maximize, minimize */
+    int gx = w - 30, gy = h / 2;
+    ax_canvas_line(s, gx - 5, gy - 5, gx + 5, gy + 5, 0x404040);
+    ax_canvas_line(s, gx + 5, gy - 5, gx - 5, gy + 5, 0x404040);
+    gx -= 46;
+    ax_canvas_frame_rect(s, gx - 5, gy - 5, 11, 11, 0x404040);
+    gx -= 46;
+    ax_canvas_line(s, gx - 5, gy, gx + 6, gy, 0x404040);
 }
 
 static int grip_at(const Designer *dz, int x, int y)
@@ -1015,16 +1050,11 @@ Designer *designer_create(AxControl *sheet, const char *path, char *err, size_t 
     ax_set_align(dz->back, AX_ALCLIENT);
     ax_set_bevel_outer(dz->back, AX_BVNONE);
     dz->frame = ax_create(AX_PANEL, dz->back, NAME("DesignFrame"));
-    ax_set_bevel_outer(dz->frame, AX_BVRAISED);
-    dz->title = ax_create(AX_PANEL, dz->frame, NAME("DesignTitle"));
-    ax_set_align(dz->title, AX_ALTOP);
+    ax_set_bevel_outer(dz->frame, AX_BVLOWERED);   /* (a thin edge round the window, as Windows 11's) */
+    dz->title = ax_create(AX_PAINTBOX, dz->frame, NAME("DesignTitle"));
     ax_set_height(dz->title, TITLE_H);
-    ax_set_bevel_outer(dz->title, AX_BVNONE);
-    ax_set_alignment(dz->title, AX_TALEFTJUSTIFY);
-    AxControl *line = ax_create(AX_BEVEL, dz->title, NAME("DesignTitleLine"));
-    ax_set_align(line, AX_ALBOTTOM);
-    ax_set_height(line, 2);
-    ax_set_shape(line, AX_SHBOTTOMLINE);
+    ax_set_align(dz->title, AX_ALTOP);
+    ax_on_paint(dz->title, TitlePaint, dz);
     dz->client = ax_create(AX_PANEL, dz->frame, NAME("DesignClient"));
     ax_set_align(dz->client, AX_ALCLIENT);
     ax_set_bevel_outer(dz->client, AX_BVNONE);
@@ -1042,6 +1072,12 @@ Designer *designer_create(AxControl *sheet, const char *path, char *err, size_t 
     dz->sel[dz->nsel++] = root;
     rebuild(dz);
     return dz;
+}
+
+void designer_set_shown(Designer *dz, int on)
+{
+    if (dz && ax_visible(dz->back) != (on != 0))
+        ax_set_visible(dz->back, on);
 }
 
 void designer_free(Designer *dz)

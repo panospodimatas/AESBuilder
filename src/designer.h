@@ -20,6 +20,7 @@ const char *designer_path(const Designer *dz);
 
 Designer *designer_create(AxControl *sheet, const char *path, char *err, size_t nerr);
 void designer_free(Designer *dz);
+void designer_set_shown(Designer *dz, int on);    /* its view on its page (a unit's Design tab) */
 int designer_save(Designer *dz, const char *path);     /* 0 done */
 int designer_modified(const Designer *dz);
 char *designer_text(const Designer *dz);               /* the .xfm's text, malloc'd */

@@ -383,7 +383,8 @@ void build_start(int then_run)
         snprintf(g_output, sizeof(g_output), "%s", ab_project->output);
         flags = ab_project->cflags;
         gui = ab_project->gui;
-        k += (size_t)snprintf(cmd + k, sizeof(cmd) - k, " %s%s", flags, gui ? " -mwindows" : " -mconsole");
+        k += (size_t)snprintf(cmd + k, sizeof(cmd) - k, " %s%s%s", flags, gui ? " -mwindows" : " -mconsole",
+                              ab_debug_config() ? " -O0 -g" : "");     /* (Debug: after the project's, so it wins) */
         int nf = gen_forms(cmd, &k, sizeof(cmd));
         if (nf < 0) {
             add("Build failed: a form could not be made as C", NULL, 0, 0, -1);
@@ -433,6 +434,7 @@ void build_start(int then_run)
         return;
     }
     ab_trace("build: started %s", g_output);
+    dock_show("Messages", 1);               /* (C++Builder's: the messages come up with a build) */
     ab_status("Building");
     ax_set_enabled(g_timer, 1);
     ab_update();
