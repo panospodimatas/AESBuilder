@@ -286,16 +286,13 @@ static void mkdirs(const char *dir)
     _mkdir(t);
 }
 
-AbProject *project_create(const char *dir, const char *name)
+AbProject *project_create_empty(const char *dir, const char *name)
 {
     char full[AB_PATH];
     path_full(dir, full, sizeof(full));
     mkdirs(full);
     struct stat st;
     if (stat(full, &st) || !(st.st_mode & S_IFDIR))
-        return NULL;
-    if (write_new(full, "main.c", MAIN_C, name) || write_new(full, "Form1.xfm", FORM1_XFM, name) ||
-        write_new(full, "Form1.c", FORM1_C, name))
         return NULL;
     AbProject *p = calloc(1, sizeof(*p));
     snprintf(p->path, sizeof(p->path), "%s\\%s.axproj", full, name);
@@ -304,6 +301,29 @@ AbProject *project_create(const char *dir, const char *name)
     snprintf(p->output, sizeof(p->output), "%s.exe", name);
     snprintf(p->cflags, sizeof(p->cflags), "-O1 -Wall");
     p->gui = 1;
+    return p;
+}
+
+int project_is_cpp(const AbProject *p)
+{
+    for (int i = 0; p && i < p->nfiles; i++) {
+        const char *e = strrchr(path_name(p->files[i]), '.');
+        if (e && (!_stricmp(e, ".cpp") || !_stricmp(e, ".cc") || !_stricmp(e, ".cxx")))
+            return 1;
+    }
+    return 0;
+}
+
+AbProject *project_create(const char *dir, const char *name)
+{
+    AbProject *p = project_create_empty(dir, name);
+    if (!p)
+        return NULL;
+    if (write_new(p->dir, "main.c", MAIN_C, name) || write_new(p->dir, "Form1.xfm", FORM1_XFM, name) ||
+        write_new(p->dir, "Form1.c", FORM1_C, name)) {
+        project_free(p);
+        return NULL;
+    }
     project_add(p, "main.c");
     project_add(p, "Form1.xfm");
     project_add(p, "Form1.c");

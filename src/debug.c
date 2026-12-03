@@ -353,6 +353,35 @@ static void on_stack(const Json *body)
     ab_update();
 }
 
+/* the program's output in the Messages, a line at a time: what comes without its newline (an unbuffered stderr's
+ * few characters) waits for the rest; flush: what waits shown (a stop, the end) */
+static void output(const char *text, int flush)
+{
+    static char part[1024];
+    static size_t np_;
+    for (const char *p = text; *p; p++) {
+        if (*p != '\n' && np_ < sizeof(part) - 1) {
+            if (*p != '\r')
+                part[np_++] = *p;
+            continue;
+        }
+        part[np_] = 0;
+        if (np_) {
+            build_message(part);
+            ab_trace("output: %s", part);
+        }
+        np_ = 0;
+        if (*p != '\n')                     /* (a line too long: its rest a line of its own) */
+            part[np_++] = *p;
+    }
+    if (flush && np_) {
+        part[np_] = 0;
+        build_message(part);
+        ab_trace("output: %s", part);
+        np_ = 0;
+    }
+}
+
 static void on_event(const Json *m)
 {
     const char *ev = json_str(json_get(m, "event"));
@@ -375,6 +404,7 @@ static void on_event(const Json *m)
             reason = "pause";
         g_pausing = 0;
         g_state = DS_PAUSED;
+        output("", 1);
         g_thread = (int)json_num(json_get(body, "threadId"), g_thread);
         ab_trace("debug: stopped, %s", reason ? reason : "?");
         ab_status("Paused");
@@ -386,25 +416,17 @@ static void on_event(const Json *m)
         running();
     } else if (!strcmp(ev, "output")) {
         const char *cat = json_str(json_get(body, "category")), *text = json_str(json_get(body, "output"));
-        if (text && (!cat || strcmp(cat, "console"))) {  /* the program's own, not lldb's talk */
-            char line[1024];
-            for (const char *p = text; *p;) {
-                size_t k = strcspn(p, "\n");
-                snprintf(line, sizeof(line), "%.*s", (int)(k && p[k - 1] == '\r' ? k - 1 : k), p);
-                if (*line) {
-                    build_message(line);
-                    ab_trace("output: %s", line);
-                }
-                p += k + (p[k] == '\n');
-            }
-        }
+        if (text && (!cat || strcmp(cat, "console")))    /* the program's own, not lldb's talk */
+            output(text, 0);
     } else if (!strcmp(ev, "exited")) {
         int code = (int)json_num(json_get(body, "exitCode"), 0);
+        output("", 1);
         char t[64];
         snprintf(t, sizeof(t), "The program ended, code %d", code);
         build_message(t);
         ab_trace("debug: exited %d", code);
     } else if (!strcmp(ev, "terminated")) {
+        output("", 1);
         end_session(NULL);
     }
 }

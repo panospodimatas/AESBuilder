@@ -328,7 +328,7 @@ static int gen_forms(char *cmd, size_t *k, size_t cap)
 /* the project's forms as C (their headers too), without building: for clangd */
 int build_gen(void)
 {
-    return ab_project ? gen_forms(NULL, NULL, 0) : 0;
+    return ab_project && !project_is_cpp(ab_project) ? gen_forms(NULL, NULL, 0) : 0;
 }
 
 /* llvm-mingw's folder: AESXCL_LLVM, else llvm beside AESBuilder (the bundle), else the one the SDK's aesxcl-cc
@@ -379,8 +379,8 @@ void build_start(int then_run)
     g_then_run = then_run;
     char cmd[16384], file[AB_PATH], cc[AB_PATH];
     const char *flags = "-O1 -Wall";
-    int gui = 1;
-    snprintf(cc, sizeof(cc), "%s\\bin\\aesxcl-cc.cmd", build_sdk());
+    int gui = 1, cpp = project_is_cpp(ab_project);
+    snprintf(cc, sizeof(cc), "%s\\bin\\%s", build_sdk(), cpp ? "aesxcl-c++.cmd" : "aesxcl-cc.cmd");
     if (!exists(cc)) {
         add("No AESXCL SDK: set AESXCL_SDK to its folder (with bin\\aesxcl-cc.cmd).", NULL, 0, 0, -1);
         ab_trace("build: no SDK");
@@ -393,9 +393,10 @@ void build_start(int then_run)
         snprintf(g_output, sizeof(g_output), "%s", ab_project->output);
         flags = ab_project->cflags;
         gui = ab_project->gui;
-        k += (size_t)snprintf(cmd + k, sizeof(cmd) - k, " %s%s%s", flags, gui ? " -mwindows" : " -mconsole",
-                              ab_debug_config() ? " -O0 -g" : "");     /* (Debug: after the project's, so it wins) */
-        int nf = gen_forms(cmd, &k, sizeof(cmd));
+        k += (size_t)snprintf(cmd + k, sizeof(cmd) - k, " %s%s%s%s", flags, gui ? " -mwindows" : " -mconsole",
+                              ab_debug_config() ? " -O0 -g" : "",      /* (Debug: after the project's, so it wins) */
+                              cpp ? " -Wno-unknown-pragmas" : "");     /* (C++Builder's #pragma hdrstop, package...) */
+        int nf = cpp ? 0 : gen_forms(cmd, &k, sizeof(cmd));    /* (C++: LoadForm reads the forms at run time) */
         if (nf < 0) {
             add("Build failed: a form could not be made as C", NULL, 0, 0, -1);
             ab_trace("build: failed, a form");

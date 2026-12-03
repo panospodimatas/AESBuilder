@@ -92,6 +92,17 @@ the web as AES Everywhere's shells arrive (its phases A7 to A10).
   Variables as a tree, Call Stack and Breakpoints; the program's output in the Messages). Needs TCodeEdit's margin
   click (`codeedit` 551b8c1). Tests: debug, debug-pause, debug-keys. Not yet: watches, conditions on breakpoints,
   Run to Cursor (F4), evaluating on hover, breakpoints kept between sessions.
+- **B7a** C++ done 2026-12-03 (branch `b7`), on AESXCL's A4 (`aesxcl.hpp`, `vcl.h`, `aesxcl-c++`): File > New > Forms
+  Application - C++ makes C++Builder's files (`Project1.cpp` with `USEFORM` and `Application->CreateForm`, `Unit1.cpp`
+  whose constructor calls `LoadForm(this, "Unit1.xfm")`, `Unit1.h`, `Unit1.xfm`). `src\cppunit.c` keeps the header's
+  `__published:` section (a field a component, the handlers' declarations, each event's C++Builder parameters) and its
+  `AX_PUBLISHED(TForm1, ...)` list in step with the form, when it is saved and when a handler is named; the stubs are
+  `void __fastcall TForm1::Button1Click(TObject *Sender)` in `Unit1.cpp`. A C++ unit's page has three parts
+  (`Unit1.cpp | Unit1.h | Design`); the Projects tree shows the header and form under the unit; a new form in a C++
+  project gets its unit and a line in the main file. A project is C++ when a `.cpp` is among its files: it builds with
+  `aesxcl-c++` (no gen step: the forms are read at run time), clangd gets `clang++ -std=c++17 -fdeclspec`. The
+  debugger joins a program's output into whole lines. Tests: cpp-project, cpp-header, cpp-run, cpp-stubs(-files),
+  cpp-intel, cpp-debug.
 
 The Object Inspector wants a grid and the Structure view a tree view: AESXCL's A3c brings
 `TStringGrid`, `TValueListEditor` and `TTreeView`. Until then B3 uses list boxes and edit fields.

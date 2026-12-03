@@ -30,12 +30,15 @@ void ab_trace(const char *fmt, ...);        /* what happens, on stdout (the test
 void ab_status(const char *s);              /* the status bar's message */
 void ab_update(void);                       /* the caption, the project list, the menus' states */
 int ab_open_project(const char *path);      /* 0 done */
+int ab_new_project(const char *dir, const char *name, int lang);   /* made and opened (lang 0 C, 1 C++); 0 done */
 int ab_close_project(void);                 /* 0 cancelled (a file kept unsaved) */
 void ab_command(const char *name);          /* a menu item's action, by its name */
 
 /* project.c */
 AbProject *project_load(const char *path);
 AbProject *project_create(const char *dir, const char *name);   /* the folder, main.c and the .axproj */
+AbProject *project_create_empty(const char *dir, const char *name);     /* the folder and the project, no files */
+int project_is_cpp(const AbProject *p);     /* its sources are C++ (a .cpp among them) */
 int project_save(AbProject *p);
 void project_free(AbProject *p);
 int project_add(AbProject *p, const char *path);    /* a file (relative or full); its index, -1 already there */
@@ -118,6 +121,16 @@ int editor_toggle_text(void);               /* a form shown as its text, or its 
 void code_unit_path(const char *xfm, char *out, size_t n);
 int code_new_unit(const char *xfm, const char *form);      /* 0 made or there */
 int code_add_handler(const char *xfm, const char *form, const char *event, const char *handler);
+
+/* cppunit.c: C++ forms, as C++Builder keeps them (Unit1.cpp, Unit1.h beside Unit1.xfm) */
+struct XfmObj;
+int cpp_unit(const char *form_path);        /* the form's unit is C++ */
+const char *cpp_params(const char *event);
+int cpp_sync_header(const char *form_path, const struct XfmObj *root);  /* __published and AX_PUBLISHED made again */
+int cpp_add_handler(const char *form_path, const struct XfmObj *root, const char *event, const char *handler);
+int cpp_new_unit(const char *form_path, const char *form);
+void cpp_add_form_to_main(const char *form_path, const char *form);
+int cpp_new_project(const char *dir, const char *name, char *out, size_t n);    /* 0 made: the .axproj in out */
 
 /* dock.c: the IDE's panes (Structure, Inspector, Projects, Palette, Messages) */
 AxControl *dock_pane(AxControl *parent, const char *name, const char *title, int align, int size, int splitter);

@@ -79,7 +79,7 @@ static int is_c(const char *path)
 static const char *lang_id(const char *path)
 {
     const char *e = strrchr(path_name(path), '.');
-    return e && (!_stricmp(e, ".c") || !_stricmp(e, ".h")) ? "c" : "cpp";
+    return e && (!_stricmp(e, ".c") || !_stricmp(e, ".h")) && !project_is_cpp(ab_project) ? "c" : "cpp";
 }
 
 /* ---- positions: UTF-8 bytes, as clangd was asked ------------------------------------------------------------- */
@@ -512,7 +512,9 @@ static int write_commands(const AbProject *p)
     char gen[AB_PATH], file[AB_PATH], clang[AB_PATH], sdkinc[AB_PATH], incgen[AB_PATH], out[AB_PATH];
     snprintf(gen, sizeof(gen), "%s\\gen", p->dir);
     _mkdir(gen);
+    char clangxx[AB_PATH];
     snprintf(clang, sizeof(clang), "%s\\bin\\clang.exe", ab_llvm());
+    snprintf(clangxx, sizeof(clangxx), "%s\\bin\\clang++.exe", ab_llvm());
     snprintf(sdkinc, sizeof(sdkinc), "-I%s\\include", build_sdk());
     snprintf(incgen, sizeof(incgen), "-I%s", gen);
     JBuf b = { 0 };
@@ -521,9 +523,11 @@ static int write_commands(const AbProject *p)
     for (int i = 0; i < p->nfiles + 64; i++) {
         if (i < p->nfiles) {
             project_file(p, i, file, sizeof(file));
-        } else {                            /* the forms' made sources */
+        } else {                            /* the forms' made sources (C: C++ reads its forms at run time) */
             int k = i - p->nfiles, n = 0;
             file[0] = 0;
+            if (project_is_cpp(p))
+                break;
             for (int j = 0; j < p->nfiles; j++) {
                 const char *e = strrchr(p->files[j], '.');
                 if (e && (!_stricmp(e, ".xfm") || !_stricmp(e, ".dfm")) && n++ == k) {
@@ -545,9 +549,12 @@ static int write_commands(const AbProject *p)
         jb_str(&b, file);
         jb_add(&b, ",\"arguments\":[");
         int first = 1;
-        arg(&b, &first, clang);
+        int cxx = _stricmp(e, ".c") || project_is_cpp(p);     /* (aesxcl-c++ compiles a C++ project's .c as C++) */
+        arg(&b, &first, cxx ? clangxx : clang);
         arg(&b, &first, "--target=x86_64-w64-mingw32");
-        arg(&b, &first, _stricmp(e, ".c") ? "-std=gnu++17" : "-std=gnu11");
+        arg(&b, &first, cxx ? "-std=c++17" : "-std=gnu11");
+        if (cxx)                            /* (as aesxcl-c++: __declspec(property)) */
+            arg(&b, &first, "-fdeclspec");
         arg(&b, &first, sdkinc);
         arg(&b, &first, incgen);
         char flags[512];
@@ -555,6 +562,8 @@ static int write_commands(const AbProject *p)
         char *save = NULL;
         for (char *t = strtok_s(flags, " ", &save); t; t = strtok_s(NULL, " ", &save))
             arg(&b, &first, t);
+        if (cxx)                            /* (C++Builder's pragmas; after the project's -Wall) */
+            arg(&b, &first, "-Wno-unknown-pragmas");
         arg(&b, &first, "-c");
         arg(&b, &first, file);
         jb_add(&b, "]}");

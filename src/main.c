@@ -46,8 +46,31 @@ void ab_status(const char *s)
     ax_set_panel_text(StatusBar1, 2, s ? s : "");
 }
 
+static int is_unit(const char *f)
+{
+    const char *e = strrchr(path_name(f), '.');
+    return e && (!_stricmp(e, ".c") || !_stricmp(e, ".cpp"));
+}
+
+static int same_base(const char *a, const char *b)
+{
+    const char *ea = strrchr(path_name(a), '.'), *eb = strrchr(path_name(b), '.');
+    return ea && eb && ea - a == eb - b && !_strnicmp(a, b, (size_t)(ea - a));
+}
+
+/* the project's file i (a unit) has a form beside it */
+static int unit_has_form(int i)
+{
+    for (int k = 0; k < ab_project->nfiles; k++) {
+        const char *x = ab_project->files[k], *xe = strrchr(path_name(x), '.');
+        if (xe && (!_stricmp(xe, ".xfm") || !_stricmp(xe, ".dfm")) && same_base(x, ab_project->files[i]))
+            return 1;
+    }
+    return 0;
+}
+
 /* the Projects pane: the project (its program), its build configuration, its target platform, its files -- a
- * form's unit with its form under it, as C++Builder shows Unit1.cpp with Unit1.dfm */
+ * form's unit with its header and form under it, as C++Builder shows Unit1.cpp with Unit1.h and Unit1.dfm */
 static void list_files(void)
 {
     ax_nodes_clear(Projects);
@@ -65,31 +88,30 @@ static void list_files(void)
     ax_set_item_image(Projects, ax_node_add(Projects, root, "Target Platforms (Windows 64-bit)"), IC_TARGET);
     for (int i = 0; i < ab_project->nfiles; i++) {
         const char *f = ab_project->files[i], *e = strrchr(path_name(f), '.');
-        int form = e && (!_stricmp(e, ".xfm") || !_stricmp(e, ".dfm"));
-        if (form) {                         /* under its unit, when the project has it */
+        int form = e && (!_stricmp(e, ".xfm") || !_stricmp(e, ".dfm")), header = e && !_stricmp(e, ".h");
+        if (form || header) {               /* under its unit, when the project has it (and the unit a form) */
             int unit = -1;
-            for (int k = 0; k < ab_project->nfiles && unit < 0; k++) {
-                const char *u = ab_project->files[k], *ue = strrchr(path_name(u), '.');
-                if (ue && !_stricmp(ue, ".c") && (size_t)(ue - u) == (size_t)(e - f) && !_strnicmp(u, f, (size_t)(e - f)))
+            for (int k = 0; k < ab_project->nfiles && unit < 0; k++)
+                if (k != i && is_unit(ab_project->files[k]) && same_base(ab_project->files[k], f) &&
+                    (form || unit_has_form(k)))
                     unit = k;
-            }
             if (unit >= 0)
                 continue;                   /* (added with its unit below) */
         }
         AxNode n = ax_node_add(Projects, root, f);
-        ax_set_item_image(Projects, n, form ? IC_FILE_FORM : e && !_stricmp(e, ".h") ? IC_FILE_H :
-                                       e && (!_stricmp(e, ".c") || !_stricmp(e, ".cpp")) ? IC_FILE_C : IC_FILE);
+        ax_set_item_image(Projects, n, form ? IC_FILE_FORM : header ? IC_FILE_H : is_unit(f) ? IC_FILE_C : IC_FILE);
         ax_node_set_data(Projects, n, i + 1);
-        if (e && !_stricmp(e, ".c"))        /* its form */
-            for (int k = 0; k < ab_project->nfiles; k++) {
-                const char *x = ab_project->files[k], *xe = strrchr(path_name(x), '.');
-                if (xe && (!_stricmp(xe, ".xfm") || !_stricmp(xe, ".dfm")) && (size_t)(xe - x) == (size_t)(e - f) &&
-                    !_strnicmp(x, f, (size_t)(e - f))) {
+        if (is_unit(f) && unit_has_form(i)) /* its header, its form (C++Builder's order) */
+            for (int pass = 0; pass < 2; pass++)
+                for (int k = 0; k < ab_project->nfiles; k++) {
+                    const char *x = ab_project->files[k], *xe = strrchr(path_name(x), '.');
+                    int xform = xe && (!_stricmp(xe, ".xfm") || !_stricmp(xe, ".dfm"));
+                    if (!xe || !same_base(x, f) || (pass ? !xform : _stricmp(xe, ".h")))
+                        continue;
                     AxNode fn = ax_node_add(Projects, n, x);
-                    ax_set_item_image(Projects, fn, IC_FILE_FORM);
+                    ax_set_item_image(Projects, fn, xform ? IC_FILE_FORM : IC_FILE_H);
                     ax_node_set_data(Projects, fn, k + 1);
                 }
-            }
     }
     ax_node_expand(Projects, root, 1);
 }
@@ -237,22 +259,32 @@ static const char *start_dir(void)
     return ".";
 }
 
-static void new_project(void)
+/* a new project in a folder; lang: 0 C (main.c, Form1.xfm, Form1.c), 1 C++ (Project1.cpp, Unit1.xfm/.cpp/.h) */
+int ab_new_project(const char *dir, const char *name, int lang)
+{
+    char path[AB_PATH];
+    if (lang == 1) {
+        if (cpp_new_project(dir, name, path, sizeof(path)))
+            return -1;
+    } else {
+        AbProject *p = project_create(dir, name);
+        if (!p)
+            return -1;
+        snprintf(path, sizeof(path), "%s", p->path);
+        project_free(p);
+    }
+    return ab_open_project(path);
+}
+
+static void new_project(int lang)
 {
     char dir[AB_PATH], name[128] = "Project1";
     const char *home = getenv("USERPROFILE");
     snprintf(dir, sizeof(dir), "%s\\Documents\\AESBuilder\\Project1", home ? home : ".");
     if (!dlg_new_project(dir, sizeof(dir), name, sizeof(name)))
         return;
-    AbProject *p = project_create(dir, name);
-    if (!p) {
+    if (ab_new_project(dir, name, lang))
         dlg_error("The project could not be made in %s.", dir);
-        return;
-    }
-    char path[AB_PATH];
-    snprintf(path, sizeof(path), "%s", p->path);
-    project_free(p);
-    ab_open_project(path);
 }
 
 static void new_file(void)
@@ -308,9 +340,16 @@ static void new_form(void)
     char form[128], unit[AB_PATH];
     snprintf(form, sizeof(form), "%s", path_name(path));
     *strrchr(form, '.') = 0;
-    code_new_unit(path, form);              /* its unit: Form<n>.c */
+    int cpp = cpp_unit(path);
+    code_new_unit(path, form);              /* its unit: Form<n>.c (C++: Form<n>.cpp and .h) */
     code_unit_path(path, unit, sizeof(unit));
     if (ab_project) {
+        if (cpp) {
+            char h[AB_PATH];
+            snprintf(h, sizeof(h), "%.*s.h", (int)(strrchr(unit, '.') - unit), unit);
+            project_add(ab_project, h);
+            cpp_add_form_to_main(path, form);
+        }
         project_add(ab_project, path);
         project_add(ab_project, unit);
         project_save(ab_project);
@@ -410,8 +449,8 @@ static void command_held(const char *n)
             return;
         }
     }
-    if (!strcmp(n, "NewProject"))
-        new_project();
+    if (!strcmp(n, "NewProject") || !strcmp(n, "NewProjectCpp"))
+        new_project(!strcmp(n, "NewProjectCpp"));
     else if (!strcmp(n, "OpenProject")) {
         char path[AB_PATH];
         if (dlg_pick("Open Project", "*.axproj", start_dir(), path, sizeof(path)))
@@ -520,7 +559,10 @@ static void command_held(const char *n)
 
 static void HandlerNamed(Designer *dz, const char *event, const char *handler)
 {
-    code_add_handler(designer_path(dz), designer_root(dz)->name, event, handler);
+    if (cpp_unit(designer_path(dz)))
+        cpp_add_handler(designer_path(dz), designer_root(dz), event, handler);
+    else
+        code_add_handler(designer_path(dz), designer_root(dz)->name, event, handler);
 }
 
 static void Command(AxControl *s, void *d)
@@ -555,7 +597,8 @@ static void menus(void)
     AxControl *m, *s;
     m = menu(MainMenu1, "FileMenu", "&File");
     s = menu(m, "NewMenu", "&New");
-    ax_set_image_index(item(s, "NewProject", "&Forms Application (C)...", NULL), IC_PROJECT);
+    ax_set_image_index(item(s, "NewProject", "&Forms Application - C...", NULL), IC_PROJECT);
+    ax_set_image_index(item(s, "NewProjectCpp", "Forms Application - C&++...", NULL), IC_PROJECT);
     ax_set_image_index(item(s, "NewForm", "F&orm...", NULL), IC_NEWFORM);
     ax_set_image_index(item(s, "NewFile", "&Unit...", "Ctrl+N"), IC_NEW);
     ax_set_image_index(item(m, "Open", "&Open...", "Ctrl+O"), IC_OPEN);

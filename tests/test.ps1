@@ -225,5 +225,64 @@ Remove-Item "$t\p9" -Recurse -Force -ErrorAction SilentlyContinue
 Invoke-Case 'intel-keys' "newproject:$t\p9|Hello;open:$t\p9\Form1.c;waitintel;goto:7,10;wait:6000;state;quit" @(
     'command: Complete', '~completion:', 'command: FindDeclaration', '~definition: aesxcl.h:', 'ended') 'wait:4500;nkey:20,4,3920;wait:1200;nkey:1B,0,011B;wait:300;nkey:26,8,4800;wait:800'
 
+# ---- B7a: C++ (C++Builder's units on AESXCL's C++ layer) ----
+# a new C++ project (Hello.cpp, Unit1.cpp/.h/.xfm), its header's __published section made from the form, built
+# with aesxcl-c++; its handler changed to say what it sees and close the form, run and its button clicked
+Remove-Item "$t\c1" -Recurse -Force -ErrorAction SilentlyContinue
+Invoke-Case 'cpp-project' ("newproject:$t\c1|Hello|c++;state;open:$t\c1\Unit1.cpp;" +
+    'replace:Label1->Caption = "Hello from Hello"\;|printf("clicked: Button1, Label1 %s\n", Label1->Caption.c_str())\; fflush(stdout)\; Close()\;;' +
+    "cmd:Build;waitbuild;quit") @(
+    'header: Unit1.h, 1 handlers', 'project: Hello, 4 files', 'open: Hello.cpp, 26 lines',
+    'state: project Hello, 4 files, 1 pages, shown Hello.cpp 1:1, modified 0', 'replaced: 1', 'saved: Unit1.cpp',
+    'build: started Hello.exe', 'build: ok, 0 warnings', 'ended')
+$h = Get-Content "$t\c1\Unit1.h" -Raw -ErrorAction SilentlyContinue
+if ($h -and $h.Contains("__published:`t// IDE-managed Components`r`n    TLabel *Label1;`r`n    TButton *Button1;`r`n    void __fastcall Button1Click(TObject *Sender);`r`nprivate:") -and
+    $h.Contains('AX_PUBLISHED(TForm1, AX_FIELD(Label1) AX_FIELD(Button1) AX_HANDLER(Button1Click))')) {
+    Write-Host 'PASS cpp-header' } else { Write-Host "FAIL cpp-header: [$h]"; $failed++ }
+$env:AESW_INJECT = 'wait:1500;clickw:160,94;wait:800'
+$p = Start-Process "$t\c1\Hello.exe" -PassThru -WorkingDirectory "$t\c1" -RedirectStandardOutput "$t\c1.run" -RedirectStandardError "$t\c1.err"
+$ended = $p.WaitForExit(20000); if (-not $ended) { $p.Kill() }
+Remove-Item Env:AESW_INJECT
+$o = Get-Content "$t\c1.run" -Raw
+if ($ended -and $o -and $o.Contains('clicked: Button1, Label1 Press the button.')) { Write-Host 'PASS cpp-run' } else { Write-Host "FAIL cpp-run: [$o]"; $failed++ }
+
+# the designer names C++ handlers: TForm1::Label1Click's stub in Unit1.cpp (the caret in its body), a key press's
+# parameters, a component dropped; the header follows (__published, AX_PUBLISHED), the unit's page has its three
+# parts (Unit1.cpp | Unit1.h | Design); then it builds
+Remove-Item "$t\c2" -Recurse -Force -ErrorAction SilentlyContinue
+Invoke-Case 'cpp-stubs' ("newproject:$t\c2|Hello|c++;open:$t\c2\Unit1.xfm;sel:Label1;dz:dbl;line;open:$t\c2\Unit1.xfm;" +
+    "tool:TEdit;dz:click:24,50;prop:OnKeyPress=Edit1KeyPress;open:$t\c2\Unit1.xfm;sel:Button1;dz:dbl;state;open:$t\c2\Unit1.h;" +
+    "state;cmd:ToggleUnit;state;cmd:Build;waitbuild;quit") @(
+    'open: Unit1.xfm, the form Form1 with 2 components, its client at 311,98', 'header: Unit1.h, 2 handlers',
+    'stub: TForm1::Label1Click made in Unit1.cpp, line 22', 'goto: Unit1.cpp 24:5', 'line: 24 [    ]',
+    'drop: Edit1 at 24,48 in Form1', 'stub: TForm1::Edit1KeyPress made in Unit1.cpp, line 27',
+    'stub: TForm1::Button1Click there in Unit1.cpp, line 17', 'state: project Hello, 4 files, 2 pages, shown Unit1.cpp 19:5 *, modified 2',
+    'open: Unit1.h, 26 lines', '~shown Unit1.h 1:1', 'toggle: Design', 'saved: Unit1.xfm', 'saved: Unit1.cpp',
+    'build: ok, 0 warnings', 'ended')
+$h = Get-Content "$t\c2\Unit1.h" -Raw
+$u = Get-Content "$t\c2\Unit1.cpp" -Raw
+if ($h.Contains('    TEdit *Edit1;') -and $h.Contains('    void __fastcall Edit1KeyPress(TObject *Sender, WideChar &Key);') -and
+    $h.Contains('AX_FIELD(Edit1) AX_HANDLER(Label1Click) AX_HANDLER(Button1Click) AX_HANDLER(Edit1KeyPress))') -and
+    $u.Contains("void __fastcall TForm1::Edit1KeyPress(TObject *Sender, WideChar &Key)`r`n{`r`n    `r`n}")) {
+    Write-Host 'PASS cpp-stubs-files' } else { Write-Host "FAIL cpp-stubs-files: [$h] [$u]"; $failed++ }
+
+# clangd on C++: a member's completion (through the header's TButton *), an error as typed, Find Declaration into
+# the header's part of the unit's page
+Remove-Item "$t\c3" -Recurse -Force -ErrorAction SilentlyContinue
+Invoke-Case 'cpp-intel' ("newproject:$t\c3|Hello|c++;waitintel;open:$t\c3\Unit1.cpp;waitintel;goto:20;type:    Button1->Capt;" +
+    "cmd:Complete;waitintel;wait:300;autocomplete;line;type: = Edit1;;wait:600;waitintel;goto:19,6;cmd:FindDeclaration;waitintel;state;cmd:SaveAll;quit") @(
+    'diagnostics: Unit1.cpp 0 errors, 0 warnings', '~completion: 3 items:', 'line: 20 [    Button1->Caption}]',
+    "diagnostics: Unit1.cpp 1 errors, 0 warnings: 20:24 Use of undeclared identifier 'Edit1'", 'definition: Unit1.h:10',
+    'state: project Hello, 4 files, 2 pages, shown Unit1.h 10:13, modified 1', 'saved: Unit1.cpp', 'ended')
+
+# the debugger on C++: a breakpoint in the form's constructor, its locals (this, Owner), Step Over, Program Reset;
+# the program's unbuffered stderr in the Messages as whole lines
+Remove-Item "$t\c4" -Recurse -Force -ErrorAction SilentlyContinue
+Invoke-Case 'cpp-debug' ("newproject:$t\c4|Hello|c++;open:$t\c4\Unit1.cpp;goto:14;cmd:ToggleBreakpoint;cmd:Run;waitbuild;" +
+    "waitstop;wait:800;cmd:StepOver;waitstop;wait:800;cmd:Stop;waitend;quit") @(
+    'breakpoint: Unit1.cpp:14 on', 'build: ok, 0 warnings', 'debug: started Hello.exe', '~output: theme: no ',
+    'debug: stopped, breakpoint', 'stack: TForm1::TForm1(TComponent*) (Unit1.cpp:14)', '~locals: this = 0x',
+    'debug: at Unit1.cpp:15', 'debug: reset', 'debug: ended', 'ended')
+
 if ($failed) { Write-Host "$failed failed"; exit 1 }
 Write-Host 'all passed'

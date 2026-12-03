@@ -106,7 +106,7 @@ int dlg_new_project(char *dir, size_t ndir, char *name, size_t nname)
     AxControl *n = dlg_edit(&d, "ProjectName", "Project &name:", name);
     AxControl *f = dlg_edit(&d, "ProjectFolder", "&Folder:", dir);
     AxControl *note = ax_create(AX_LABEL, d.form, "Note");
-    ax_set_caption(note, "The folder is made if it is not there; main.c is a first form.");
+    ax_set_caption(note, "The folder is made if it is not there, with a first form.");
     ax_set_bounds(note, 16, d.y, 404, 20);
     d.y += 26;
     int ok = dlg_run(&d, n);

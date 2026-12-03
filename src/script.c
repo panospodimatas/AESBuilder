@@ -8,7 +8,7 @@
  *   msg:I            the messages' line I opened (as a double click does)
  *   state            the state traced: the project, the pages, the file shown, its caret
  *   quit             the main form closed
- *   newproject:DIR|NAME  a new project made there (as File > New Project does) and opened
+ *   newproject:DIR|NAME[|c++]  a new project made there (as File > New Project does) and opened
  *   waitintel        until clangd has answered (ready, the changes' diagnostics, the requests), 30 s at most
  *   waitstop         until the debugged program stops (or its session ends);  waitend  until the session ends
  *   autocomplete     the completion list's chosen word put in (as Return does);  line  the caret's line traced
@@ -19,6 +19,7 @@
  *   sel:NAME         a component chosen;  prop:NAME=VALUE  the Inspector: a property, a value typed
  *   insp:NAME        the Inspector's line traced;  obj:NAME  a component's place traced;  xfm  the text traced
  *   selected         the selection traced
+ * a step's own ';' is written "\;"
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 #include <stdio.h>
@@ -66,6 +67,8 @@ static void step_held(void)
     if (!g_at || !*g_at || now_ms() < g_until)
         return;
     char *step = g_at, *end = strchr(step, ';');
+    while (end && end > step && end[-1] == '\\')    /* "\;": a ';' of the step's own (C++'s, in type: and replace:) */
+        end = strchr(end + 1, ';');
     if (end && !strncmp(step, "waitbuild", 9) && build_busy())
         return;
     if (!end && !strncmp(step, "waitbuild", 9) && build_busy())
@@ -93,6 +96,12 @@ static void step_held(void)
     if (end)
         *end = 0;
     g_at = end ? end + 1 : step + strlen(step);
+    for (char *r = step, *w = step;; r++) {         /* the "\;" made ';' */
+        if (r[0] == '\\' && r[1] == ';')
+            r++;
+        if (!(*w++ = *r))
+            break;
+    }
     AxControl *c = editor_current();
     if (!strncmp(step, "wait:", 5))
         g_until = now_ms() + atoi(step + 5);
@@ -149,15 +158,11 @@ static void step_held(void)
         char *bar = strchr(step + 11, '|');
         if (bar) {
             *bar = 0;
-            AbProject *p = project_create(step + 11, bar + 1);
-            if (p) {
-                char path[AB_PATH];
-                snprintf(path, sizeof(path), "%s", p->path);
-                project_free(p);
-                ab_open_project(path);
-            } else {
+            char *lang = strchr(bar + 1, '|');      /* DIR|NAME|c++ */
+            if (lang)
+                *lang++ = 0;
+            if (ab_new_project(step + 11, bar + 1, lang && !strcmp(lang, "c++")))
                 ab_trace("newproject: could not");
-            }
         }
     } else if (!strncmp(step, "tool:", 5))
         panes_palette(step + 5, 0);

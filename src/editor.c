@@ -1,6 +1,7 @@
 /* AESBuilder: the editor's pages, as C++Builder's -- one tab a unit: its code (Form1.c, a TCodeEdit) and, when it
  * has one, its form (Form1.xfm, or Delphi's text .dfm: the form designer), the two switched by the tabs at the
- * bottom ("Form1.c | Design", F12), the caret's place and the modified mark beside them.  Other files (main.c, a
+ * bottom ("Form1.c | Design", F12; a C++ unit's "Unit1.cpp | Unit1.h | Design"), the caret's place and the modified
+ * mark beside them.  Other files (main.c, a
  * header, a form shown as its text with Alt+F12) are pages of code alone.  Each part is loaded when first shown.
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
@@ -16,10 +17,12 @@
 struct page {
     AxControl *sheet, *body, *tabs, *status;
     AxControl *code;                /* NULL: not loaded yet (or none) */
+    AxControl *hcode;               /* a C++ unit's header (Unit1.h); NULL not loaded yet (or none) */
     Designer *dz;
     char code_path[AB_PATH];        /* the unit, or the file shown ("" none) */
+    char h_path[AB_PATH];           /* a C++ form's header ("" none) */
     char form_path[AB_PATH];        /* its form ("" none) */
-    int view;                       /* 0 the code, 1 the design */
+    int view;                       /* 0 the code, 1 the design, 2 the header */
     int modified;                   /* as the tab shows it */
 };
 
@@ -30,9 +33,26 @@ static int np, cap, serial, g_as_text, g_switching;
 static struct page *page_of(const AxControl *code)
 {
     for (int i = 0; i < np; i++)
-        if (code && P[i].code == code)
+        if (code && (P[i].code == code || P[i].hcode == code))
             return &P[i];
     return NULL;
+}
+
+/* the TCodeEdit of the part shown (NULL the design) */
+static AxControl *view_code(const struct page *p)
+{
+    return p->view == 0 ? p->code : p->view == 2 ? p->hcode : NULL;
+}
+
+/* the tabs at the bottom: the unit, its header, the design -- a view's tab, a tab's view */
+static int view_tab(const struct page *p, int v)
+{
+    return v == 0 ? 0 : v == 2 ? 1 : p->h_path[0] ? 2 : 1;
+}
+
+static int tab_view(const struct page *p, int t)
+{
+    return t == 0 ? 0 : p->h_path[0] && t == 1 ? 2 : 1;
 }
 
 static struct page *page_of_dz(const Designer *dz)
@@ -74,11 +94,14 @@ static void with_ext(const char *path, const char *ext, char *out, size_t n)
 
 static int page_modified(const struct page *p)
 {
-    return (p->code && ax_code_modified(p->code)) || (p->dz && designer_modified(p->dz));
+    return (p->code && ax_code_modified(p->code)) || (p->hcode && ax_code_modified(p->hcode)) ||
+           (p->dz && designer_modified(p->dz));
 }
 
 static const char *page_file(const struct page *p)   /* the file of the part shown */
 {
+    if (p->view == 2)
+        return p->h_path;
     return p->view && p->form_path[0] ? p->form_path : p->code_path[0] ? p->code_path : p->form_path;
 }
 
@@ -96,9 +119,10 @@ static void caption(struct page *p)
 static void status(struct page *p)
 {
     char t[120];
-    if (p->view == 0 && p->code)
-        snprintf(t, sizeof(t), "  %d: %d      Insert      %s", ax_code_line(p->code), ax_code_column(p->code),
-                 ax_code_modified(p->code) ? "Modified" : "");
+    AxControl *c = view_code(p);
+    if (c)
+        snprintf(t, sizeof(t), "  %d: %d      Insert      %s", ax_code_line(c), ax_code_column(c),
+                 ax_code_modified(c) ? "Modified" : "");
     else if (p->dz)
         snprintf(t, sizeof(t), "  %s", designer_modified(p->dz) ? "Modified" : "");
     else
@@ -166,31 +190,36 @@ void editor_init(AxControl *pages)
 
 /* ---- a page's parts --------------------------------------------------------------------------------------- */
 
-static int load_code(struct page *p)
+/* a code part loaded: the unit (hdr 0) or its header (hdr 1) */
+static int load_text(struct page *p, int hdr)
 {
-    if (p->code || !p->code_path[0])
-        return p->code ? 0 : -1;
-    if (!exists(p->code_path) && p->form_path[0] && p->dz)
+    AxControl **slot = hdr ? &p->hcode : &p->code;
+    const char *path = hdr ? p->h_path : p->code_path;
+    if (*slot || !path[0])
+        return *slot ? 0 : -1;
+    if (!exists(path) && p->form_path[0] && p->dz)
         code_new_unit(p->form_path, designer_root(p->dz)->name);   /* (a form's unit, made as it is wanted) */
     char name[32];
     snprintf(name, sizeof(name), "Code%d", ++serial);
     AxControl *code = ax_create(AX_CODEEDIT, p->body, name);
     ax_set_align(code, AX_ALCLIENT);
-    if (ax_code_load_file(code, p->code_path)) {
+    if (ax_code_load_file(code, path)) {
         ax_free(code);
         return -1;
     }
-    if (is_form(p->code_path))              /* a form's text: coloured as Delphi's forms are */
+    if (is_form(path))                      /* a form's text: coloured as Delphi's forms are */
         ax_code_set_language(code, AX_LANG_DFM);
-    p->code = code;
-    ax_set_visible(code, p->view == 0);
+    *slot = code;
+    ax_set_visible(code, p->view == (hdr ? 2 : 0));
     ax_on_status_change(code, CodeStatus, NULL);
     ax_code_on_notify(code, CodeNotify, NULL);
-    intel_open(code, p->code_path);
-    debug_code_opened(code, p->code_path);
-    ab_trace("open: %s, %d lines", path_name(p->code_path), ax_code_line_count(code));
+    intel_open(code, path);
+    debug_code_opened(code, path);
+    ab_trace("open: %s, %d lines", path_name(path), ax_code_line_count(code));
     return 0;
 }
+
+static int load_code(struct page *p) { return load_text(p, 0); }
 
 static int load_form(struct page *p)
 {
@@ -210,30 +239,37 @@ static int load_form(struct page *p)
     return 0;
 }
 
-/* the code (0) or the design (1) shown */
+/* the code (0), the design (1) or the header (2) shown */
 static int set_view(struct page *p, int v)
 {
-    if (v && load_form(p))
+    if (v == 1 && load_form(p))
         return -1;
-    if (!v && load_code(p))
+    if (v != 1 && load_text(p, v == 2))
         return -1;
     p->view = v;
     if (p->code)
         ax_set_visible(p->code, v == 0);
+    if (p->hcode)
+        ax_set_visible(p->hcode, v == 2);
     if (p->dz)
         designer_set_shown(p->dz, v == 1);
-    if (p->form_path[0] && ax_tab_index(p->tabs) != v) {
+    if ((p->form_path[0] || p->h_path[0]) && ax_tab_index(p->tabs) != view_tab(p, v)) {
         g_switching = 1;
-        ax_set_tab_index(p->tabs, v);
+        ax_set_tab_index(p->tabs, view_tab(p, v));
         g_switching = 0;
     }
     status(p);
     if (p == shown()) {
-        panes_show(v ? p->dz : NULL, DZ_MODEL | DZ_SELECTION);
-        if (!v)
-            ax_set_focus(p->code);
+        panes_show(v == 1 ? p->dz : NULL, DZ_MODEL | DZ_SELECTION);
+        if (v != 1)
+            ax_set_focus(view_code(p));
     }
     return 0;
+}
+
+static const char *view_name(const struct page *p)
+{
+    return p->view == 1 ? "Design" : path_name(p->view == 2 ? p->h_path : p->code_path);
 }
 
 static void TabsChange(AxControl *s, void *d)
@@ -244,13 +280,13 @@ static void TabsChange(AxControl *s, void *d)
     for (int i = 0; i < np; i++)
         if (P[i].tabs == s) {
             ax_begin_update(ab_form);
-            if (set_view(&P[i], ax_tab_index(s)) == 0)
-                ab_trace("view: %s", P[i].view ? "Design" : path_name(P[i].code_path));
+            if (set_view(&P[i], tab_view(&P[i], ax_tab_index(s))) == 0)
+                ab_trace("view: %s", view_name(&P[i]));
             ax_end_update(ab_form);
         }
 }
 
-static struct page *new_page(const char *code_path, const char *form_path)
+static struct page *new_page(const char *code_path, const char *form_path, const char *h_path)
 {
     char name[32];
     snprintf(name, sizeof(name), "Sheet%d", ++serial);
@@ -266,6 +302,8 @@ static struct page *new_page(const char *code_path, const char *form_path)
         path_full(code_path, p->code_path, sizeof(p->code_path));
     if (form_path[0])
         path_full(form_path, p->form_path, sizeof(p->form_path));
+    if (h_path[0])
+        path_full(h_path, p->h_path, sizeof(p->h_path));
     /* the strip at the bottom: the state, then the tabs */
     snprintf(name, sizeof(name), "Strip%d", serial);
     AxControl *strip = ax_create(AX_PANEL, sheet, name);
@@ -274,11 +312,12 @@ static struct page *new_page(const char *code_path, const char *form_path)
     ax_set_bevel_outer(strip, AX_BVNONE);
     snprintf(name, sizeof(name), "Tabs%d", serial);
     p->tabs = ax_create(AX_TABCONTROL, strip, name);
-    char items[300];
-    snprintf(items, sizeof(items), "%s%s", path_name(p->code_path[0] ? p->code_path : p->form_path),
+    char items[400];
+    snprintf(items, sizeof(items), "%s%s%s%s", path_name(p->code_path[0] ? p->code_path : p->form_path),
+             p->h_path[0] ? "\n" : "", p->h_path[0] ? path_name(p->h_path) : "",
              p->form_path[0] && p->code_path[0] ? "\nDesign" : "");
     ax_set_items_text(p->tabs, items);
-    ax_set_bounds(p->tabs, 10000, 0, p->form_path[0] && p->code_path[0] ? 170 : 110, 24);
+    ax_set_bounds(p->tabs, 10000, 0, (p->h_path[0] ? 100 : 0) + (p->form_path[0] && p->code_path[0] ? 170 : 110), 24);
     ax_set_align(p->tabs, AX_ALRIGHT);
     ax_on_change(p->tabs, TabsChange, NULL);
     snprintf(name, sizeof(name), "Status%d", serial);
@@ -297,14 +336,15 @@ static void free_page(struct page *p)
 {
     AxControl *sheet = p->sheet;
     Designer *dz = p->dz;
-    AxControl *code = p->code;
+    AxControl *codes[2] = { p->code, p->hcode };
     *p = P[--np];
     if (dz)
         panes_show(NULL, DZ_MODEL);
-    if (code) {
-        intel_close(code);
-        debug_code_closed(code);
-    }
+    for (int i = 0; i < 2; i++)
+        if (codes[i]) {
+            intel_close(codes[i]);
+            debug_code_closed(codes[i]);
+        }
     ax_free(sheet);
     designer_free(dz);
 }
@@ -313,6 +353,7 @@ static struct page *find_page(const char *path)
 {
     for (int i = 0; i < np; i++)
         if ((P[i].code_path[0] && path_same(P[i].code_path, path)) ||
+            (P[i].h_path[0] && path_same(P[i].h_path, path)) ||
             (P[i].form_path[0] && path_same(P[i].form_path, path)))
             return &P[i];
     return NULL;
@@ -332,31 +373,43 @@ AxControl *editor_open(const char *path)
 
 static AxControl *open_held(const char *path)
 {
-    char unit[AB_PATH] = "", form[AB_PATH] = "";
-    int want = 0;                           /* the part wanted: 0 the code, 1 the design */
+    char unit[AB_PATH] = "", form[AB_PATH] = "", h[AB_PATH] = "";
+    int want = 0;                           /* the part wanted: 0 the code, 1 the design, 2 the header */
+    const char *e = strrchr(path_name(path), '.');
     if (g_as_text) {
         snprintf(unit, sizeof(unit), "%s", path);
     } else if (is_form(path)) {
         snprintf(form, sizeof(form), "%s", path);
-        with_ext(path, ".c", unit, sizeof(unit));
+        code_unit_path(path, unit, sizeof(unit));   /* Form1.c, or a C++ form's Unit1.cpp */
         want = 1;
     } else {
         snprintf(unit, sizeof(unit), "%s", path);
-        const char *e = strrchr(path_name(path), '.');
-        if (e && !_stricmp(e, ".c")) {     /* a unit: its form, if it has one */
-            with_ext(path, ".xfm", form, sizeof(form));
+        if (e && (!_stricmp(e, ".c") || !_stricmp(e, ".cpp") || !_stricmp(e, ".h"))) {
+            with_ext(path, ".xfm", form, sizeof(form));     /* a unit: its form, if it has one */
             if (!exists(form))
                 with_ext(path, ".dfm", form, sizeof(form));
             if (!exists(form))
                 form[0] = 0;
         }
+        if (form[0] && !_stricmp(e, ".h")) {        /* a C++ form's header: a part of its unit's page */
+            with_ext(path, ".cpp", unit, sizeof(unit));
+            if (exists(unit))
+                want = 2;
+            else
+                snprintf(unit, sizeof(unit), "%s", path), form[0] = 0;
+        }
+    }
+    if (form[0] && !g_as_text) {
+        const char *ue = strrchr(path_name(unit), '.');
+        if (ue && !_stricmp(ue, ".cpp"))
+            with_ext(unit, ".h", h, sizeof(h));
     }
     struct page *p = g_as_text ? NULL : find_page(path);
-    if (!p && !g_as_text && want == 0 && form[0])
+    if (!p && !g_as_text && want != 1 && form[0])
         p = find_page(form);
     int fresh = !p;
     if (!p)
-        p = new_page(unit, form);
+        p = new_page(unit, form, h);
     if (fresh && want == 1 && exists(unit) && load_code(p))
         ;                                   /* (the unit loaded with its form, as C++Builder does) */
     if (set_view(p, want)) {
@@ -367,28 +420,31 @@ static AxControl *open_held(const char *path)
         return NULL;
     }
     ax_set_active_page(g_pages, p->sheet);
-    if (p->view == 0 && p->code)
-        ax_set_focus(p->code);
-    panes_show(p->view ? p->dz : NULL, DZ_MODEL | DZ_SELECTION);
+    if (view_code(p))
+        ax_set_focus(view_code(p));
+    panes_show(p->view == 1 ? p->dz : NULL, DZ_MODEL | DZ_SELECTION);
     caption(p);
     ab_update();
-    return p->view ? p->sheet : p->code;
+    return p->view == 1 ? p->sheet : view_code(p);
 }
 
 /* ---- what the others ask --------------------------------------------------------------------------------- */
 
 AxControl *editor_find(const char *path)
 {
-    for (int i = 0; i < np; i++)
+    for (int i = 0; i < np; i++) {
         if (P[i].code_path[0] && path_same(P[i].code_path, path))
             return P[i].code;
+        if (P[i].h_path[0] && path_same(P[i].h_path, path))
+            return P[i].hcode;
+    }
     return NULL;
 }
 
 AxControl *editor_current(void)
 {
     struct page *p = shown();
-    return p && p->view == 0 ? p->code : NULL;
+    return p ? view_code(p) : NULL;
 }
 
 Designer *editor_designer(void)
@@ -406,7 +462,7 @@ const char *editor_page_path(void)
 const char *editor_path(const AxControl *code)
 {
     struct page *p = page_of(code);
-    return p ? p->code_path : "";
+    return p ? (code == p->hcode ? p->h_path : p->code_path) : "";
 }
 
 int editor_count(void) { return np; }
@@ -422,18 +478,24 @@ static int save_page(struct page *p)
             dlg_error("%s could not be saved.", p->form_path);
             bad = 1;
         } else {
-            if (ab_project)
+            if (p->h_path[0])
+                cpp_sync_header(p->form_path, designer_root(p->dz));   /* Unit1.h's __published made again */
+            else if (ab_project)
                 build_gen();                /* a form's header made again: clangd reads it */
             ab_trace("saved: %s", path_name(p->form_path));
         }
     }
-    if (p->code && ax_code_modified(p->code)) {
-        if (ax_code_save_file(p->code, p->code_path)) {
-            dlg_error("%s could not be saved.", p->code_path);
-            bad = 1;
-        } else {
-            intel_saved(p->code);
-            ab_trace("saved: %s", path_name(p->code_path));
+    for (int k = 0; k < 2; k++) {
+        AxControl *c = k ? p->hcode : p->code;
+        const char *path = k ? p->h_path : p->code_path;
+        if (c && ax_code_modified(c)) {
+            if (ax_code_save_file(c, path)) {
+                dlg_error("%s could not be saved.", path);
+                bad = 1;
+            } else {
+                intel_saved(c);
+                ab_trace("saved: %s", path_name(path));
+            }
         }
     }
     caption(p);
@@ -461,7 +523,8 @@ int editor_modified_count(void)
 {
     int n = 0;
     for (int i = 0; i < np; i++)
-        n += (P[i].code && ax_code_modified(P[i].code)) + (P[i].dz && designer_modified(P[i].dz));
+        n += (P[i].code && ax_code_modified(P[i].code)) + (P[i].hcode && ax_code_modified(P[i].hcode)) +
+             (P[i].dz && designer_modified(P[i].dz));
     return n;
 }
 
@@ -513,9 +576,9 @@ int editor_toggle_unit(void)
         return -1;
     }
     ax_begin_update(ab_form);
-    int r = set_view(p, !p->view);
+    int r = set_view(p, p->view != 1);
     ax_end_update(ab_form);
-    ab_trace("toggle: %s", p->view ? "Design" : path_name(p->code_path));
+    ab_trace("toggle: %s", view_name(p));
     return r;
 }
 
@@ -555,8 +618,11 @@ void editor_goto(const char *path, int line, int column)
 void editor_mark_clear(void)
 {
     for (int i = 0; i < np; i++)
-        if (P[i].code) {
-            ax_code_mark(P[i].code, 0, AX_MARK_ERROR);
-            ax_code_mark(P[i].code, 0, AX_MARK_WARNING);
+        for (int k = 0; k < 2; k++) {
+            AxControl *c = k ? P[i].hcode : P[i].code;
+            if (c) {
+                ax_code_mark(c, 0, AX_MARK_ERROR);
+                ax_code_mark(c, 0, AX_MARK_WARNING);
+            }
         }
 }

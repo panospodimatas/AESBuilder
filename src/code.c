@@ -16,12 +16,14 @@ void code_unit_path(const char *xfm, char *out, size_t n)
     snprintf(out, n, "%s", xfm);
     char *dot = strrchr(out, '.');
     if (dot && dot > path_name(out))
-        snprintf(dot, n - (size_t)(dot - out), ".c");
+        snprintf(dot, n - (size_t)(dot - out), cpp_unit(xfm) ? ".cpp" : ".c");
 }
 
 /* a new unit's text */
 int code_new_unit(const char *xfm, const char *form)
 {
+    if (cpp_unit(xfm))
+        return cpp_new_unit(xfm, form);
     char unit[AB_PATH], base[128];
     code_unit_path(xfm, unit, sizeof(unit));
     struct stat st;
