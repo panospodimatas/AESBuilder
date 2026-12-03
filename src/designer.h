@@ -17,6 +17,7 @@ void designer_listen(void (*fn)(Designer *dz, int what));
 /* a handler named (a double click, the Events): its code wanted (event "OnClick", handler "Button1Click") */
 void designer_on_handler(void (*fn)(Designer *dz, const char *event, const char *handler));
 /* a new handler's name for o's event; the namer gives the language's (1 named), else Delphi's Button1Click */
+AxControl *designer_live(const Designer *dz, const XfmObj *o);    /* (tests) o's control on the surface */
 void designer_on_name(int (*fn)(Designer *dz, const XfmObj *o, const char *event, char *out, size_t n));
 void designer_handler_name(Designer *dz, const XfmObj *o, const char *event, char *out, size_t n);
 const char *designer_path(const Designer *dz);

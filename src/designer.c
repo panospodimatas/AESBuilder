@@ -115,6 +115,8 @@ static AxControl *live_of(const Designer *dz, const XfmObj *o)
     return NULL;
 }
 
+AxControl *designer_live(const Designer *dz, const XfmObj *o) { return live_of(dz, o); }
+
 static int client_w(const Designer *dz) { return xfm_int(dz->root, "ClientWidth", 400); }
 static int client_h(const Designer *dz) { return xfm_int(dz->root, "ClientHeight", 300); }
 

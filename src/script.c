@@ -18,7 +18,7 @@
  *   dz:dbl           a double click on the selection;  dz:key:SCAN[,SHIFT]  a key (hex scan code)
  *   sel:NAME         a component chosen;  prop:NAME=VALUE  the Inspector: a property, a value typed
  *   insp:NAME        the Inspector's line traced;  obj:NAME  a component's place traced;  xfm  the text traced
- *   selected         the selection traced
+ *   selected         the selection traced;  live:NAME  its control on the surface: place, size, shown, parent
  * a step's own ';' is written "\;"
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
@@ -207,6 +207,15 @@ static void step_held(void)
                          xfm_int(o, "Left", 0), xfm_int(o, "Top", 0), xfm_int(o, "Width", 0), xfm_int(o, "Height", 0));
             else
                 ab_trace("obj: no %s", step + 4);
+        } else if (!strncmp(step, "live:", 5)) {      /* the control on the surface: where, shown, its parent */
+            XfmObj *o = xfm_find(designer_root(dz), step + 5);
+            AxControl *c = o ? designer_live(dz, o) : NULL;
+            if (c)
+                ab_trace("live: %s at %d,%d size %dx%d, visible %d, in %s, caption [%s]", o->name, ax_left(c),
+                         ax_top(c), ax_width(c), ax_height(c), ax_visible(c),
+                         ax_parent(c) ? ax_name(ax_parent(c)) : "-", ax_caption(c));
+            else
+                ab_trace("live: no %s", step + 5);
         } else if (!strcmp(step, "xfm")) {
             char *t = designer_text(dz), *save = NULL;
             for (char *l = strtok_s(t, "\r\n", &save); l; l = strtok_s(NULL, "\r\n", &save))
