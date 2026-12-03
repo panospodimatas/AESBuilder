@@ -1,0 +1,46 @@
+# AESBuilder: plan (2026-12-03)
+
+AESBuilder is an IDE like NappBuilder and C++Builder, built on the AESXCL SDK (AES Everywhere:
+the VCL's components on the AES and VDI, in each OS's current theme). It is written in C with
+AESXCL, so it runs wherever AESXCL runs: Windows first, then GemX, Linux and the BSDs, macOS and
+the web as AES Everywhere's shells arrive (its phases A7 to A10).
+
+## Decisions (the user, 2026-12-03)
+
+- **Its own repository** (this one), using the AESXCL SDK from AES Everywhere as NappBuilder used
+  NAppGUI. AESXCL's own changes (components the IDE needs) go into AES Everywhere.
+- **The code editor is Scintilla**, as an AESXCL component (`AX_CODEEDIT`, like Delphi's
+  `TSynEdit`). Scintilla's core is portable and each system has a platform for it: Win32's
+  `ScintillaWin` on Windows, GemX's own (`apps/notepad`: `PlatGemX.cxx`, `ScintillaOT.cxx`, on
+  cairo) for GemX and later Linux and the BSDs, `ScintillaCocoa` on macOS.
+- **C first, Delphi-style text forms.** A form is a `.dfm` text file as Delphi and C++Builder
+  write it (`object Form1: TForm1 ... object Button1: TButton ... end end`), with the VCL's class
+  and property names; AESBuilder generates the AESXCL C that builds it. C++ (C++Builder's model,
+  after AESXCL's A4), Pascal (Delphi's) and Basic (VB6's) come later on the same form files.
+
+## Phases
+
+| Phase | Content | Done when |
+|-------|---------|-----------|
+| B0 | This repository, the plan | pushed |
+| B1 | `AX_CODEEDIT` in AESXCL (AES Everywhere, branch `codeedit`): Scintilla as a native child of the AES window on Windows (the shell places, shows and hides it with its control; keys the editor does not own go to the AES, so menu shortcuts work), Lexilla's C/C++ lexer, line numbers, the theme's colours, `OnChange`; a demo and a test | a C file opens, is coloured, edited and saved in an AESXCL demo |
+| B2 | The IDE shell: main form (menu, tool bar, project files, editor pages, messages, status bar), the project file (`.axproj`), New/Open/Save, Build and Run with the SDK's `aesxcl-cc`, compiler messages that open the file at the line | AESBuilder builds and runs an AESXCL program made in it |
+| B3 | The form designer: palette, the design surface (the real AESXCL controls with grips: select, move, size, drop, delete, undo), the Object Inspector (properties and events), the Structure view; `.dfm` read and written | a form is designed, saved and opened again |
+| B4 | Code from forms: each `.dfm` gives a generated C part (the controls, their properties, the handlers' connections) and handler stubs in the form's own `.c`, kept in step both ways as NappBuilder's I4 | a designed form with handlers builds and runs |
+| B5 | Code intelligence: clangd (completion, signatures, diagnostics, go to definition), from NappBuilder's `lsp.c`, `rpc.c`, `json.c` | as NappBuilder's |
+| B6 | The debugger: lldb-dap (breakpoints, stepping, locals, call stack), from NappBuilder's `dap.c`, `debug.c` | as NappBuilder's |
+| B7 | More languages on the same forms: C++ (C++Builder's classes, after AESXCL's A4), Pascal and Basic (after A5) | each language's form runs |
+| B8 | The bundle: AESBuilder, the SDK and a trimmed llvm-mingw in one folder, as NappBuilder's `make-dist` | runs on a PC with no compiler |
+| B9 | The other systems, following AES Everywhere's shells (GemX A7, Linux and BSD A8, macOS A9, the web A10) | the same tests pass there |
+
+The Object Inspector wants a grid and the Structure view a tree view: AESXCL's A3c brings
+`TStringGrid`, `TValueListEditor` and `TTreeView`. Until then B3 uses list boxes and edit fields.
+
+## Where things are
+
+- This repository: `C:\Users\panos\ClaudeSpace\AESBuilder` (`main`), work in
+  `D:\claudelocal\wt\AESBuilder`; GitHub `panospodimatas/AESBuilder` (private).
+- AES Everywhere (AESXCL, the SDK): `C:\Users\panos\ClaudeSpace\AES-Everywhere`; the SDK is built by
+  its `spike\build.ps1` into `spike\out\sdk`.
+- Scintilla 5.6.7 and Lexilla 5.5.4 built with llvm-mingw: `D:\claudelocal\scintilla-llvm\<arch>`.
+- NappBuilder (the IDE this one follows): `C:\Users\panos\ClaudeSpace\NappBuilder`.
