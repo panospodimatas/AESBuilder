@@ -59,6 +59,15 @@ the web as AES Everywhere's shells arrive (its phases A7 to A10).
   Not yet: rubber-band selection, alignment palette, a grid in the Inspector (list + value field now), menus'
   designer, collections (TStatusBar's Panels), the code (B4). Children are not clipped to their parent's box
   (AESXCL's known gap), so a control past the form's edge shows outside it.
+- **B4** done 2026-12-03 (branch `b4`): `src\xfmgen.c` makes each project form C at each build: `gen\Form1.h`
+  (`typedef struct TForm1` with a field per component, `extern TForm1 Form1`, `Form1_Create`, the handlers'
+  prototypes) and `gen\Form1_xfm.c` (the controls made, the properties set by AESXCL's setters and constants, the
+  handlers connected); `gen\forms.h`/`forms_xfm.c`: `Application_CreateForms` (the first form the main one). Handlers
+  are `Form1_<the .xfm's name>` in the form's unit `Form1.c` (C++Builder's `TForm1::Button1Click`). `code.c`: a
+  handler named in the designer (double click, the Events) gets its stub with the event's parameters, the unit shown
+  at its body. New Project makes a forms program (`main.c`, `Form1.xfm`, `Form1.c`); New Form makes its unit.
+  Tests: new-project, new-project-gen, form-program-build and -run (the built program clicked, its output read),
+  stubs. Not yet: renaming a component or handler in the code, OnDestroy, menus' items, collections.
 
 The Object Inspector wants a grid and the Structure view a tree view: AESXCL's A3c brings
 `TStringGrid`, `TValueListEditor` and `TTreeView`. Until then B3 uses list boxes and edit fields.

@@ -239,7 +239,14 @@ static void new_form(void)
                    "  ClientWidth = 400\r\n  Position = poScreenCenter\r\nend\r\n", form, form, form);
         fclose(f);
     }
-    if (ab_project && project_add(ab_project, path) >= 0) {
+    char form[128], unit[AB_PATH];
+    snprintf(form, sizeof(form), "%s", path_name(path));
+    *strrchr(form, '.') = 0;
+    code_new_unit(path, form);              /* its unit: Form<n>.c */
+    code_unit_path(path, unit, sizeof(unit));
+    if (ab_project) {
+        project_add(ab_project, path);
+        project_add(ab_project, unit);
         project_save(ab_project);
         list_files();
     }
@@ -392,6 +399,11 @@ void ab_command(const char *n)
         form_alert(1, "[1][AESBuilder|An IDE for AESXCL programs:|the VCL's components on the AES,|"
                       "in each system's own look.][  OK  ]");
     ab_update();
+}
+
+static void HandlerNamed(Designer *dz, const char *event, const char *handler)
+{
+    code_add_handler(designer_path(dz), designer_root(dz)->name, event, handler);
 }
 
 static void Command(AxControl *s, void *d)
@@ -565,6 +577,7 @@ int main(int argc, char **argv)
     ax_set_align(Pages, AX_ALCLIENT);
 
     editor_init(Pages);
+    designer_on_handler(HandlerNamed);
     build_init(Messages);
     list_files();
     for (int i = 1; i < argc; i++) {

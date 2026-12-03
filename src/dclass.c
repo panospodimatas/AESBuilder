@@ -12,7 +12,7 @@ static void set_password_char(AxControl *c, int v) { ax_set_password_char(c, (ui
 static void set_lines(AxControl *c, const char *s) { ax_set_text(c, s); }
 static void set_bevel_style(AxControl *c, int v) { ax_set_bevel_style(c, v); }
 
-#define P_END { NULL, 0, NULL, NULL, NULL, NULL }
+#define P_END { NULL, 0, NULL, NULL, NULL, NULL, NULL }
 
 const PropDef dc_common[] = {
     { "Left", PT_INT, NULL, "", NULL, NULL },
@@ -22,31 +22,31 @@ const PropDef dc_common[] = {
     { "Align", PT_ENUM, "alNone alTop alBottom alLeft alRight alClient", "alNone", ax_set_align, NULL },
     { "Anchors", PT_SET, "akLeft akTop akRight akBottom", "[akLeft, akTop]", ax_set_anchors, NULL },
     { "Enabled", PT_BOOL, NULL, "True", ax_set_enabled, NULL },
-    { "Visible", PT_BOOL, NULL, "True", NULL, NULL },          /* (shown in the designer all the same) */
+    { "Visible", PT_BOOL, NULL, "True", NULL, NULL, "ax_set_visible" },          /* (shown in the designer all the same) */
     { "Hint", PT_STR, NULL, "", NULL, NULL },
-    { "Tag", PT_INT, NULL, "0", NULL, NULL },
+    { "Tag", PT_INT, NULL, "0", NULL, NULL, "ax_set_tag" },
     P_END
 };
 
 const PropDef dc_focus[] = {
-    { "TabOrder", PT_INT, NULL, "", NULL, NULL },
-    { "TabStop", PT_BOOL, NULL, "True", NULL, NULL },
+    { "TabOrder", PT_INT, NULL, "", NULL, NULL, "ax_set_tab_order" },
+    { "TabStop", PT_BOOL, NULL, "True", NULL, NULL, "ax_set_tab_stop" },
     P_END
 };
 
 const PropDef dc_form[] = {
-    { "Left", PT_INT, NULL, "0", NULL, NULL },
-    { "Top", PT_INT, NULL, "0", NULL, NULL },
-    { "Caption", PT_STR, NULL, "", NULL, NULL },
+    { "Left", PT_INT, NULL, "0", NULL, NULL, "ax_set_left" },
+    { "Top", PT_INT, NULL, "0", NULL, NULL, "ax_set_top" },
+    { "Caption", PT_STR, NULL, "", NULL, NULL, "ax_set_caption" },
     { "ClientWidth", PT_INT, NULL, "", NULL, NULL },
     { "ClientHeight", PT_INT, NULL, "", NULL, NULL },
     { "Position", PT_ENUM, "poDesigned poDefault poDefaultPosOnly poDefaultSizeOnly poScreenCenter poDesktopCenter "
-                           "poMainFormCenter poOwnerFormCenter", "poDefaultPosOnly", NULL, NULL },
+                           "poMainFormCenter poOwnerFormCenter", "poDefaultPosOnly", NULL, NULL, "ax_set_form_position" },
     { "BorderStyle", PT_ENUM, "bsNone bsSingle bsSizeable bsDialog bsToolWindow bsSizeToolWin", "bsSizeable", NULL,
-      NULL },
-    { "KeyPreview", PT_BOOL, NULL, "False", NULL, NULL },
+      NULL, "ax_set_border_style" },
+    { "KeyPreview", PT_BOOL, NULL, "False", NULL, NULL, "ax_set_key_preview" },
     { "Hint", PT_STR, NULL, "", NULL, NULL },
-    { "Tag", PT_INT, NULL, "0", NULL, NULL },
+    { "Tag", PT_INT, NULL, "0", NULL, NULL, "ax_set_tag" },
     P_END
 };
 
@@ -58,16 +58,16 @@ static const PropDef p_label[] = {
 };
 static const PropDef p_button[] = {
     { "Caption", PT_STR, NULL, "", NULL, ax_set_caption },
-    { "Default", PT_BOOL, NULL, "False", NULL, NULL },         /* (not the IDE's own default button) */
-    { "Cancel", PT_BOOL, NULL, "False", NULL, NULL },
-    { "ModalResult", PT_ENUM, "mrNone mrOk mrCancel mrAbort mrRetry mrIgnore mrYes mrNo mrClose", "mrNone", NULL, NULL },
+    { "Default", PT_BOOL, NULL, "False", NULL, NULL, "ax_set_default" },         /* (not the IDE's own default button) */
+    { "Cancel", PT_BOOL, NULL, "False", NULL, NULL, "ax_set_cancel" },
+    { "ModalResult", PT_ENUM, "mrNone mrOk mrCancel mrAbort mrRetry mrIgnore mrYes mrNo mrClose", "mrNone", NULL, NULL, "ax_set_modal_result" },
     P_END
 };
 static const PropDef p_edit[] = {
     { "Text", PT_STR, NULL, "", NULL, ax_set_text },
     { "ReadOnly", PT_BOOL, NULL, "False", ax_set_read_only, NULL },
     { "MaxLength", PT_INT, NULL, "0", ax_set_max_length, NULL },
-    { "PasswordChar", PT_CHAR, NULL, "#0", set_password_char, NULL },
+    { "PasswordChar", PT_CHAR, NULL, "#0", set_password_char, NULL, "ax_set_password_char" },
     P_END
 };
 static const PropDef p_check[] = {
@@ -114,7 +114,7 @@ static const PropDef p_combo[] = {
     P_END
 };
 static const PropDef p_memo[] = {
-    { "Lines.Strings", PT_STRINGS, NULL, "", NULL, set_lines },
+    { "Lines.Strings", PT_STRINGS, NULL, "", NULL, set_lines, "ax_set_text" },
     { "ReadOnly", PT_BOOL, NULL, "False", ax_set_read_only, NULL },
     { "MaxLength", PT_INT, NULL, "0", ax_set_max_length, NULL },
     { "ScrollBars", PT_ENUM, "ssNone ssHorizontal ssVertical ssBoth", "ssNone", ax_set_scroll_bars, NULL },
@@ -160,7 +160,7 @@ static const PropDef p_updown[] = {
 static const PropDef p_bevel[] = {
     { "Shape", PT_ENUM, "bsBox bsFrame bsTopLine bsBottomLine bsLeftLine bsRightLine bsSpacer", "bsBox", ax_set_shape,
       NULL },
-    { "Style", PT_ENUM, "- bsLowered bsRaised", "bsLowered", set_bevel_style, NULL },
+    { "Style", PT_ENUM, "- bsLowered bsRaised", "bsLowered", set_bevel_style, NULL, "ax_set_bevel_style" },
     P_END
 };
 static const PropDef p_status[] = {
@@ -178,23 +178,23 @@ static const PropDef p_grid[] = {
     P_END
 };
 static const PropDef p_timer[] = {
-    { "Enabled", PT_BOOL, NULL, "True", NULL, NULL },
-    { "Interval", PT_INT, NULL, "1000", NULL, NULL },
-    { "Tag", PT_INT, NULL, "0", NULL, NULL },
+    { "Enabled", PT_BOOL, NULL, "True", NULL, NULL, "ax_set_enabled" },
+    { "Interval", PT_INT, NULL, "1000", NULL, NULL, "ax_set_interval" },
+    { "Tag", PT_INT, NULL, "0", NULL, NULL, "ax_set_tag" },
     P_END
 };
 static const PropDef p_filedlg[] = {
-    { "DefaultExt", PT_STR, NULL, "", NULL, NULL },
-    { "FileName", PT_STR, NULL, "", NULL, NULL },
-    { "Filter", PT_STR, NULL, "", NULL, NULL },
-    { "FilterIndex", PT_INT, NULL, "1", NULL, NULL },
-    { "InitialDir", PT_STR, NULL, "", NULL, NULL },
-    { "Title", PT_STR, NULL, "", NULL, NULL },
-    { "Tag", PT_INT, NULL, "0", NULL, NULL },
+    { "DefaultExt", PT_STR, NULL, "", NULL, NULL, "ax_set_default_ext" },
+    { "FileName", PT_STR, NULL, "", NULL, NULL, "ax_set_file_name" },
+    { "Filter", PT_STR, NULL, "", NULL, NULL, "ax_set_filter" },
+    { "FilterIndex", PT_INT, NULL, "1", NULL, NULL, "ax_set_filter_index" },
+    { "InitialDir", PT_STR, NULL, "", NULL, NULL, "ax_set_initial_dir" },
+    { "Title", PT_STR, NULL, "", NULL, NULL, "ax_set_title" },
+    { "Tag", PT_INT, NULL, "0", NULL, NULL, "ax_set_tag" },
     P_END
 };
 static const PropDef p_component[] = {
-    { "Tag", PT_INT, NULL, "0", NULL, NULL },
+    { "Tag", PT_INT, NULL, "0", NULL, NULL, "ax_set_tag" },
     P_END
 };
 static const PropDef p_none[] = { P_END };

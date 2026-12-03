@@ -17,6 +17,8 @@ typedef struct PropDef {
     const char *def;                /* the default, as the .xfm writes it ("" none: nothing written) */
     void (*set_int)(AxControl *c, int v);           /* the live control's setter: numbers, booleans, enums, sets */
     void (*set_str)(AxControl *c, const char *s);   /* strings, lists of strings ('\n' between) */
+    const char *c_set;              /* the generated code's setter when it is not the live one (or there is no live
+                                     * one: Default, Visible, TabOrder, a timer's Interval, a form's Caption) */
 } PropDef;
 
 typedef struct ClassDef {

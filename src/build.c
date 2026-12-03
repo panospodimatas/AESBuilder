@@ -9,7 +9,9 @@
 #include <ctype.h>
 #include <sys/stat.h>
 #include <time.h>
+#include <direct.h>
 #include "ab.h"
+#include "xfmgen.h"
 
 #ifndef AESB_SDK
 #define AESB_SDK ""
@@ -227,6 +229,90 @@ static int is_source(const char *p)
     return e && (!_stricmp(e, ".c") || !_stricmp(e, ".cpp") || !_stricmp(e, ".cc") || !_stricmp(e, ".cxx"));
 }
 
+/* a file written only when its text is new (so the compiler's times stay right) */
+static int write_if_changed(const char *path, const char *text)
+{
+    FILE *f = fopen(path, "rb");
+    if (f) {
+        size_t n = strlen(text);
+        char *have = malloc(n + 2);
+        size_t got = fread(have, 1, n + 1, f);
+        fclose(f);
+        int same = got == n && !memcmp(have, text, n);
+        free(have);
+        if (same)
+            return 0;
+    }
+    f = fopen(path, "wb");
+    if (!f)
+        return -1;
+    fputs(text, f);
+    return fclose(f) ? -1 : 0;
+}
+
+static int is_form_file(const char *p)
+{
+    const char *e = strrchr(path_name(p), '.');
+    return e && (!_stricmp(e, ".xfm") || !_stricmp(e, ".dfm"));
+}
+
+/* the project's forms as C in its gen folder: their sources added to cmd; -1 a form could not be (its message
+ * shown, at its line) */
+static int gen_forms(char *cmd, size_t *k, size_t cap)
+{
+    char gen[AB_PATH], file[AB_PATH], out[AB_PATH], err[300];
+    char *bases[64], *forms[64];
+    int n = 0, bad = 0;
+    snprintf(gen, sizeof(gen), "%s\\gen", g_dir);
+    for (int i = 0; i < ab_project->nfiles && n < 64; i++) {
+        project_file(ab_project, i, file, sizeof(file));
+        if (!is_form_file(file))
+            continue;
+        _mkdir(gen);
+        XfmObj *root = xfm_load(file, err, sizeof(err));
+        char *h = NULL, *c = NULL, base[128];
+        snprintf(base, sizeof(base), "%s", path_name(file));
+        *strrchr(base, '.') = 0;
+        if (!root || xfmgen(root, base, &h, &c, err, sizeof(err))) {
+            char t[AB_PATH + 400];
+            int line = !strncmp(err, "line ", 5) ? atoi(err + 5) : 1;
+            snprintf(t, sizeof(t), "%s:%d:1: error: %s", file, line, err);
+            parse(t);
+            xfm_free(root);
+            bad = 1;
+            continue;
+        }
+        snprintf(out, sizeof(out), "%s\\%s.h", gen, base);
+        int w = write_if_changed(out, h);
+        snprintf(out, sizeof(out), "%s\\%s_xfm.c", gen, base);
+        w |= write_if_changed(out, c);
+        free(h), free(c);
+        if (w) {
+            parse("AESBuilder: error: the gen folder could not be written");
+            bad = 1;
+        }
+        *k += (size_t)snprintf(cmd + *k, cap - *k, " \"%s\"", out);
+        bases[n] = _strdup(base);
+        forms[n] = _strdup(root->name);
+        n++;
+        xfm_free(root);
+    }
+    if (n && !bad) {
+        char *h, *c;
+        xfmgen_forms(bases, forms, n, &h, &c);
+        snprintf(out, sizeof(out), "%s\\forms.h", gen);
+        write_if_changed(out, h);
+        snprintf(out, sizeof(out), "%s\\forms_xfm.c", gen);
+        write_if_changed(out, c);
+        free(h), free(c);
+        *k += (size_t)snprintf(cmd + *k, cap - *k, " \"%s\" -I\"%s\"", out, gen);
+        ab_trace("forms: %d made as C in gen", n);
+    }
+    for (int i = 0; i < n; i++)
+        free(bases[i]), free(forms[i]);
+    return bad ? -1 : n;
+}
+
 void build_start(int then_run)
 {
     if (g_proc)
@@ -255,6 +341,16 @@ void build_start(int then_run)
         flags = ab_project->cflags;
         gui = ab_project->gui;
         k += (size_t)snprintf(cmd + k, sizeof(cmd) - k, " %s%s", flags, gui ? " -mwindows" : "");
+        int nf = gen_forms(cmd, &k, sizeof(cmd));
+        if (nf < 0) {
+            add("Build failed: a form could not be made as C", NULL, 0, 0, -1);
+            ab_trace("build: failed, a form");
+            ab_status("Build failed");
+            if (g_first_error >= 0)
+                build_open_message(g_first_error);
+            return;
+        }
+        nsrc += nf;
         for (int i = 0; i < ab_project->nfiles && k < sizeof(cmd); i++) {
             project_file(ab_project, i, file, sizeof(file));
             if (is_source(file)) {

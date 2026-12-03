@@ -206,38 +206,73 @@ void project_remove(AbProject *p, int i)
     p->nfiles--;
 }
 
-static const char TEMPLATE[] =
-    "/* %s: an AESXCL program */\r\n"
-    "#include \"aesxcl.h\"\r\n"
-    "\r\n"
-    "static AxControl *Form1, *Label1, *Button1;\r\n"
-    "\r\n"
-    "static void Button1Click(AxControl *Sender, void *data)\r\n"
-    "{\r\n"
-    "    ax_set_caption(Label1, \"Hello from %s\");\r\n"
-    "}\r\n"
+/* a new project: a forms program, as C++Builder's -- main.c makes the forms, Form1.xfm is the first one (a label
+ * and a button), Form1.c its code (the button's OnClick) */
+static const char MAIN_C[] =
+    "/* %s: an AESXCL program -- its forms made (gen\\forms.h, from the project's .xfm files), then run */\r\n"
+    "#include \"forms.h\"\r\n"
     "\r\n"
     "int main(int argc, char **argv)\r\n"
     "{\r\n"
     "    if (ax_init(argc, argv))\r\n"
     "        return 1;\r\n"
-    "    Form1 = ax_create(AX_FORM, NULL, \"Form1\");\r\n"
-    "    ax_set_caption(Form1, \"%s\");\r\n"
-    "    ax_set_client_size(Form1, 320, 140);\r\n"
-    "    ax_set_form_position(Form1, AX_POSCREENCENTER);\r\n"
-    "    Label1 = ax_create(AX_LABEL, Form1, \"Label1\");\r\n"
-    "    ax_set_bounds(Label1, 24, 24, 272, 20);\r\n"
-    "    ax_set_caption(Label1, \"Press the button.\");\r\n"
-    "    Button1 = ax_create(AX_BUTTON, Form1, \"Button1\");\r\n"
-    "    ax_set_caption(Button1, \"&Hello\");\r\n"
-    "    ax_set_bounds(Button1, 110, 80, 100, 28);\r\n"
-    "    ax_set_default(Button1, 1);\r\n"
-    "    ax_on_click(Button1, Button1Click, NULL);\r\n"
+    "    Application_CreateForms();\r\n"
     "    ax_run();\r\n"
     "    ax_done();\r\n"
     "    return 0;\r\n"
     "}\r\n";
 
+static const char FORM1_XFM[] =
+    "object Form1: TForm1\r\n"
+    "  Left = 0\r\n"
+    "  Top = 0\r\n"
+    "  Caption = '%s'\r\n"
+    "  ClientHeight = 140\r\n"
+    "  ClientWidth = 320\r\n"
+    "  Position = poScreenCenter\r\n"
+    "  object Label1: TLabel\r\n"
+    "    Left = 24\r\n"
+    "    Top = 24\r\n"
+    "    Width = 272\r\n"
+    "    Height = 20\r\n"
+    "    AutoSize = False\r\n"
+    "    Caption = 'Press the button.'\r\n"
+    "  end\r\n"
+    "  object Button1: TButton\r\n"
+    "    Left = 112\r\n"
+    "    Top = 80\r\n"
+    "    Width = 96\r\n"
+    "    Height = 28\r\n"
+    "    Caption = '&Hello'\r\n"
+    "    Default = True\r\n"
+    "    TabOrder = 0\r\n"
+    "    OnClick = Button1Click\r\n"
+    "  end\r\n"
+    "end\r\n";
+
+static const char FORM1_C[] =
+    "/* Form1.c: the form Form1's code -- its event handlers (AESBuilder adds each one the form designer\r\n"
+    " * names; Form1.h, made from Form1.xfm at each build, has the form's components: Form1.Button1...) */\r\n"
+    "#include \"Form1.h\"\r\n"
+    "\r\n"
+    "void Form1_Button1Click(AxControl *Sender, void *data)\r\n"
+    "{\r\n"
+    "    ax_set_caption(Form1.Label1, \"Hello from %s\");\r\n"
+    "}\r\n";
+
+static int write_new(const char *dir, const char *file, const char *fmt, const char *name)
+{
+    char path[AB_PATH];
+    struct stat st;
+    snprintf(path, sizeof(path), "%s\\%s", dir, file);
+    if (!stat(path, &st))
+        return 0;                           /* (one there already is kept) */
+    FILE *f = fopen(path, "wb");
+    if (!f)
+        return -1;
+    fprintf(f, fmt, name);
+    return fclose(f) ? -1 : 0;
+}
 static void mkdirs(const char *dir)
 {
     char t[AB_PATH];
@@ -253,20 +288,15 @@ static void mkdirs(const char *dir)
 
 AbProject *project_create(const char *dir, const char *name)
 {
-    char full[AB_PATH], path[AB_PATH];
+    char full[AB_PATH];
     path_full(dir, full, sizeof(full));
     mkdirs(full);
     struct stat st;
     if (stat(full, &st) || !(st.st_mode & S_IFDIR))
         return NULL;
-    snprintf(path, sizeof(path), "%s\\main.c", full);
-    if (stat(path, &st)) {                  /* (an existing main.c is kept) */
-        FILE *f = fopen(path, "wb");
-        if (!f)
-            return NULL;
-        fprintf(f, TEMPLATE, name, name, name);
-        fclose(f);
-    }
+    if (write_new(full, "main.c", MAIN_C, name) || write_new(full, "Form1.xfm", FORM1_XFM, name) ||
+        write_new(full, "Form1.c", FORM1_C, name))
+        return NULL;
     AbProject *p = calloc(1, sizeof(*p));
     snprintf(p->path, sizeof(p->path), "%s\\%s.axproj", full, name);
     set_dir(p);
@@ -275,6 +305,8 @@ AbProject *project_create(const char *dir, const char *name)
     snprintf(p->cflags, sizeof(p->cflags), "-O1 -Wall");
     p->gui = 1;
     project_add(p, "main.c");
+    project_add(p, "Form1.xfm");
+    project_add(p, "Form1.c");
     if (project_save(p)) {
         project_free(p);
         return NULL;

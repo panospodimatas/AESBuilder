@@ -102,6 +102,11 @@ struct Designer *editor_designer(void);     /* the shown page's form designer; N
 const char *editor_page_path(void);         /* the shown page's file; "" none */
 int editor_toggle_text(void);               /* a form shown as its text, or its text as the form (Alt+F12) */
 
+/* code.c: a form's unit (Form1.c beside Form1.xfm) */
+void code_unit_path(const char *xfm, char *out, size_t n);
+int code_new_unit(const char *xfm, const char *form);      /* 0 made or there */
+int code_add_handler(const char *xfm, const char *form, const char *event, const char *handler);
+
 /* script.c: AESB_SCRIPT, the tests' steps */
 void script_init(void);
 

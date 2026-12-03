@@ -1,0 +1,8 @@
+; AESBuilder project: the test of a form made as C (tests\test.ps1's form-program)
+name = Hello
+output = Hello.exe
+cflags = -O1 -Wall
+gui = 0
+file = main.c
+file = Form1.xfm
+file = Form1.c

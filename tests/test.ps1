@@ -95,10 +95,10 @@ function New-Form($dir)
 New-Form "$t\f1"
 $s = "open:$t\f1\Form1.xfm;tool:TButton;dz:click:100,100;dz:down:110,110;dz:move:150,140;dz:up:150,140;" +
      "dz:down:216,158;dz:move:230,165;dz:move:240,170;dz:up:240,170;tool:TPanel;dz:click:200,20;tool:TCheckBox;dz:click:210,30;" +
-     "obj:CheckBox1;sel:Button1;prop:Caption=&OK;prop:Default=True;insp:Caption;dz:dbl;insp:OnClick;" +
+     "obj:CheckBox1;sel:Button1;prop:Caption=&OK;prop:Default=True;insp:Caption;dz:dbl;open:$t\f1\Form1.xfm;insp:OnClick;" +
      "prop:Name=1bad;prop:Left=abc;prop:Align=alWrong;sel:Panel1;cmd:Copy;cmd:Paste;obj:Panel2;obj:CheckBox2;" +
      "dz:key:53;obj:Panel2;cmd:Undo;obj:Panel2;cmd:Redo;obj:Panel2;tool:TPageControl;dz:click:16,176;cmd:NewPage;" +
-     "tool:TLabel;dz:click:40,224;state;cmd:Save;quit"
+     "tool:TLabel;dz:click:40,224;state;cmd:SaveAll;quit"
 Invoke-Case 'designer' $s @(
     'open: Form1.xfm, the form Form1 with 0 components, its client at 271,101', 'drop: Button1 at 104,104 in Form1',
     'moved: Button1 to 144,136', 'sized: Button1 to 144,136 96x40', 'drop: Panel1 at 200,24 in Form1',
@@ -130,6 +130,38 @@ New-Item -ItemType Directory -Force "$t\f4" | Out-Null
 Set-Content "$t\f4\Unit1.dfm" "object Form1: TForm1`r`n  Caption = 'From Delphi'`r`n  ClientHeight = 200`r`n  ClientWidth = 300`r`n  object Button1: TButton`r`n    Left = 8`r`n    Top = 8`r`n    Width = 75`r`n    Height = 25`r`n    Caption = 'OK'`r`n    TabOrder = 0`r`n  end`r`nend`r`n" -NoNewline -Encoding ascii
 Invoke-Case 'delphi-dfm' "open:$t\f4\Unit1.dfm;insp:Caption;quit" @(
     'open: Unit1.dfm, the form Form1 with 1 components, its client at 271,101', 'insp: Caption = From Delphi', 'ended')
+
+# ---- B4: forms as C ----
+# a new project (a forms program: main.c, Form1.xfm, Form1.c), built: its form made as C in gen
+Remove-Item "$t\p5" -Recurse -Force -ErrorAction SilentlyContinue
+Invoke-Case 'new-project' "newproject:$t\p5|Hello;state;cmd:Build;waitbuild;quit" @(
+    'project: Hello, 3 files', 'open: main.c, 13 lines', 'forms: 1 made as C in gen', 'build: ok, 0 warnings', 'ended')
+$h = Get-Content "$t\p5\gen\Form1.h" -Raw -ErrorAction SilentlyContinue
+if ($h -and $h.Contains('typedef struct TForm1 {') -and $h.Contains('void Form1_Button1Click(AxControl *Sender, void *data);') -and
+    (Test-Path "$t\p5\Hello.exe")) { Write-Host 'PASS new-project-gen' } else { Write-Host 'FAIL new-project-gen'; $failed++ }
+
+# a designed form's program (tests\forms): built, then run and its button clicked; its own output says what the
+# form holds (a quoted and a Greek text, a check box, a label in a panel)
+Remove-Item "$t\p6" -Recurse -Force -ErrorAction SilentlyContinue
+Copy-Item "$root\tests\forms" "$t\p6" -Recurse
+Invoke-Case 'form-program-build' "open:$t\p6\Hello.axproj;cmd:Build;waitbuild;quit" @('forms: 1 made as C in gen', 'build: ok, 0 warnings', 'ended')
+$env:AESW_INJECT = 'wait:1200;clickw:64,78;wait:800'
+$p = Start-Process "$t\p6\Hello.exe" -PassThru -WorkingDirectory "$t\p6" -RedirectStandardOutput "$t\p6.out" -RedirectStandardError "$t\p6.err"
+if (-not $p.WaitForExit(20000)) { $p.Kill() }
+Remove-Item Env:AESW_INJECT
+$o = [IO.File]::ReadAllText("$t\p6.out", [Text.Encoding]::UTF8)
+$greek = [string]::new([char[]](922, 945, 955, 951, 956, 941, 961, 945))
+if ($o.Contains("clicked: Button1, It's #1, $greek, checked 1, label In it in Panel1") -and $o.Contains("ended: It's #1, $greek")) {
+    Write-Host 'PASS form-program-run'
+} else { Write-Host "FAIL form-program-run: [$o]"; $failed++ }
+
+# the designer names handlers: a double click (a stub made in Form1.c, shown at its body), the Events (a handler
+# shared: there already); then it builds
+Remove-Item "$t\p7" -Recurse -Force -ErrorAction SilentlyContinue
+Invoke-Case 'stubs' "newproject:$t\p7|Hello;open:$t\p7\Form1.xfm;sel:Label1;dz:dbl;state;open:$t\p7\Form1.xfm;sel:Label1;prop:OnDblClick=Button1Click;state;cmd:Build;waitbuild;quit" @(
+    'handler: Label1.OnClick = Label1Click', 'stub: Form1_Label1Click made in Form1.c, line 10',
+    '~shown Form1.c 12:5 *', 'set: OnDblClick = Button1Click', 'stub: Form1_Button1Click there in Form1.c, line 5',
+    'saved: Form1.c', 'saved: Form1.xfm', 'build: ok, 0 warnings', 'ended')
 
 if ($failed) { Write-Host "$failed failed"; exit 1 }
 Write-Host 'all passed'

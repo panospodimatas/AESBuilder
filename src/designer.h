@@ -14,6 +14,9 @@ typedef struct Designer Designer;
 /* what changed, for the Object Inspector and the Structure view */
 enum { DZ_SELECTION = 1, DZ_MODEL = 2, DZ_TOOL = 4 };
 void designer_listen(void (*fn)(Designer *dz, int what));
+/* a handler named (a double click, the Events): its code wanted (event "OnClick", handler "Button1Click") */
+void designer_on_handler(void (*fn)(Designer *dz, const char *event, const char *handler));
+const char *designer_path(const Designer *dz);
 
 Designer *designer_create(AxControl *sheet, const char *path, char *err, size_t nerr);
 void designer_free(Designer *dz);

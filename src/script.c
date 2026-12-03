@@ -8,6 +8,7 @@
  *   msg:I            the messages' line I opened (as a double click does)
  *   state            the state traced: the project, the pages, the file shown, its caret
  *   quit             the main form closed
+ *   newproject:DIR|NAME  a new project made there (as File > New Project does) and opened
  * the form designer's (the page shown):
  *   tool:CLASS       the Palette's class clicked (paldbl:CLASS double clicked: dropped)
  *   dz:down:X,Y[,SHIFT] dz:move:X,Y dz:up:X,Y dz:click:X,Y[,SHIFT]   the mouse, in the form's client
@@ -89,7 +90,21 @@ static void Tick(AxControl *s, void *d)
         state();
     else if (!strcmp(step, "quit"))
         ax_close(ab_form);
-    else if (!strncmp(step, "tool:", 5))
+    else if (!strncmp(step, "newproject:", 11)) {
+        char *bar = strchr(step + 11, '|');
+        if (bar) {
+            *bar = 0;
+            AbProject *p = project_create(step + 11, bar + 1);
+            if (p) {
+                char path[AB_PATH];
+                snprintf(path, sizeof(path), "%s", p->path);
+                project_free(p);
+                ab_open_project(path);
+            } else {
+                ab_trace("newproject: could not");
+            }
+        }
+    } else if (!strncmp(step, "tool:", 5))
         panes_palette(step + 5, 0);
     else if (!strncmp(step, "paldbl:", 7))
         panes_palette(step + 7, 1);

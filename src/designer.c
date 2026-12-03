@@ -49,7 +49,11 @@ static char *g_tool;
 static char *g_clip;                /* copied objects, as .xfm text */
 static void (*g_listen)(Designer *dz, int what);
 
+static void (*g_handler)(Designer *dz, const char *event, const char *handler);
+
 void designer_listen(void (*fn)(Designer *dz, int what)) { g_listen = fn; }
+void designer_on_handler(void (*fn)(Designer *dz, const char *event, const char *handler)) { g_handler = fn; }
+const char *designer_path(const Designer *dz) { return dz->path; }
 
 static void tell(Designer *dz, int what)
 {
@@ -770,7 +774,20 @@ static int ident(const char *s)
     return 1;
 }
 
-int designer_set_prop(Designer *dz, const char *name, const char *value, char *err, size_t nerr)
+static int set_prop(Designer *dz, const char *name, const char *value, char *err, size_t nerr);
+
+int designer_set_prop(Designer *dz, const char *name_in, const char *value_in, char *err, size_t nerr)
+{
+    /* (copies: the caller's may be the Inspector's own text, which the rebuild below changes) */
+    char name[128], *vcopy = value_in ? _strdup(value_in) : NULL;
+    const char *value = vcopy;
+    snprintf(name, sizeof(name), "%s", name_in);
+    int r = set_prop(dz, name, value, err, nerr);
+    free(vcopy);
+    return r;
+}
+
+static int set_prop(Designer *dz, const char *name, const char *value, char *err, size_t nerr)
 {
     err[0] = 0;
     if (!_stricmp(name, "Name")) {
@@ -825,6 +842,8 @@ int designer_set_prop(Designer *dz, const char *name, const char *value, char *e
     }
     ab_trace("set: %s = %s", name, value ? value : "(default)");
     changed(dz);
+    if (!strncmp(name, "On", 2) && value && ident(value) && g_handler)
+        g_handler(dz, name, value);         /* its code: the stub made, shown */
     return 0;
 }
 
@@ -955,6 +974,10 @@ void designer_dbl_click(Designer *dz)
     char handler[160];
     if (have) {
         snprintf(handler, sizeof(handler), "%s", have);
+        ab_trace("handler: %s.%s = %s", o->name, ev, handler);
+        if (g_handler)
+            g_handler(dz, ev, handler);     /* its code shown */
+        return;
     } else {
         snprintf(handler, sizeof(handler), "%s%s", o == dz->root ? "Form" : o->name, ev + 2);
         char err[200];
