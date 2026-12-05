@@ -1,14 +1,14 @@
 # AESBuilder: plan (2026-12-03)
 
-AESBuilder is an IDE like NappBuilder and C++Builder, built on the AESXCL SDK (AES Everywhere:
+AESBuilder is an IDE like NappBuilder and C++Builder, built on the AESXCL SDK (AES-X:
 the VCL's components on the AES and VDI, in each OS's current theme). It is written in C with
 AESXCL, so it runs wherever AESXCL runs: Windows first, then GemX, Linux and the BSDs, macOS and
-the web as AES Everywhere's shells arrive (its phases A7 to A10).
+the web as AES-X's shells arrive (its phases A7 to A10).
 
 ## Decisions (the user, 2026-12-03)
 
-- **Its own repository** (this one), using the AESXCL SDK from AES Everywhere as NappBuilder used
-  NAppGUI. AESXCL's own changes (components the IDE needs) go into AES Everywhere.
+- **Its own repository** (this one), using the AESXCL SDK from AES-X as NappBuilder used
+  NAppGUI. AESXCL's own changes (components the IDE needs) go into AES-X.
 - **The code editor is Scintilla**, as an AESXCL component (`AX_CODEEDIT`, like Delphi's
   `TSynEdit`). Scintilla's core is portable and each system has a platform for it: Win32's
   `ScintillaWin` on Windows, GemX's own (`apps/notepad`: `PlatGemX.cxx`, `ScintillaOT.cxx`, on
@@ -24,7 +24,7 @@ the web as AES Everywhere's shells arrive (its phases A7 to A10).
 | Phase | Content | Done when |
 |-------|---------|-----------|
 | B0 | This repository, the plan | pushed |
-| B1 | `AX_CODEEDIT` in AESXCL (AES Everywhere, branch `codeedit`): Scintilla as a native child of the AES window on Windows (the shell places, shows and hides it with its control; keys the editor does not own go to the AES, so menu shortcuts work), Lexilla's C/C++ lexer, line numbers, the theme's colours, `OnChange`; a demo and a test | a C file opens, is coloured, edited and saved in an AESXCL demo |
+| B1 | `AX_CODEEDIT` in AESXCL (AES-X, branch `codeedit`): Scintilla as a native child of the AES window on Windows (the shell places, shows and hides it with its control; keys the editor does not own go to the AES, so menu shortcuts work), Lexilla's C/C++ lexer, line numbers, the theme's colours, `OnChange`; a demo and a test | a C file opens, is coloured, edited and saved in an AESXCL demo |
 | B2 | The IDE shell: main form (menu, tool bar, project files, editor pages, messages, status bar), the project file (`.axproj`), New/Open/Save, Build and Run with the SDK's `aesxcl-cc`, compiler messages that open the file at the line | AESBuilder builds and runs an AESXCL program made in it |
 | B3 | The form designer: palette, the design surface (the real AESXCL controls with grips: select, move, size, drop, delete, undo), the Object Inspector (properties and events), the Structure view; `.xfm` read and written | a form is designed, saved and opened again |
 | B4 | Code from forms: each `.xfm` gives a generated C part (the controls, their properties, the handlers' connections) and handler stubs in the form's own `.c`, kept in step both ways as NappBuilder's I4 | a designed form with handlers builds and runs |
@@ -32,12 +32,12 @@ the web as AES Everywhere's shells arrive (its phases A7 to A10).
 | B6 | The debugger: lldb-dap (breakpoints, stepping, locals, call stack), from NappBuilder's `dap.c`, `debug.c` | as NappBuilder's |
 | B7 | More languages on the same forms: C++ (C++Builder's classes, after AESXCL's A4), Pascal and Basic (after A5) | each language's form runs |
 | B8 | The bundle: AESBuilder, the SDK and a trimmed llvm-mingw in one folder, as NappBuilder's `make-dist` | runs on a PC with no compiler |
-| B9 | The other systems, following AES Everywhere's shells (GemX A7, Linux and BSD A8, macOS A9, the web A10) | the same tests pass there |
+| B9 | The other systems, following AES-X's shells (GemX A7, Linux and BSD A8, macOS A9, the web A10) | the same tests pass there |
 
 ## Progress
 
 - **B0** a98a77c (2026-12-03): this repository and the plan.
-- **B1** done 2026-12-03 in AES Everywhere, branch `codeedit` (b395a70, pushed, not merged): `axcode.h`,
+- **B1** done 2026-12-03 in AES-X, branch `codeedit` (b395a70, pushed, not merged): `axcode.h`,
   `aesxcl\ax_code.c` (portable, Scintilla by its messages), `ax_code_win.c` (Scintilla's Win32 window in the AES
   window), the shell's native-child support in `spike\aes_win.c`, `demo\code.c` and the `code-edit` test;
   731ff2e: the keys reach Scintilla when a just-opened page has the focus.
@@ -103,7 +103,7 @@ the web as AES Everywhere's shells arrive (its phases A7 to A10).
   `aesxcl-c++` (no gen step: the forms are read at run time), clangd gets `clang++ -std=c++17 -fdeclspec`. The
   debugger joins a program's output into whole lines. Tests: cpp-project, cpp-header, cpp-run, cpp-stubs(-files),
   cpp-intel, cpp-debug.
-- **B7b** Basic done 2026-12-03 (branch `b7`), on gxBasic's `.xfm` forms (AES Everywhere a3 74af400; the user decided
+- **B7b** Basic done 2026-12-03 (branch `b7`), on gxBasic's `.xfm` forms (AES-X a3 74af400; the user decided
   2026-12-03 that gxBasic and gxPascal read `.xfm`, `.nform` dropped): File > New > Forms Application - Basic makes
   `Form1.frm` (VB6's code: `Attribute VB_Name`, `Option Explicit`, `Button1_Click`) beside `Form1.xfm`; the first form
   starts the program. `src\basunit.c`: the designer names handlers VB6's way (`Button1_Click`, `Form_Load` for the
@@ -114,7 +114,7 @@ the web as AES Everywhere's shells arrive (its phases A7 to A10).
   Everywhere tree's `spike\out\lang`, `spike\out\gx` and `lang\src` beside the SDK). The debugger works on `.frm` lines
   through gxbasic's `#line`s (locals by their Basic names). Tests: basic-project, basic-run, basic-stubs(-file),
   basic-debug. Not yet: clangd-like help for Basic (no language server), VB6's `.frm` header written.
-- **B7c** Pascal done 2026-12-03 (branch `b7`), on gxPascal's `.xfm` forms (AES Everywhere a3 829d9e4): File > New >
+- **B7c** Pascal done 2026-12-03 (branch `b7`), on gxPascal's `.xfm` forms (AES-X a3 829d9e4): File > New >
   Forms Application - Pascal makes Delphi's files (`Project1.dpr` with `uses Unit1 in 'Unit1.pas' {Form1}`,
   `Application.CreateForm`, `Run`; `Unit1.pas` with `{$R *.xfm}`; `Unit1.xfm`). `src\pasunit.c` keeps the form
   class's first (published) part (a field a component, the handlers' declarations with Delphi's parameters: `var
@@ -126,7 +126,7 @@ the web as AES Everywhere's shells arrive (its phases A7 to A10).
   with libgxpgui, libnprt and AESXCL; tools as Basic's until A5e). The debugger works on `.pas` lines (gxpascal's
   `#line`s; `Self`, `Sender` and the locals). Tests: pascal-project, pascal-unit, pascal-run, pascal-stubs(-file),
   pascal-debug, pascal-arrays (a control array: one field `opt: array[0..1] of TRadioButton`, its elements' shared `optClick`; gxPascal binds `opt_k` with `Index = k` to `opt[k]`). Not yet: code help for Pascal.
-- **A5e wrappers** (2026-12-03, AES Everywhere a3 00af512): Basic and Pascal projects build with the SDK's `bin\gxbasic.cmd` and `bin\gxpascal.cmd` (`-g` for Debug, `-windows`/`-console`, `-gen gen\basic` or `gen\pascal`, `-o`); the generated build scripts and the AES Everywhere tree's paths are gone. **Known:** lldb-dap now and then loses a Step Over across a C++ form's `LoadForm` call (the program goes on, no stop comes; lldb's command line steps over it 10 times in 10); Pause or F9 recovers. `cpp-debug` steps over plain statements.
+- **A5e wrappers** (2026-12-03, AES-X a3 00af512): Basic and Pascal projects build with the SDK's `bin\gxbasic.cmd` and `bin\gxpascal.cmd` (`-g` for Debug, `-windows`/`-console`, `-gen gen\basic` or `gen\pascal`, `-o`); the generated build scripts and the AES-X tree's paths are gone. **Known:** lldb-dap now and then loses a Step Over across a C++ form's `LoadForm` call (the program goes on, no stop comes; lldb's command line steps over it 10 times in 10); Pause or F9 recovers. `cpp-debug` steps over plain statements.
 - **B8** done 2026-12-03 (branch `b8`): `tools\make-dist.ps1` makes the bundle (`D:\claudelocal\dist\AESBuilder`, 403 MB, 5,473 files; `-Zip` also a zip): `AESBuilder.exe` and `fonts\`, `sdk\` (the AESXCL SDK: C, C++, gxBasic, gxPascal; its wrappers' default llvm-mingw rewritten to the bundle's `%~dp0..\..\llvm`), `llvm\` (llvm-mingw for x64 Windows only, mirrored without the arm64, armv7, arm64ec and i686 targets, busybox, python, the Linux compiler-rt and the tools AESBuilder never runs: 715 MB to about 370), `README.txt`. AESBuilder finds `sdk\` and `llvm\` beside itself and gives what it starts `AESXCL_LLVM` (its first trace line says which it uses). `tests\dist.ps1`: with PATH only Windows's folders and no `AESXCL_*`, the bundle names no folder of the machine it was made on, uses its own SDK and llvm, and passes all of `test.ps1` (`test.ps1 -Exe`). Not yet: a run on a second PC; an installer or a signed zip.
 - **A6 properties** (2026-12-03, branch `a6`, on AESXCL A6b/A6c, a3 c368b99): the designer and the Object Inspector have Color, Font.Color, Font.Height, Font.Name, Font.Size, Font.Style, ParentColor and ParentFont on every control and the form, TextHint on edits, combo boxes and memos, WordWrap on labels, Alignment on edits. They are `member` properties (dclass.h): set by name through AESXCL's `ax_member_set` on the designer's controls (the form's on its surface) and in a C form's generated code; a colour is a `cl` name or `$00BBGGRR` (an editable drop-down; anything else refused); an own Font writes `ParentFont = False`, and ParentFont = True drops the Font.* lines, as Delphi does. Test designer-fonts. AESXCL's depth fix (c368b99) brings a container's children into the designer. A form's own Color shows since AESXCL bb87115 (clInfoBk had no AESXCL name); the crash seen once after Alt+F12 was likely a paint box freed in its own paint, fixed in the same commit.
 
@@ -137,7 +137,7 @@ The Object Inspector wants a grid and the Structure view a tree view: AESXCL's A
 
 - This repository: `C:\Users\panos\ClaudeSpace\AESBuilder` (`main`), work in
   `D:\claudelocal\wt\AESBuilder`; GitHub `panospodimatas/AESBuilder` (private).
-- AES Everywhere (AESXCL, the SDK): `C:\Users\panos\ClaudeSpace\AES-Everywhere`; the SDK is built by
+- AES-X (AESXCL, the SDK): `C:\Users\panos\ClaudeSpace\AES-X`; the SDK is built by
   its `spike\build.ps1` into `spike\out\sdk`.
 - Scintilla 5.6.7 and Lexilla 5.5.4 built with llvm-mingw: `D:\claudelocal\scintilla-llvm\<arch>`.
 - NappBuilder (the IDE this one follows): `C:\Users\panos\ClaudeSpace\NappBuilder`.

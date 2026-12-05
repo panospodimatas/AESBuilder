@@ -12,7 +12,7 @@
 # -Zip also writes <Dest>.zip.  tests\dist.ps1 checks the bundle.
 param(
     [string]$Dest = 'D:\claudelocal\dist\AESBuilder',
-    [string]$Sdk = 'D:\claudelocal\wt\AES-Everywhere\spike\out\sdk',
+    [string]$Sdk = 'D:\claudelocal\wt\AES-X\spike\out\sdk',
     [string]$LLVM = 'D:\claudelocal\llvm-mingw\llvm-mingw-20261020-ucrt-x86_64',
     [switch]$Zip
 )
@@ -20,7 +20,7 @@ $ErrorActionPreference = 'Stop'
 $Root = Split-Path $PSScriptRoot -Parent
 $exe = "$Root\out\aesbuilder.exe"
 foreach ($f in $exe, "$Root\out\fonts", "$Sdk\bin\aesxcl-cc.cmd", "$Sdk\bin\gxbasic.cmd", "$Sdk\bin\gxpascal.cmd", "$LLVM\bin\clang.exe") {
-    if (-not (Test-Path $f)) { throw "no $f (build.ps1 first; the SDK from AES Everywhere's spike, lang and gx build.ps1)" }
+    if (-not (Test-Path $f)) { throw "no $f (build.ps1 first; the SDK from AES-X's spike, lang and gx build.ps1)" }
 }
 
 # robocopy's mirror: the destination made the source's (files left there that the source has not are removed)

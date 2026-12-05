@@ -2,7 +2,7 @@
 
 An IDE in the manner of C++Builder and NappBuilder (code editor, form designer, Object Inspector,
 build, run, debug) for AESXCL programs: the VCL's components on the AES and VDI, in each operating
-system's own look, from one source (AES Everywhere).
+system's own look, from one source (AES-X).
 
 AESBuilder is itself an AESXCL program in C. Forms are `.xfm` files in Delphi's text form format (Delphi's
 text `.dfm` files open too); C comes first, then C++ (C++Builder's model), Pascal (Delphi's) and Basic (VB6's).
@@ -26,7 +26,7 @@ compiler (AESBuilder, the SDK and a trimmed llvm-mingw in one folder). See [doc/
 .\tests\dist.ps1                                 # the bundle as on a PC with no compiler
 ```
 
-The SDK comes from AES Everywhere (`spike\build.ps1` makes `spike\out\sdk`). AESBuilder finds it at run time
+The SDK comes from AES-X (`spike\build.ps1` makes `spike\out\sdk`). AESBuilder finds it at run time
 through `AESXCL_SDK`, else an `sdk` folder beside `aesbuilder.exe`, else the one it was built with.
 
 `aesbuilder [project.axproj | file ...]` opens what it is given. A project file is plain text:
