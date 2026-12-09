@@ -196,6 +196,10 @@ when the sysroots are fetched. Windows's other CPUs (x86, arm64) would cost litt
   Not yet: Run on the target (B9f); clangd per target (B9d); the web build's objects go into AES-X's output folder
   (`top\out\obj\page_NAME`, its `aesxcl-cc.py` has no option for another).
 
+- **B9c's downloads listed** (2026-12-09, nothing fetched): `doc/b9c-downloads.md`, each file's URL and size in
+  `tools/sysroots.tsv`. Debian 12 (28 packages a CPU, 57.7 MB for all four), FreeBSD 14.5's base packages (6 a CPU,
+  114.4 MB), FreeBSD's ports index (35.2 MB) for its GUI libraries' names. Waiting for the user's yes.
+
 **macOS through fpcupdeluxe's packages (evaluated 2026-12-09, the user asked; nothing downloaded).** For a Windows
 host fpcupdeluxe fetches `Darwin_All_Clang_16.zip` (release `windows_crossbins_all`, 69 MB: Apple's ld64 ported to
 Windows with libtapi, clang 16, `dsymutil`, `strip`; no `lipo`, `ar`, `install_name_tool`, `codesign`) and
