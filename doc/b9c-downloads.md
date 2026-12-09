@@ -85,7 +85,12 @@ All four: 35.2 MB. The packages' own names and sizes are listed from it for a se
 Now: Debian 57.7 MB + FreeBSD base 114.4 MB + FreeBSD index 35.2 MB = 207.3 MB in 140 files. Then FreeBSD's GUI
 packages, listed from the index.
 
-## Second list: FreeBSD's GUI packages (from the index; not downloaded yet)
+## Second list: FreeBSD's GUI packages (from the index)
+
+**Downloaded 2026-12-09** (the user: "Yes, download"): 92 files, every size as listed, into
+`D:\claudelocal\sysroots\dl\<cpu>\gui\`; unpacked into the four FreeBSD sysroots (`usr\local`). A C program
+linked with `-L<sysroot>\usr\local\lib -Wl,-rpath-link,<sysroot>\usr\local\lib -l:libcairo.so.2` for all four
+CPUs, every library cairo needs found.
 
 `tools\list-freebsd-gui.py` reads each CPU's index: cairo, freetype2, fribidi, fontconfig, libX11, libXext,
 libXrender and what they need, without Python (glib's scripts' alone: python3xx, py3xx-packaging, mpdecimal,
