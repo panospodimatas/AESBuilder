@@ -30,6 +30,8 @@ enum { DS_NONE, DS_RUNNING, DS_PAUSED };
 
 static Dap *g_dap;
 static int g_state, g_thread, g_stack_seq, g_scopes_seq, g_vars_seq, g_configured, g_pausing;
+static int g_live;                  /* configurationDone answered: the program runs (a pause before it is refused) */
+static int g_pause_held, g_pause_ticks, g_pause_tries;  /* a Pause not sent yet: sent when live, ticks from now */
 static struct bp *B;
 static int nb, capb;
 static AxControl *g_timer, *Pages, *Locals, *Stack, *Breaks;
@@ -186,6 +188,7 @@ static void end_session(const char *why)
     g_dap = NULL;
     g_state = DS_NONE;
     g_configured = 0;
+    g_live = g_pausing = g_pause_held = 0;
     clear_here();
     ax_nodes_clear(Locals);
     ax_items_clear(Stack);
@@ -228,11 +231,25 @@ void debug_step(int kind)
     }
 }
 
+static void send_pause(void)
+{
+    g_pause_held = 0;
+    g_pausing = 1;                          /* (Windows breaks into the program: its stop says "exception") */
+    thread_request("pause");
+}
+
+/* Pause: lldb-dap refuses it ("Process is not running.") until the launch is configured, and now and then just
+ * after; so it is held until then, and a refused one is asked again a few times (Tick) */
 void debug_pause(void)
 {
-    if (g_dap && g_state == DS_RUNNING) {
-        g_pausing = 1;                      /* (Windows breaks into the program: its stop says "exception") */
-        thread_request("pause");
+    if (!g_dap || g_state != DS_RUNNING || g_pausing || g_pause_held)
+        return;
+    g_pause_tries = 0;
+    if (g_live)
+        send_pause();
+    else {
+        g_pause_held = 1, g_pause_ticks = 0;
+        ab_trace("debug: pause held until the program runs");
     }
 }
 
@@ -400,9 +417,9 @@ static void on_event(const Json *m)
         dap_request(g_dap, "configurationDone", NULL);
     } else if (!strcmp(ev, "stopped")) {
         const char *reason = json_str(json_get(body, "reason"));
-        if (g_pausing)
+        if (g_pausing || g_pause_held)
             reason = "pause";
-        g_pausing = 0;
+        g_pausing = g_pause_held = 0;
         g_state = DS_PAUSED;
         output("", 1);
         g_thread = (int)json_num(json_get(body, "threadId"), g_thread);
@@ -444,9 +461,19 @@ static void on_response(const Json *m)
             build_message(t);
             ab_trace("debug: launch failed: %s", msg ? msg : "?");
             end_session("launch failed");
+        } else if (cmd && !strcmp(cmd, "pause") && g_pausing) {
+            g_pausing = 0;
+            if (g_state == DS_RUNNING && ++g_pause_tries < 10)
+                g_pause_held = 1, g_pause_ticks = 7;    /* (again in about 200 ms) */
+            else {
+                const char *msg = json_str(json_get(m, "message"));
+                ab_trace("debug: pause refused: %s", msg ? msg : "?");
+            }
         }
         return;
     }
+    if (cmd && !strcmp(cmd, "configurationDone"))
+        g_live = 1;
     if (cmd && !strcmp(cmd, "disconnect")) {
         end_session("reset");
         return;
@@ -499,6 +526,8 @@ static void Tick(AxControl *s, void *d)
         ax_end_update(ab_form);
         json_free(m);
     }
+    if (g_dap && g_pause_held && g_live && g_state == DS_RUNNING && --g_pause_ticks <= 0)
+        send_pause();
     if (g_dap && dap_ended(g_dap))
         end_session("lldb-dap ended");
 }
@@ -517,6 +546,7 @@ void debug_launch(const char *exe, const char *dir)
         return;
     }
     g_state = DS_RUNNING, g_thread = 1, g_configured = 0, g_nopen = 0;
+    g_live = g_pausing = g_pause_held = 0;
     dap_request(g_dap, "initialize", "{\"clientID\":\"aesbuilder\",\"adapterID\":\"lldb-dap\",\"linesStartAt1\":true,"
                                      "\"columnsStartAt1\":true,\"pathFormat\":\"path\"}");
     JBuf b = { 0 };

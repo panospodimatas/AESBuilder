@@ -224,6 +224,12 @@ Remove-Item "$t\g2" -Recurse -Force -ErrorAction SilentlyContinue
 Invoke-Case 'debug-pause' "newproject:$t\g2|Hello;cmd:Run;waitbuild;wait:4000;cmd:Pause;waitstop;wait:500;cmd:Stop;waitend;quit" @(
     'debug: started Hello.exe', 'debug: stopped, pause', 'debug: reset', 'debug: ended', 'ended')
 
+# Pause while the program is still starting (lldb-dap refuses it then): held until the launch is configured
+Remove-Item "$t\g2e" -Recurse -Force -ErrorAction SilentlyContinue
+Invoke-Case 'debug-pause-early' "newproject:$t\g2e|Hello;cmd:Run;waitbuild;cmd:Pause;waitstop;wait:500;cmd:Stop;waitend;quit" @(
+    'debug: started Hello.exe', 'debug: pause held until the program runs', 'debug: stopped, pause', 'debug: reset',
+    'debug: ended', 'ended')
+
 # the keys from inside the editor (Scintilla's window): F5 (a breakpoint), F9 (Run), F8 (Step Over), Ctrl+F2 (Reset)
 New-Twice "$t\g3"
 Invoke-Case 'debug-keys' "open:$t\g3\Twice.axproj;goto:11;wait:20000;quit" @(
