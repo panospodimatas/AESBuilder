@@ -10,13 +10,13 @@ $t = Join-Path $out 't'
 if (-not $Exe) { $Exe = "$out\aesbuilder.exe" }
 $failed = 0
 
-function Invoke-Case($name, $script, [string[]]$expect, [string]$inject = '', [string[]]$argv = @())
+function Invoke-Case($name, $script, [string[]]$expect, [string]$inject = '', [string[]]$argv = @(), [int]$timeout = 60000)
 {
     $env:AESB_SCRIPT = $script
     if ($inject) { $env:AESW_INJECT = $inject }
     $more = @{}; if ($argv.Count) { $more.ArgumentList = $argv }
     $p = Start-Process $Exe @more -PassThru -WorkingDirectory $t -RedirectStandardOutput "$t\$name.out" -RedirectStandardError "$t\$name.err"
-    $done = $p.WaitForExit(60000)
+    $done = $p.WaitForExit($timeout)
     if (-not $done) { $p.Kill() }
     Remove-Item Env:AESB_SCRIPT, Env:AESW_INJECT -ErrorAction SilentlyContinue
     Get-Process Hello -ErrorAction SilentlyContinue | Stop-Process -Force
@@ -445,6 +445,58 @@ $ended = $p.WaitForExit(20000); if (-not $ended) { $p.Kill() }
 Remove-Item Env:AESW_INJECT
 $o = Get-Content "$t\q4.run" -Raw
 if ($ended -and $o -and $o.Contains('clicked: opt1 Large')) { Write-Host 'PASS pascal-arrays-run' } else { Write-Host "FAIL pascal-arrays-run: [$o]"; $failed++ }
+
+# ---- B9: target platforms (their folders beside the AESBuilder tested) ----
+$tg = Join-Path (Split-Path -Parent $Exe) 'targets'
+# an ELF program's CPU and loader read back: 'x86-64 /System/lib/ld-musl-x86_64.so.1' (else what is wrong)
+function Get-Elf($path)
+{
+    if (-not (Test-Path $path)) { return 'no file' }
+    $b = [IO.File]::ReadAllBytes($path)
+    if ($b.Length -lt 64 -or $b[0] -ne 0x7f -or $b[1] -ne 0x45 -or $b[2] -ne 0x4c -or $b[3] -ne 0x46) { return 'not ELF' }
+    $m = [BitConverter]::ToUInt16($b, 18)
+    $cpu = @{ 0x3e = 'x86-64'; 0x03 = 'x86'; 0xb7 = 'arm64'; 0x28 = 'arm' }[[int]$m]
+    $s = [Text.Encoding]::ASCII.GetString($b, 0, [Math]::Min($b.Length, 4096))
+    $i = $s.IndexOf('/System/lib/ld-musl')
+    $loader = if ($i -ge 0) { $s.Substring($i, $s.IndexOf([char]0, $i) - $i) } else { 'no loader' }
+    "$cpu $loader"
+}
+
+# the targets: chosen (the project's active one, saved), a planned one not installed, Windows again
+Remove-Item "$t\p1" -Recurse -Force -ErrorAction SilentlyContinue
+Invoke-Case 'platforms' ("newproject:$t\p1|Hello;platform:gemx-x64;platform:linux-arm64;cmd:Build;platform:windows-x64;" +
+    "platform:nowhere;quit") @(
+    'platform: gemx-x64', 'platform: linux-arm64, not installed: this target is not made yet', 'build: linux-arm64 not installed',
+    'platform: windows-x64', 'platform: no nowhere', 'ended')
+$a = Get-Content "$t\p1\Hello.axproj" -Raw
+if ($a.Contains("target = gemx-x64`r`ntarget = linux-arm64`r`nfile = main.c") -and -not $a.Contains('active =')) {
+    Write-Host 'PASS platforms-file' } else { Write-Host "FAIL platforms-file: [$a]"; $failed++ }
+
+if (Test-Path "$tg\gemx-x64\lib\libaesxcl.so") {
+    # Build All Platforms: Windows 64-bit, GemX x64, Linux arm64 (not installed: counted as failed)
+    Invoke-Case 'platforms-all' "open:$t\p1\Hello.axproj;cmd:BuildPlatforms;wait:500;waitbuild;wait:500;waitbuild;wait:1000;quit" @(
+        'platforms: 3', 'build: started Hello.exe', 'build: started gemx-x64\Debug\Hello.PRG', 'build: linux-arm64 not installed',
+        'platforms: done, 1 of 3 failed', 'ended')
+    $e = Get-Elf "$t\p1\gemx-x64\Debug\Hello.PRG"
+    if ($e -eq 'x86-64 /System/lib/ld-musl-x86_64.so.1') { Write-Host 'PASS gemx-elf' } else { Write-Host "FAIL gemx-elf: $e"; $failed++ }
+    # a C++Builder project for GemX x64; a Basic one (its run time is Windows's alone yet)
+    Remove-Item "$t\p2", "$t\p3" -Recurse -Force -ErrorAction SilentlyContinue
+    Invoke-Case 'gemx-cpp' "newproject:$t\p2|Hello|c++;platform:gemx-x64;cmd:Build;waitbuild;quit" @(
+        'platform: gemx-x64', 'build: started gemx-x64\Debug\Hello.PRG', 'build: ok, 0 warnings', 'ended')
+    $e = Get-Elf "$t\p2\gemx-x64\Debug\Hello.PRG"
+    if ($e -eq 'x86-64 /System/lib/ld-musl-x86_64.so.1') { Write-Host 'PASS gemx-cpp-elf' } else { Write-Host "FAIL gemx-cpp-elf: $e"; $failed++ }
+    Invoke-Case 'gemx-basic' "newproject:$t\p3|Hello|basic;platform:gemx-x64;cmd:Build;quit" @(
+        'build: Basic not for gemx-x64 yet', 'ended')
+} else { Write-Host 'SKIP gemx (no out\targets\gemx-x64: tools\stage-targets.ps1)' }
+
+if (Test-Path "$tg\web\top\out\lib\libaxxcl.a") {
+    # a forms program as a web page (Emscripten: about a minute)
+    Remove-Item "$t\p4" -Recurse -Force -ErrorAction SilentlyContinue
+    Invoke-Case 'web' "newproject:$t\p4|Hello;platform:web;cmd:Build;waitbuild;quit" @(
+        'platform: web', 'build: started web\Debug\index.html', 'build: ok, 0 warnings', 'ended') -timeout 300000
+    if ((Test-Path "$t\p4\web\Debug\index.wasm") -and (Test-Path "$t\p4\web\Debug\index.js")) { Write-Host 'PASS web-page' } else {
+        Write-Host 'FAIL web-page'; $failed++ }
+} else { Write-Host 'SKIP web (no out\targets\web: tools\stage-targets.ps1)' }
 
 if ($failed) { Write-Host "$failed failed"; exit 1 }
 Write-Host 'all passed'

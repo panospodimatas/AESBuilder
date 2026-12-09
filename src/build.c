@@ -28,6 +28,10 @@ static struct where *W;
 static int nw, capw;
 static AbProc *g_proc;
 static int g_then_run, g_errors, g_warnings, g_first_error;
+static const AbTarget *g_target;            /* the build's target (B9); Windows 64-bit's kind is "windows" */
+static char g_queue[17][64];                /* Build All Platforms: the targets still to build */
+static int g_nq, g_iq, g_qfailed;
+static void start(const AbTarget *t, int then_run);
 static char g_dir[AB_PATH], g_output[AB_PATH], g_part[4096];
 static size_t g_npart;
 static clock_t g_t0;
@@ -74,6 +78,11 @@ static int add(const char *line, const char *file, int ln, int col, int kind)
     w->line = ln, w->column = col, w->kind = kind;
     int i = ax_items_add(g_list, line);
     ax_set_top_index(g_list, i);
+    static int traced = -1;                 /* (AESB_TRACE_CMD: the commands and the Messages' lines, for tests) */
+    if (traced < 0)
+        traced = getenv("AESB_TRACE_CMD") != NULL;
+    if (traced)
+        ab_trace("message: %s", line);
     return i;
 }
 
@@ -173,12 +182,18 @@ static void finished(int code)
     ax_set_enabled(g_timer, 0);
     double secs = (double)(clock() - g_t0) / CLOCKS_PER_SEC;
     char t[512];
+    int cross = g_target && strcmp(g_target->kind, "windows");
     if (code == 0 && !g_errors) {
         snprintf(t, sizeof(t), "Build succeeded: %s (%d warnings, %.1f s)", g_output, g_warnings, secs);
         add(t, NULL, 0, 0, -1);
         ab_trace("build: ok, %d warnings", g_warnings);
         ab_status("Built");
-        if (g_then_run == 2) {
+        if (g_then_run && cross) {          /* (B9f: Run on the target, over SSH, comes later) */
+            snprintf(t, sizeof(t), "Run on %s is not made yet: the program is %s\\%s", g_target->title, g_dir,
+                     g_output);
+            add(t, NULL, 0, 0, -1);
+            ab_trace("run: not on %s yet", g_target->name);
+        } else if (g_then_run == 2) {
             char exe[AB_PATH];
             snprintf(exe, sizeof(exe), "%s\\%s", g_dir, g_output);
             debug_launch(exe, g_dir);
@@ -194,8 +209,20 @@ static void finished(int code)
             ax_set_item_index(g_list, g_first_error);
             build_open_message(g_first_error);
         }
+        if (g_nq)
+            g_qfailed++;
     }
     ab_update();
+    if (g_nq) {                             /* Build All Platforms: the next one */
+        if (g_iq < g_nq) {
+            start(target_find(g_queue[g_iq++]), 0);
+            if (!g_proc && g_iq <= g_nq)    /* (one that could not start counts as failed) */
+                finished(1);
+        } else {
+            ab_trace("platforms: done, %d of %d failed", g_qfailed, g_nq);
+            g_nq = g_iq = 0;
+        }
+    }
 }
 
 static void Tick(AxControl *s, void *d)
@@ -409,18 +436,178 @@ static int lang_command(int pascal, char *cmd, size_t n)
 }
 
 
+static void mkdirs(const char *dir)
+{
+    char t[AB_PATH];
+    snprintf(t, sizeof(t), "%s", dir);
+    for (char *p = t + 3; *p; p++)
+        if (*p == '\\') {
+            *p = 0;
+            _mkdir(t);
+            *p = '\\';
+        }
+    _mkdir(t);
+}
+
+/* a target's environment (env = NAME=value; NAME=value): set in AESBuilder's own, which its compiler inherits */
+static void target_env(const AbTarget *t)
+{
+    char env[AB_PATH * 4];
+    target_get(t, "env", env, sizeof(env));
+    char *save = NULL;
+    for (char *s = strtok_s(env, ";", &save); s; s = strtok_s(NULL, ";", &save)) {
+        while (*s == ' ')
+            s++;
+        char *eq = strchr(s, '=');
+        if (eq) {
+            *eq = 0;
+            _putenv_s(s, eq + 1);
+        }
+    }
+}
+
+/* the command for a target other than Windows 64-bit (B9): its compiler from targets\NAME.ini, the program in
+ * the project's NAME\Debug (or Release) folder.  kind elf: clang with the target's flags, as aesxcl-cc does for
+ * Windows; kind web: AES-X's web\aesxcl-cc.py, a page (index.html, .js, .wasm) in that folder.  -1 it cannot
+ * (its message shown) */
+static int cross_command(const AbTarget *t, char *cmd, size_t n)
+{
+    char missing[AB_PATH], v[AB_PATH * 4], out[AB_PATH], file[AB_PATH];
+    if (!ab_project) {
+        add("Only a project is built for another platform: open or make one.", NULL, 0, 0, -1);
+        ab_trace("build: no project for %s", t->name);
+        return -1;
+    }
+    if (!target_installed(t, missing, sizeof(missing))) {
+        snprintf(v, sizeof(v), "%s is not installed: %s is missing.", t->title, missing);
+        add(v, NULL, 0, 0, -1);
+        ab_trace("build: %s not installed", t->name);
+        return -1;
+    }
+    int cpp = project_is_cpp(ab_project), web = !strcmp(t->kind, "web");
+    if (project_is_basic(ab_project) || project_is_pascal(ab_project)) {
+        snprintf(v, sizeof(v), "%s projects are built only for Windows 64-bit yet: %s needs gx%s's run time for it.",
+                 project_is_basic(ab_project) ? "Basic" : "Pascal", t->title,
+                 project_is_basic(ab_project) ? "Basic" : "Pascal");
+        add(v, NULL, 0, 0, -1);
+        ab_trace("build: %s not for %s yet", project_is_basic(ab_project) ? "Basic" : "Pascal", t->name);
+        return -1;
+    }
+    const char *config = ab_debug_config() ? "Debug" : "Release";
+    char rel[AB_PATH], stem[256];
+    snprintf(stem, sizeof(stem), "%s", ab_project->output);
+    char *dot = strrchr(stem, '.');
+    if (dot && !_stricmp(dot, ".exe"))
+        *dot = 0;
+    snprintf(rel, sizeof(rel), "%s\\%s", t->name, config);
+    snprintf(out, sizeof(out), "%s\\%s", ab_project->dir, rel);
+    mkdirs(out);
+    snprintf(g_dir, sizeof(g_dir), "%s", ab_project->dir);
+    target_env(t);
+    size_t k;
+    if (web) {
+        snprintf(g_output, sizeof(g_output), "%s\\index.html", rel);
+        k = (size_t)snprintf(cmd, n, "%s -o \"%s\" -n \"%s\"", target_get(t, "run", v, sizeof(v)), out, stem);
+    } else {
+        target_get(t, "suffix", v, sizeof(v));
+        snprintf(g_output, sizeof(g_output), "%s\\%s%s", rel, stem, v);
+        k = (size_t)snprintf(cmd, n, "%s -fno-color-diagnostics %s", target_get(t, cpp ? "cxx" : "cc", v, sizeof(v)),
+                             target_get(t, "cflags", missing, sizeof(missing)));
+        if (cpp)
+            k += (size_t)snprintf(cmd + k, n - k, " %s", target_get(t, "cxxflags", v, sizeof(v)));
+        k += (size_t)snprintf(cmd + k, n - k, " %s%s%s", ab_project->cflags, ab_debug_config() ? " -O0 -g" : "",
+                              cpp ? " -Wno-unknown-pragmas" : "");  /* (after the project's -Wall: C++Builder's
+                                                                     * #pragma hdrstop, package..., as for Windows) */
+    }
+    int nsrc = 0;
+    if (!cpp) {
+        char gen[8192];                     /* (the forms' C, then -I gen: the web's compiler wants its options
+                                             * before its sources, so there the -I goes first) */
+        size_t g = 0;
+        gen[0] = 0;
+        int nf = gen_forms(gen, &g, sizeof(gen));
+        if (nf < 0) {
+            add("Build failed: a form could not be made as C", NULL, 0, 0, -1);
+            ab_trace("build: failed, a form");
+            return -1;
+        }
+        char *inc = web ? strstr(gen, " -I\"") : NULL;
+        if (inc) {
+            k += (size_t)snprintf(cmd + k, n - k, "%s", inc);
+            *inc = 0;
+        }
+        k += (size_t)snprintf(cmd + k, n - k, "%s", gen);
+        nsrc += nf;
+    }
+    for (int i = 0; i < ab_project->nfiles && k < n; i++) {
+        project_file(ab_project, i, file, sizeof(file));
+        if (is_source(file)) {
+            k += (size_t)snprintf(cmd + k, n - k, " \"%s\"", file);
+            nsrc++;
+        } else if (web && cpp && is_form_file(file)) {     /* (C++: LoadForm reads it at run time, in the page) */
+            k += (size_t)snprintf(cmd + k, n - k, " -f \"%s@/home/web_user/%s\"", file, path_name(file));
+        }
+    }
+    if (!nsrc) {
+        add("Nothing to build: no C or C++ source in the project.", NULL, 0, 0, -1);
+        ab_trace("build: nothing");
+        return -1;
+    }
+    if (!web) {
+        k += (size_t)snprintf(cmd + k, n - k, " %s %s", target_get(t, "ldflags", v, sizeof(v)),
+                              target_get(t, "libs", missing, sizeof(missing)));
+        if (cpp)
+            k += (size_t)snprintf(cmd + k, n - k, " %s", target_get(t, "cxxlibs", v, sizeof(v)));
+        snprintf(cmd + k, n - k, " -o \"%s\\%s\"", g_dir, g_output);
+    }
+    return k < n ? 0 : -1;
+}
+
 void build_start(int then_run)
+{
+    start(ab_project ? ab_target() : target_at(0), then_run);
+}
+
+/* Build All Platforms: Windows 64-bit, then each target the project has, one after another */
+void build_platforms(void)
+{
+    if (g_proc || !ab_project)
+        return;
+    g_nq = g_iq = g_qfailed = 0;
+    snprintf(g_queue[g_nq++], sizeof(g_queue[0]), "windows-x64");
+    for (int i = 0; i < ab_project->ntargets && g_nq < 17; i++)
+        if (_stricmp(ab_project->targets[i], "windows-x64"))
+            snprintf(g_queue[g_nq++], sizeof(g_queue[0]), "%s", ab_project->targets[i]);
+    ab_trace("platforms: %d", g_nq);
+    start(target_find(g_queue[g_iq++]), 0);
+    if (!g_proc)
+        finished(1);
+}
+
+static void start(const AbTarget *t, int then_run)
 {
     if (g_proc)
         return;
     if (editor_save_all())
         return;
-    clear();
+    if (!g_nq || g_iq <= 1)
+        clear();
     editor_mark_clear();
     g_errors = g_warnings = 0;
     g_first_error = -1;
     g_then_run = then_run;
+    g_target = t;
     char cmd[16384], file[AB_PATH], cc[AB_PATH];
+    if (!t) {
+        add("No such target platform.", NULL, 0, 0, -1);
+        ab_trace("build: no target");
+        return;
+    }
+    if (strcmp(t->kind, "windows")) {
+        if (cross_command(t, cmd, sizeof(cmd)))
+            return;
+        goto start;
+    }
     const char *flags = "-O1 -Wall";
     int gui = 1, cpp = project_is_cpp(ab_project);
     snprintf(cc, sizeof(cc), "%s\\bin\\%s", build_sdk(), cpp ? "aesxcl-c++.cmd" : "aesxcl-cc.cmd");
@@ -482,9 +669,14 @@ void build_start(int then_run)
     }
     snprintf(cmd + k, sizeof(cmd) - k, " -o \"%s\"\"", g_output);
 start:;
-    char t[600];
-    snprintf(t, sizeof(t), "Building %s ...", g_output);
-    add(t, NULL, 0, 0, -1);
+    char msg[600];
+    if (strcmp(t->kind, "windows"))
+        snprintf(msg, sizeof(msg), "Building %s for %s ...", g_output, t->title);
+    else
+        snprintf(msg, sizeof(msg), "Building %s ...", g_output);
+    add(msg, NULL, 0, 0, -1);
+    if (getenv("AESB_TRACE_CMD"))           /* (the command, for a target's tests) */
+        ab_trace("command: %s", cmd);
     g_t0 = clock();
     g_npart = 0;
     g_proc = proc_start(cmd, g_dir, 1);

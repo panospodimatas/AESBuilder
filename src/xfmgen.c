@@ -417,7 +417,8 @@ int xfmgen(const XfmObj *root, const char *base, char **header, char **source, c
         guard[k++] = isalnum((unsigned char)*p) ? (char)toupper((unsigned char)*p) : '_';
     snprintf(guard + k, sizeof(guard) - k, "_XFM_H");
     say(&g->h, "/* %s.h -- made by AESBuilder from %s.xfm at each build: change the form, not this. */\n", base, base);
-    say(&g->h, "#ifndef %s\n#define %s\n\n#include <stdint.h>\n#include \"aesxcl.h\"\n", guard, guard);
+    say(&g->h, "#ifndef %s\n#define %s\n\n#include <stddef.h>\n#include <stdint.h>\n#include \"aesxcl.h\"\n", guard,
+        guard);                             /* (stddef.h: NULL, which not every system's aesxcl.h brings) */
     if (g->codeedit)
         say(&g->h, "#include \"axcode.h\"\n");
     say(&g->h, "\n/* the form %s: its components */\ntypedef struct %s {\n    AxControl *Self;%*s/* the form */\n",
@@ -442,7 +443,7 @@ void xfmgen_forms(char **bases, char **forms, int n, char **header, char **sourc
 {
     struct out h = { 0 }, c = { 0 };
     say(&h, "/* forms.h -- made by AESBuilder from the project's forms at each build. */\n"
-            "#ifndef AB_FORMS_H\n#define AB_FORMS_H\n\n#include \"aesxcl.h\"\n");
+            "#ifndef AB_FORMS_H\n#define AB_FORMS_H\n\n#include <stddef.h>\n#include \"aesxcl.h\"\n");
     for (int i = 0; i < n; i++)
         say(&h, "#include \"%s.h\"\n", bases[i]);
     say(&h, "\n/* every form made, in the project's order: the first is the main form */\n"

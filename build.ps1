@@ -25,4 +25,7 @@ if ($log.Trim()) { Write-Host $log }
 # xfm.c's own test (tests\xfmtest.c), a console program
 $log = & $cc -O1 -g -Wall "$here\tests\xfmtest.c" "$here\src\xfm.c" -o "$out\xfmtest.exe" 2>&1 | Out-String
 if ($LASTEXITCODE) { Write-Host $log; throw 'xfmtest build failed' }
+# the target platforms' files (B9) beside the program; their folders are tools\stage-targets.ps1's
+New-Item -ItemType Directory -Force "$out\targets" | Out-Null
+Copy-Item "$here\targets\*.ini" "$out\targets\" -Force
 Write-Host "built $out\aesbuilder.exe, $out\xfmtest.exe"

@@ -132,6 +132,10 @@ AbProject *project_load(const char *path)
             snprintf(p->cflags, sizeof(p->cflags), "%s", v);
         else if (!strcmp(k, "gui"))
             p->gui = atoi(v) != 0;
+        else if (!strcmp(k, "target") && *v)
+            project_add_target(p, v);
+        else if (!strcmp(k, "active"))
+            snprintf(p->active, sizeof(p->active), "%s", v);
         else if (!strcmp(k, "file") && *v) {
             p->files = realloc(p->files, (size_t)(p->nfiles + 1) * sizeof(char *));
             p->files[p->nfiles++] = _strdup(v);
@@ -148,9 +152,22 @@ int project_save(AbProject *p)
         return -1;
     fprintf(f, "; AESBuilder project\r\nname = %s\r\noutput = %s\r\ncflags = %s\r\ngui = %d\r\n", p->name, p->output,
             p->cflags, p->gui);
+    for (int i = 0; i < p->ntargets; i++)   /* (B9: only when a target other than Windows 64-bit was added) */
+        fprintf(f, "target = %s\r\n", p->targets[i]);
+    if (p->active[0])
+        fprintf(f, "active = %s\r\n", p->active);
     for (int i = 0; i < p->nfiles; i++)
         fprintf(f, "file = %s\r\n", p->files[i]);
     return fclose(f) ? -1 : 0;
+}
+
+void project_add_target(AbProject *p, const char *name)
+{
+    for (int i = 0; i < p->ntargets; i++)
+        if (!_stricmp(p->targets[i], name))
+            return;
+    if (p->ntargets < 16)
+        snprintf(p->targets[p->ntargets++], sizeof(p->targets[0]), "%s", name);
 }
 
 void project_free(AbProject *p)

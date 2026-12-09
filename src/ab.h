@@ -20,7 +20,27 @@ typedef struct AbProject {
     int gui;                        /* a GUI program: no console window (-mwindows) */
     char **files;
     int nfiles;
+    char targets[16][64];           /* the target platforms added (B9): "target = gemx-x64" lines */
+    int ntargets;
+    char active[64];                /* the one built: "active = ..."; "" Windows 64-bit */
 } AbProject;
+
+/* target.c: the target platforms (B9) -- Windows 64-bit, then each targets\NAME.ini beside aesbuilder.exe */
+typedef struct AbTarget {
+    char name[64];                  /* windows-x64, gemx-x64, web ... */
+    char title[64];                 /* Windows 64-bit, GemX x64 ... */
+    char kind[16];                  /* windows, elf, web */
+} AbTarget;
+int target_count(void);
+const AbTarget *target_at(int i);           /* 0 Windows 64-bit */
+const AbTarget *target_find(const char *name);
+const char *target_get(const AbTarget *t, const char *key, char *out, size_t n);    /* its value, ${...} made */
+int target_installed(const AbTarget *t, char *missing, size_t n);  /* 1 its parts are there; else what is missing */
+const char *target_dir(void);               /* the targets folder */
+const AbTarget *ab_target(void);            /* main.c: the one chosen (the project's active one) */
+int ab_set_platform(const char *name);      /* main.c: chosen (and the project's active one); 0 done */
+void build_platforms(void);                 /* build.c: the project built for each of its targets in turn */
+void project_add_target(AbProject *p, const char *name);   /* project.c: added (once) */
 
 extern AbProject *ab_project;       /* the open one; NULL none */
 extern AxControl *ab_form;          /* the main form */

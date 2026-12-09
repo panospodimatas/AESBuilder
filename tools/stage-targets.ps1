@@ -1,0 +1,49 @@
+# stage-targets.ps1: the target platforms' folders (B9) beside a build's aesbuilder.exe (out\targets\NAME), from
+# where GemX's and AES-X's builds are on this machine -- for working on AESBuilder.  Small parts (headers, the
+# libraries a program links with) are copied; big ones (a sysroot, Emscripten, AES-X's web tools) are directory
+# junctions.  The bundle (tools\make-dist.ps1, B9g) copies the real files instead.
+#   .\tools\stage-targets.ps1 [-Out <AESBuilder's folder>] [-AesxclGemx ...] [-GemxOut ...] [-GemxSysroot ...] [-Aesx ...] [-WebTop ...] [-Emsdk ...]
+param(
+    [string]$Out = '',
+    [string]$AesxclGemx = 'D:\claudelocal\aesxcl-gemx\out',     # AES-X's AESXCL for GemX x64 (GemX's tools\aesxcl.py)
+    [string]$GemxOut = 'D:\claudelocal\gemx\out\gemx',          # GemX's own builds: gem\ (libvdi), tos\ (libtos)
+    [string]$GemxSysroot = 'D:\claudelocal\gemx\sysroot',       # GemX's sysroots, one a CPU
+    [string]$Aesx = 'D:\claudelocal\wt\AES-X',                  # AES-X: web\ (its web tools, A10), aesxcl\ (headers)
+    [string]$WebTop = 'D:\claudelocal\aesxcl-web',              # their output: out\lib, out\src
+    [string]$Emsdk = 'D:\claudelocal\emsdk'
+)
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
+if (-not $Out) { $Out = Join-Path $root 'out' }
+$targets = Join-Path $Out 'targets'
+New-Item -ItemType Directory -Force $targets | Out-Null
+Copy-Item "$root\targets\*.ini" $targets -Force
+
+function Set-Junction($link, $to) {
+    if (Test-Path $link) { cmd /c rmdir "$link" | Out-Null }
+    if (-not (Test-Path $to)) { Write-Host "  (no $to)"; return }
+    cmd /c mklink /J "$link" "$to" | Out-Null
+}
+function Copy-Lib($from, $dir) {
+    Get-ChildItem $from -ErrorAction SilentlyContinue | ForEach-Object { Copy-Item $_.FullName $dir -Force }
+}
+
+# GemX x64
+$g = Join-Path $targets 'gemx-x64'
+New-Item -ItemType Directory -Force "$g\lib", "$g\include" | Out-Null
+if (Test-Path "$g\include\aesxcl") { Remove-Item "$g\include\aesxcl" -Recurse -Force }
+Copy-Item "$AesxclGemx\include\aesxcl" "$g\include\aesxcl" -Recurse
+Copy-Lib "$AesxclGemx\lib\libaesxcl.so*" "$g\lib"
+Copy-Lib "$AesxclGemx\gem\libaes.so*" "$g\lib"           # (the AES libaesxcl was linked against)
+Copy-Lib "$GemxOut\gem\libvdi.so*" "$g\lib"
+Copy-Lib "$GemxOut\tos\libtos.so*" "$g\lib"
+Set-Junction "$g\sysroot" "$GemxSysroot\x86_64"
+Write-Host "gemx-x64: $((Get-ChildItem "$g\lib").Count) libraries, sysroot -> $GemxSysroot\x86_64"
+
+# the web
+$w = Join-Path $targets 'web'
+New-Item -ItemType Directory -Force $w | Out-Null
+Set-Junction "$w\aesx" $Aesx
+Set-Junction "$w\top" $WebTop
+Set-Junction "$w\emsdk" $Emsdk
+Write-Host "web: aesx -> $Aesx, top -> $WebTop, emsdk -> $Emsdk"

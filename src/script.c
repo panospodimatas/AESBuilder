@@ -128,7 +128,9 @@ static void step_held(void)
             const char *comma = strchr(step + 5, ',');
             editor_goto(editor_path(c), atoi(step + 5), comma ? atoi(comma + 1) : 1);
         }
-    } else if (!strncmp(step, "msg:", 4))
+    } else if (!strncmp(step, "platform:", 9))     /* the tool bar's target platform chosen (B9) */
+        ab_set_platform(step + 9);
+    else if (!strncmp(step, "msg:", 4))
         build_open_message(atoi(step + 4));
     else if (!strcmp(step, "state"))
         state();

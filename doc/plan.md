@@ -175,6 +175,40 @@ when the sysroots are fetched. Windows's other CPUs (x86, arm64) would cost litt
 | B9g | **The all-targets zip.** `tools\make-dist.ps1 -Targets all -Zip`: AESBuilder, the SDK with every target's AESXCL, llvm-mingw (no target trimmed that a target needs), Emscripten with its own Node and Python, every sysroot, the target files, OpenSSH's tools if Windows lacks them; no path of the machine it was made on anywhere (the scripts find their folders from where they are). `tests\dist.ps1 -Targets all`: unzipped into a fresh folder whose path has spaces, PATH only Windows's, no `AESXCL_*` or `EMSDK`: `test.ps1` passes and every target builds. | the zip works from any folder on a PC with nothing installed |
 | B9h | **macOS** (after A9): x64 and arm64, built on the user's Mac (Apple's SDK is licensed for Apple hardware only). | -- |
 
+**Progress.**
+- **B9a, B9b** (2026-12-09, branch `b9`): `src\target.c` reads `targets\*.ini` (beside `aesbuilder.exe`; `AESB_TARGETS`
+  another folder) and expands `${here}`, `${llvm}`, `${sdk}`, `${python}` and the file's own keys, so no path of a
+  machine is in them; `needs =` lists what must be there, else the target is "not installed" (the planned ones have no
+  `needs` yet). `.axproj` has `target =` and `active =` lines; the tool bar's list chooses (`platform:NAME` in the
+  tests' steps), the Projects tree lists them under Target Platforms, Project > Build All Platforms builds each in turn.
+  Windows 64-bit builds as before (its output in the project's folder); another target's program goes to
+  `<project>\<target>\<Debug|Release>\` (GemX's `Hello.PRG`, the web's `index.html`). `targets\gemx-x64.ini`: clang with
+  GemX's sysroot and loader, AESXCL's `libaesxcl.so` over GemX's `libaes`, `libvdi`, `libtos` (C and C++);
+  `targets\web.ini`: AES-X's `web\aesxcl-cc.py` (C; its options before the sources). Basic and Pascal say they are
+  Windows's alone until AES-X has their run times for the target. `tools\stage-targets.ps1` fills `out\targets\NAME\`
+  for working here (headers and libraries copied, sysroot, AES-X and Emscripten as junctions). The forms' generated
+  headers include `<stddef.h>` (GemX's `aesxcl.h` does not bring `NULL`). `AESB_TRACE_CMD` traces each command and
+  message. Tests: platforms, platforms-file, platforms-all, gemx-elf, gemx-cpp(-elf), gemx-basic, web, web-page
+  (skipped when `out\targets` has no such folder); all 59 pass.
+  **Known:** the full suite's form-text ended once with AESBuilder gone right after Alt+F12 showed a form as text
+  (no trace after `view: Form1.xfm as text`); alone it passed 14 times in 14. It looks like A6's crash seen once after
+  Alt+F12 (2026-12-03), which was thought fixed in AESXCL bb87115: AES-X's to look at if it comes again.
+  Not yet: Run on the target (B9f); clangd per target (B9d); the web build's objects go into AES-X's output folder
+  (`top\out\obj\page_NAME`, its `aesxcl-cc.py` has no option for another).
+
+**macOS through fpcupdeluxe's packages (evaluated 2026-12-09, the user asked; nothing downloaded).** For a Windows
+host fpcupdeluxe fetches `Darwin_All_Clang_16.zip` (release `windows_crossbins_all`, 69 MB: Apple's ld64 ported to
+Windows with libtapi, clang 16, `dsymutil`, `strip`; no `lipo`, `ar`, `install_name_tool`, `codesign`) and
+`Darwin_All_OSXQuartz_1203.zip` (release `crosslibs_all`, 117 MB, 459 MB unpacked: trimmed MacOSX 10.13, 11.0 and 12.3
+SDKs and XQuartz's cairo, fontconfig, freetype). The SDKs keep `usr\include` whole, `crt1.o`, libSystem, libc++ (headers
+only in 12.3), and every framework as `.tbd` stubs, but **the frameworks' headers are removed** (AppKit, Foundation,
+CoreGraphics, CoreText have none: FPC brings its own Pascal declarations). So: plain C and C++ for x64 and arm64 should
+link with our clang 23 and lld (`ld.lld -flavor darwin`; untried); a Cocoa shell (AES-X's A9) cannot be compiled from
+them alone; i386 needs the 10.13 SDK and their ld64 (lld has no i386 Mach-O), and runs only up to macOS 10.14. Apple's
+Xcode and SDKs Agreement (EA2002) allows the SDK only "on Apple-branded computers" and forbids redistributing it;
+fpcupdeluxe's pages say nothing about that. Bundling these in AESBuilder's zip would redistribute Apple's SDK: the
+user decides; the plan's B9h (build on the user's Mac) stays the default.
+
 **Size.** B8's zip is about 400 MB. Emscripten adds about 1 GB, and each sysroot 100 to 300 MB, so the zip may come
 to 3 to 4 GB. Trimming the sysroots (no docs, no static libraries we never link) is part of B9g.
 

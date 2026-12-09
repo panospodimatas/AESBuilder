@@ -1,0 +1,240 @@
+/* AESBuilder: the target platforms (B9) -- what a project is built for.  Windows 64-bit is AESBuilder's own (the
+ * SDK's aesxcl-cc, as always); every other one is a file targets\NAME.ini beside aesbuilder.exe ("key = value"
+ * lines, as a project's) with its folder targets\NAME\ (its AESXCL, its sysroot ...):
+ *     title = GemX x64
+ *     kind = elf                  elf: clang and ld.lld; web: a page, by AES-X's web\aesxcl-cc.py
+ *     triple = x86_64-linux-musl
+ *     cc = "${llvm}\bin\clang.exe"
+ *     cflags = --target=${triple} --sysroot="${here}\sysroot" ...
+ *     needs = ${here}\lib\libaesxcl.so; ${here}\sysroot\usr\lib\crt1.o      (what must be there: else "not installed")
+ * A value's ${key} is another key's value, or: here (the target's folder), targets (their folder), llvm, sdk,
+ * python (the bundle's python\python.exe, else py), name (the target's).  No path of the machine AESBuilder was
+ * built on is in them: AESBuilder's folder is the only root (AESB_TARGETS names another, for a build tree).
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <ctype.h>
+#include <sys/stat.h>
+#include <io.h>
+#include "ab.h"
+
+#define MAXT 32
+#define MAXK 32
+
+struct target {
+    AbTarget t;
+    char *key[MAXK], *val[MAXK];
+    int nk;
+};
+
+static struct target T[MAXT];
+static int nt = -1;
+static char g_dir[AB_PATH];
+
+static char *trim(char *s)
+{
+    while (isspace((unsigned char)*s))
+        s++;
+    char *e = s + strlen(s);
+    while (e > s && isspace((unsigned char)e[-1]))
+        *--e = 0;
+    return s;
+}
+
+static int exists(const char *p)
+{
+    struct stat st;
+    return !stat(p, &st);
+}
+
+const char *target_dir(void)
+{
+    if (!g_dir[0]) {
+        const char *e = getenv("AESB_TARGETS");
+        if (e && *e)
+            snprintf(g_dir, sizeof(g_dir), "%s", e);
+        else
+            snprintf(g_dir, sizeof(g_dir), "%s\\targets", proc_exe_dir());
+    }
+    return g_dir;
+}
+
+static void load_one(const char *file, const char *name)
+{
+    if (nt >= MAXT)
+        return;
+    FILE *f = fopen(file, "rb");
+    if (!f)
+        return;
+    struct target *x = &T[nt++];
+    memset(x, 0, sizeof(*x));
+    snprintf(x->t.name, sizeof(x->t.name), "%s", name);
+    snprintf(x->t.title, sizeof(x->t.title), "%s", name);
+    snprintf(x->t.kind, sizeof(x->t.kind), "elf");
+    char line[4096];
+    while (fgets(line, sizeof(line), f)) {
+        char *s = trim(line);
+        if (!*s || *s == ';' || *s == '#')
+            continue;
+        char *eq = strchr(s, '=');
+        if (!eq)
+            continue;
+        *eq = 0;
+        char *k = trim(s), *v = trim(eq + 1);
+        if (!strcmp(k, "title"))
+            snprintf(x->t.title, sizeof(x->t.title), "%s", v);
+        else if (!strcmp(k, "kind"))
+            snprintf(x->t.kind, sizeof(x->t.kind), "%s", v);
+        if (x->nk < MAXK) {
+            x->key[x->nk] = _strdup(k);
+            x->val[x->nk++] = _strdup(v);
+        }
+    }
+    fclose(f);
+}
+
+/* the targets: Windows 64-bit first (AESBuilder's own), then each targets\*.ini by name */
+static void load(void)
+{
+    if (nt >= 0)
+        return;
+    nt = 0;
+    struct target *w = &T[nt++];
+    memset(w, 0, sizeof(*w));
+    snprintf(w->t.name, sizeof(w->t.name), "windows-x64");
+    snprintf(w->t.title, sizeof(w->t.title), "Windows 64-bit");
+    snprintf(w->t.kind, sizeof(w->t.kind), "windows");
+    char pat[AB_PATH];
+    snprintf(pat, sizeof(pat), "%s\\*.ini", target_dir());
+    struct _finddata_t fd;
+    intptr_t h = _findfirst(pat, &fd);
+    char names[MAXT][64];
+    int n = 0;
+    for (int ok = h != -1; ok && n < MAXT; ok = !_findnext(h, &fd)) {
+        snprintf(names[n], sizeof(names[n]), "%s", fd.name);
+        *strrchr(names[n], '.') = 0;
+        n++;
+    }
+    if (h != -1)
+        _findclose(h);
+    qsort(names, (size_t)n, sizeof(names[0]), (int (*)(const void *, const void *))_stricmp);
+    for (int i = 0; i < n; i++) {
+        char file[AB_PATH];
+        snprintf(file, sizeof(file), "%s\\%s.ini", target_dir(), names[i]);
+        load_one(file, names[i]);
+    }
+}
+
+int target_count(void)
+{
+    load();
+    return nt;
+}
+
+const AbTarget *target_at(int i)
+{
+    load();
+    return i >= 0 && i < nt ? &T[i].t : NULL;
+}
+
+const AbTarget *target_find(const char *name)
+{
+    load();
+    for (int i = 0; i < nt; i++)
+        if (!_stricmp(T[i].t.name, name))
+            return &T[i].t;
+    return NULL;
+}
+
+static const struct target *of(const AbTarget *t)
+{
+    return (const struct target *)t;        /* (AbTarget is a target's first member) */
+}
+
+static const char *raw(const struct target *x, const char *key)
+{
+    for (int i = 0; i < x->nk; i++)
+        if (!strcmp(x->key[i], key))
+            return x->val[i];
+    return NULL;
+}
+
+static void expand(const struct target *x, const char *in, char *out, size_t n, int depth)
+{
+    size_t k = 0;
+    for (const char *p = in; *p && k + 1 < n;) {
+        const char *e;
+        if (p[0] == '$' && p[1] == '{' && (e = strchr(p + 2, '}')) != NULL) {
+            char name[64], v[AB_PATH * 2] = "";
+            snprintf(name, sizeof(name), "%.*s", (int)(e - p - 2), p + 2);
+            const char *r = raw(x, name);
+            if (r && depth < 8)
+                expand(x, r, v, sizeof(v), depth + 1);
+            else if (!strcmp(name, "here"))
+                snprintf(v, sizeof(v), "%s\\%s", target_dir(), x->t.name);
+            else if (!strcmp(name, "targets"))
+                snprintf(v, sizeof(v), "%s", target_dir());
+            else if (!strcmp(name, "llvm"))
+                snprintf(v, sizeof(v), "%s", ab_llvm());
+            else if (!strcmp(name, "sdk"))
+                snprintf(v, sizeof(v), "%s", build_sdk());
+            else if (!strcmp(name, "name"))
+                snprintf(v, sizeof(v), "%s", x->t.name);
+            else if (!strcmp(name, "python")) {
+                snprintf(v, sizeof(v), "%s\\python\\python.exe", proc_exe_dir());
+                if (!exists(v))
+                    snprintf(v, sizeof(v), "py");
+            }
+            k += (size_t)snprintf(out + k, n - k, "%s", v);
+            p = e + 1;
+        } else {
+            out[k++] = *p++;
+        }
+    }
+    out[k < n ? k : n - 1] = 0;
+}
+
+const char *target_get(const AbTarget *t, const char *key, char *out, size_t n)
+{
+    const struct target *x = of(t);
+    const char *r = raw(x, key);
+    if (!r) {
+        out[0] = 0;
+        return out;
+    }
+    expand(x, r, out, n, 0);
+    return out;
+}
+
+int target_installed(const AbTarget *t, char *missing, size_t n)
+{
+    if (missing && n)
+        missing[0] = 0;
+    if (!strcmp(t->kind, "windows"))
+        return 1;
+    char needs[AB_PATH * 4];
+    target_get(t, "needs", needs, sizeof(needs));
+    if (!needs[0]) {                        /* (a target with nothing to check is only planned) */
+        if (missing)
+            snprintf(missing, n, "this target is not made yet");
+        return 0;
+    }
+    char *save = NULL;
+    for (char *s = strtok_s(needs, ";", &save); s; s = strtok_s(NULL, ";", &save)) {
+        s = trim(s);
+        if (*s == '"') {
+            s++;
+            char *q = strchr(s, '"');
+            if (q)
+                *q = 0;
+        }
+        if (*s && !exists(s)) {
+            if (missing)
+                snprintf(missing, n, "%s", s);
+            return 0;
+        }
+    }
+    return 1;
+}

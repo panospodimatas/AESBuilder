@@ -85,7 +85,18 @@ static void list_files(void)
     ax_set_item_image(Projects, root, IC_PROJECT);
     snprintf(t, sizeof(t), "Build Configurations (%s)", ax_item_index(Config) == 1 ? "Release" : "Debug");
     ax_set_item_image(Projects, ax_node_add(Projects, root, t), IC_GEAR);
-    ax_set_item_image(Projects, ax_node_add(Projects, root, "Target Platforms (Windows 64-bit)"), IC_TARGET);
+    const AbTarget *at = ab_target();       /* (B9: the active one named, each one added under it) */
+    snprintf(t, sizeof(t), "Target Platforms (%s)", at->title);
+    AxNode tn = ax_node_add(Projects, root, t);
+    ax_set_item_image(Projects, tn, IC_TARGET);
+    for (int i = -1; i < ab_project->ntargets; i++) {
+        const AbTarget *x = i < 0 ? target_at(0) : target_find(ab_project->targets[i]);
+        if (!x || (i >= 0 && !strcmp(x->name, "windows-x64")))
+            continue;
+        snprintf(t, sizeof(t), "%s%s%s", x->title, x == at ? " (active)" : "",
+                 target_installed(x, NULL, 0) ? "" : " (not installed)");
+        ax_set_item_image(Projects, ax_node_add(Projects, tn, t), IC_TARGET);
+    }
     for (int i = 0; i < ab_project->nfiles; i++) {
         const char *f = ab_project->files[i], *e = strrchr(path_name(f), '.');
         int form = e && (!_stricmp(e, ".xfm") || !_stricmp(e, ".dfm")), header = e && !_stricmp(e, ".h");
@@ -180,6 +191,7 @@ void ab_update(void)
     enable("Run", !busy && (debug_paused() || (!debug_active() && (ab_project || c))));
     enable("BuildAll", !busy && !debug_active() && (ab_project || c));
     enable("RunNoDebug", !busy && !debug_active() && (ab_project || c));
+    enable("BuildPlatforms", !busy && !debug_active() && ab_project && ab_project->ntargets);
     enable("Pause", debug_active() && !debug_paused());
     enable("Stop", debug_active());
     enable("StepOver", debug_paused());
@@ -187,6 +199,73 @@ void ab_update(void)
     enable("RunUntilReturn", debug_paused());
     enable("ToggleBreakpoint", c != NULL);
     enable("ToggleUnit", *page != 0);
+}
+
+/* ---- the target platforms (B9) ------------------------------------------------------------------------------- */
+
+const AbTarget *ab_target(void)
+{
+    const AbTarget *t = target_at(ax_item_index(Platform));
+    return t ? t : target_at(0);
+}
+
+/* the tool bar's list: each target, "(not installed)" after one whose parts are missing */
+static void platform_list(void)
+{
+    char items[4096] = "";
+    size_t k = 0;
+    for (int i = 0; i < target_count(); i++) {
+        const AbTarget *t = target_at(i);
+        k += (size_t)snprintf(items + k, sizeof(items) - k, "%s%s%s", i ? "\n" : "", t->title,
+                              target_installed(t, NULL, 0) ? "" : " (not installed)");
+    }
+    ax_set_items_text(Platform, items);
+}
+
+static void platform_from_project(void)
+{
+    int at = 0;
+    for (int i = 0; ab_project && ab_project->active[0] && i < target_count(); i++)
+        if (!_stricmp(target_at(i)->name, ab_project->active))
+            at = i;
+    ax_set_item_index(Platform, at);
+}
+
+/* a target chosen: the project's active one (added to it, the project saved) */
+int ab_set_platform(const char *name)
+{
+    for (int i = 0; i < target_count(); i++) {
+        const AbTarget *t = target_at(i);
+        if (_stricmp(t->name, name))
+            continue;
+        ax_set_item_index(Platform, i);
+        if (ab_project) {
+            if (i)
+                project_add_target(ab_project, t->name);
+            snprintf(ab_project->active, sizeof(ab_project->active), "%s", i ? t->name : "");
+            if (i || ab_project->ntargets)
+                project_save(ab_project);
+        }
+        char missing[AB_PATH];
+        int ok = target_installed(t, missing, sizeof(missing));
+        ab_trace("platform: %s%s%s", t->name, ok ? "" : ", not installed: ", ok ? "" : missing);
+        list_files();
+        ab_update();
+        return 0;
+    }
+    ab_trace("platform: no %s", name);
+    return -1;
+}
+
+static void PlatformChange(AxControl *s, void *d)
+{
+    (void)s, (void)d;
+    static int busy;                        /* (in case setting the index reports a change too) */
+    if (busy)
+        return;
+    busy = 1;
+    ab_set_platform(ab_target()->name);
+    busy = 0;
 }
 
 int ab_close_project(void)
@@ -216,6 +295,7 @@ int ab_open_project(const char *path)
         return -1;
     }
     ab_project = p;
+    platform_from_project();
     list_files();
     ab_trace("project: %s, %d files", p->name, p->nfiles);
     intel_project(p);                       /* clangd for it, before its files open */
@@ -533,6 +613,8 @@ static void command_held(const char *n)
             editor_open(ab_project->path);
     } else if (!strcmp(n, "Build") || !strcmp(n, "BuildAll"))
         build_start(0);
+    else if (!strcmp(n, "BuildPlatforms"))
+        build_platforms();
     else if (!strcmp(n, "Run")) {
         if (debug_paused())
             debug_continue();               /* (F9 while stopped: on) */
@@ -669,6 +751,7 @@ static void menus(void)
     item(m, "Sep10", "-", NULL);
     ax_set_image_index(item(m, "Build", "&Make", "Ctrl+F9"), IC_BUILD);
     item(m, "BuildAll", "&Build", "Shift+F9");
+    item(m, "BuildPlatforms", "Build All &Platforms", NULL);
     m = menu(MainMenu1, "RunMenu", "&Run");
     ax_set_image_index(item(m, "Run", "&Run", "F9"), IC_RUN);
     item(m, "RunNoDebug", "Run &Without Debugging", "Shift+Ctrl+F9");
@@ -762,9 +845,10 @@ int main(int argc, char **argv)
     tool("TSep3", -1);
     Platform = ax_create(AX_COMBOBOX, ToolBar, "Platform");
     ax_set_style(Platform, AX_CSDROPDOWNLIST);
-    ax_set_width(Platform, 150);
-    ax_set_items_text(Platform, "Windows 64-bit");
+    ax_set_width(Platform, 230);
+    platform_list();
     ax_set_item_index(Platform, 0);
+    ax_on_change(Platform, PlatformChange, NULL);
     Config = ax_create(AX_COMBOBOX, ToolBar, "Config");
     ax_set_style(Config, AX_CSDROPDOWNLIST);
     ax_set_width(Config, 100);
