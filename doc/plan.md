@@ -206,8 +206,9 @@ CoreGraphics, CoreText have none: FPC brings its own Pascal declarations). So: p
 link with our clang 23 and lld (`ld.lld -flavor darwin`; untried); a Cocoa shell (AES-X's A9) cannot be compiled from
 them alone; i386 needs the 10.13 SDK and their ld64 (lld has no i386 Mach-O), and runs only up to macOS 10.14. Apple's
 Xcode and SDKs Agreement (EA2002) allows the SDK only "on Apple-branded computers" and forbids redistributing it;
-fpcupdeluxe's pages say nothing about that. Bundling these in AESBuilder's zip would redistribute Apple's SDK: the
-user decides; the plan's B9h (build on the user's Mac) stays the default.
+fpcupdeluxe's pages say nothing about that. Bundling these in AESBuilder's zip would redistribute Apple's SDK.
+**The user, 2026-12-09: "Leave cross compiling MacOS for now"** -- no macOS target in B9 until the user takes it up
+again (then B9h, or these packages, as the user decides).
 
 **Size.** B8's zip is about 400 MB. Emscripten adds about 1 GB, and each sysroot 100 to 300 MB, so the zip may come
 to 3 to 4 GB. Trimming the sysroots (no docs, no static libraries we never link) is part of B9g.
