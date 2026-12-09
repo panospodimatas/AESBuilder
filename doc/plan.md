@@ -32,7 +32,7 @@ the web as AES-X's shells arrive (its phases A7 to A10).
 | B6 | The debugger: lldb-dap (breakpoints, stepping, locals, call stack), from NappBuilder's `dap.c`, `debug.c` | as NappBuilder's |
 | B7 | More languages on the same forms: C++ (C++Builder's classes, after AESXCL's A4), Pascal and Basic (after A5) | each language's form runs |
 | B8 | The bundle: AESBuilder, the SDK and a trimmed llvm-mingw in one folder, as NappBuilder's `make-dist` | runs on a PC with no compiler |
-| B9 | The other systems, following AES-X's shells (GemX A7, Linux and BSD A8, macOS A9, the web A10) | the same tests pass there |
+| B9 | Cross-compiling from Windows for GemX, Linux, FreeBSD and the web on every CPU they have (macOS later), Run on the target over SSH, and one zip with everything (see "B9" below) | the all-targets zip, unzipped anywhere, builds every target and runs each where there is a machine for it |
 
 ## Progress
 
@@ -130,6 +130,53 @@ the web as AES-X's shells arrive (its phases A7 to A10).
 - **B8** done 2026-12-03 (branch `b8`): `tools\make-dist.ps1` makes the bundle (`D:\claudelocal\dist\AESBuilder`, 403 MB, 5,473 files; `-Zip` also a zip): `AESBuilder.exe` and `fonts\`, `sdk\` (the AESXCL SDK: C, C++, gxBasic, gxPascal; its wrappers' default llvm-mingw rewritten to the bundle's `%~dp0..\..\llvm`), `llvm\` (llvm-mingw for x64 Windows only, mirrored without the arm64, armv7, arm64ec and i686 targets, busybox, python, the Linux compiler-rt and the tools AESBuilder never runs: 715 MB to about 370), `README.txt`. AESBuilder finds `sdk\` and `llvm\` beside itself and gives what it starts `AESXCL_LLVM` (its first trace line says which it uses). `tests\dist.ps1`: with PATH only Windows's folders and no `AESXCL_*`, the bundle names no folder of the machine it was made on, uses its own SDK and llvm, and passes all of `test.ps1` (`test.ps1 -Exe`). Not yet: a run on a second PC; an installer or a signed zip.
 - **A6 properties** (2026-12-03, branch `a6`, on AESXCL A6b/A6c, a3 c368b99): the designer and the Object Inspector have Color, Font.Color, Font.Height, Font.Name, Font.Size, Font.Style, ParentColor and ParentFont on every control and the form, TextHint on edits, combo boxes and memos, WordWrap on labels, Alignment on edits. They are `member` properties (dclass.h): set by name through AESXCL's `ax_member_set` on the designer's controls (the form's on its surface) and in a C form's generated code; a colour is a `cl` name or `$00BBGGRR` (an editable drop-down; anything else refused); an own Font writes `ParentFont = False`, and ParentFont = True drops the Font.* lines, as Delphi does. Test designer-fonts. AESXCL's depth fix (c368b99) brings a container's children into the designer. A form's own Color shows since AESXCL bb87115 (clInfoBk had no AESXCL name); the crash seen once after Alt+F12 was likely a paint box freed in its own paint, fixed in the same commit.
 - **Pause while starting** (2026-12-09, branch `a6`, on the new PC): lldb-dap refuses `pause` ("Process is not running.") until the launch is configured, and starting a program took over 4 s there, so `debug-pause` failed now and then and a Pause soon after Run did nothing. `debug.c` holds such a Pause until `configurationDone` is answered and asks again (up to 10 times, ~200 ms apart) when one is refused while running. Test debug-pause-early (Pause right after the build). All 50 tests pass.
+
+## B9: cross-compiling (planned 2026-12-09)
+
+The user, 2026-12-09: "make AESBuilder for windows with cross compiling support for GemX, Linux and BSD, macOS and
+the web. For x64, x32, arm32, arm64 for every platform", and "At the end we will make a zip that contains
+everything, program, compilers etc. If I unzip it in a folder I can run AESBuilder with no path problems, compile
+and cross-compile for all targets". AESBuilder itself stays a Windows x64 program.
+
+**Decisions (the user, 2026-12-09):**
+- AESXCL for each platform and CPU (its libraries, and gxBasic's and gxPascal's run times) is **AES-X's work**, done by
+  the AES-X session; AESBuilder adds the targets, the toolchains, the sysroots, Run on the target and the zip, and takes
+  each platform as AES-X delivers it.
+- Linux and FreeBSD sysroots come from **the distributions' own packages**, downloaded and unpacked on Windows (each
+  download listed with its name and size for the user's yes first).
+- **macOS later**, after AES-X's A9 (a Cocoa shell); then x64 and arm64 only.
+- **Build, then Run on the target over SSH**; debugging on the target later (Windows keeps its debugger).
+
+**The targets.** One clang (llvm-mingw's 23.1.4: x86, ARM and AArch64 for every system, `ld.lld`) for all but the web,
+which is Emscripten's.
+
+| Platform | x64 | x32 | arm64 | arm32 | AESXCL today |
+|----------|-----|-----|-------|-------|--------------|
+| Windows (as now) | `x86_64-w64-mingw32` | -- | -- | -- | done |
+| GemX | `x86_64-linux-musl` | `i686-linux-musl` | `aarch64-linux-musl` | `armv6kz-linux-musleabihf` (Pi 1 up) | x64 (`aesxcl-gemx`); the others need AES-X; GemX's i686 sysroot needs GemX's X19 |
+| Linux (Debian 12, glibc 2.36 and up) | `x86_64-linux-gnu` | `i686-linux-gnu` | `aarch64-linux-gnu` | `armv7-linux-gnueabihf` | A8 L1 (in a VM, gcc); per-CPU builds need AES-X |
+| FreeBSD 14 | `x86_64-unknown-freebsd14` | `i686-unknown-freebsd14` | `aarch64-unknown-freebsd14` | `armv7-unknown-freebsd14-gnueabihf` | A8 L6, not started |
+| Web | one target, `wasm32-unknown-emscripten`: the browser runs it on any CPU | | | | done (A10) |
+| macOS (later) | `x86_64-apple-macos11` | none (no 32-bit since 2019) | `arm64-apple-macos11` | none | A9, not started |
+
+FreeBSD 15 has no 32-bit x86 any more, so FreeBSD 14 is the base for all four (its programs run on 15); to check
+when the sysroots are fetched. Windows's other CPUs (x86, arm64) would cost little with llvm-mingw but were not asked for.
+
+**Steps.**
+
+| Step | What | Done when |
+|------|------|-----------|
+| B9a | **Targets in a project.** `.axproj` lines `target = gemx-x64` ... and `active = ...`; the Projects tree's Target Platforms node (add, remove, activate, as C++Builder's); the tool bar's platform list; outputs in `<platform>\<cpu>\<Debug or Release>\` (C++Builder's `Win64\Debug`); Build builds the active target, Project > Build All Platforms each. | a project has several targets and builds the one chosen |
+| B9b | **Toolchains.** `targets\<platform>-<cpu>.ini` beside `aesbuilder.exe` (triple, compiler, sysroot, AESXCL's folder, flags, the program's form: `.exe`, GemX's `.PRG` or `.gbx` bundle, an ELF, a web page); a target whose parts are missing shows "not installed" and what is missing. Every path relative to AESBuilder's folder. First with what exists: Windows x64, GemX x64, the web. | a forms program in C, C++, Basic and Pascal builds for GemX x64 and as a web page from AESBuilder |
+| B9c | **Sysroots.** `tools\sysroot.py`: Debian 12's packages for amd64, i386, arm64, armhf (glibc, cairo, freetype, fribidi, fontconfig, X11, Xext and what they need, resolved from Debian's `Packages` lists, checked by sha256) and FreeBSD 14's `base.txz` and `pkg` packages for the four CPUs, unpacked into `sysroots\<platform>-<cpu>`; links made relative. | a plain C program and a cairo + X11 one link for all eight |
+| B9d | **Code help per target.** clangd gets the active target's triple and sysroot (its errors are the target's); gxPascal's `{$IFDEF}` symbols per target (`LINUX`, `FREEBSD`, `GEMX`, `CPUARM`, `CPU32` ...). | switching the target changes what clangd reports |
+| B9e | **Each platform as AES-X delivers it**: GemX x32, arm64, arm32; Linux's four; FreeBSD's four; the generated code and the build per target checked by tests (the program's ELF machine and loader read back). | every target in the table builds the test forms program |
+| B9f | **Run on the target.** Connection profiles (host, port, user, key, remote folder), one a target; Run copies the program with its fonts and language packs over SSH (Windows's OpenSSH `scp`, `ssh`), starts it there, its output in the Messages; Program Reset ends it. Machines: the Debian 12 VM (x64) and VMs for the others (QEMU; Debian's i386, arm64, armhf; FreeBSD), GemX in QEMU (`gxrun`), real ones where the user has them (Pi, Mac mini). The web: a local server and the browser. | the test program runs on each target that has a machine |
+| B9g | **The all-targets zip.** `tools\make-dist.ps1 -Targets all -Zip`: AESBuilder, the SDK with every target's AESXCL, llvm-mingw (no target trimmed that a target needs), Emscripten with its own Node and Python, every sysroot, the target files, OpenSSH's tools if Windows lacks them; no path of the machine it was made on anywhere (the scripts find their folders from where they are). `tests\dist.ps1 -Targets all`: unzipped into a fresh folder whose path has spaces, PATH only Windows's, no `AESXCL_*` or `EMSDK`: `test.ps1` passes and every target builds. | the zip works from any folder on a PC with nothing installed |
+| B9h | **macOS** (after A9): x64 and arm64, built on the user's Mac (Apple's SDK is licensed for Apple hardware only). | -- |
+
+**Size.** B8's zip is about 400 MB. Emscripten adds about 1 GB, and each sysroot 100 to 300 MB, so the zip may come
+to 3 to 4 GB. Trimming the sysroots (no docs, no static libraries we never link) is part of B9g.
 
 The Object Inspector wants a grid and the Structure view a tree view: AESXCL's A3c brings
 `TStringGrid`, `TValueListEditor` and `TTreeView`. Until then B3 uses list boxes and edit fields.
