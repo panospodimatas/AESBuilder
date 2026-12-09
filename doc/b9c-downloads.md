@@ -1,6 +1,12 @@
-# B9c: the sysroots to download (listed 2026-12-09, nothing downloaded yet)
+# B9c: the sysroots' downloads
 
-Every file below needs the user's yes before it is fetched. Names, versions and sizes were read from
+**Downloaded 2026-12-09** (the user: "Yes, download all"): the 140 files below, 208 MB, into
+`D:\claudelocal\sysroots\dl\<cpu>\`, every size as listed; unpacked by `tools\unpack-sysroot.py` into
+`D:\claudelocal\sysroots\<target>\` (FreeBSD's with `--objcopy`: its crt files' debug sections are zlib-compressed,
+which our lld cannot read). A C program (libm, pthread; on Linux also cairo) and a C++ one (iostream, string,
+vector) built against all eight: the right CPU and loader each.
+
+Every file below needed the user's yes before it is fetched. Names, versions and sizes were read from
 Debian's madison and with HTTP HEAD requests on 2026-12-09; a security update may change a version by then.
 
 ## Debian 12 (bookworm): linux-x64 (amd64), linux-x32 (i386), linux-arm64 (arm64), linux-arm32 (armhf)
@@ -78,3 +84,19 @@ All four: 35.2 MB. The packages' own names and sizes are listed from it for a se
 
 Now: Debian 57.7 MB + FreeBSD base 114.4 MB + FreeBSD index 35.2 MB = 207.3 MB in 140 files. Then FreeBSD's GUI
 packages, listed from the index.
+
+## Second list: FreeBSD's GUI packages (from the index; not downloaded yet)
+
+`tools\list-freebsd-gui.py` reads each CPU's index: cairo, freetype2, fribidi, fontconfig, libX11, libXext,
+libXrender and what they need, without Python (glib's scripts' alone: python3xx, py3xx-packaging, mpdecimal,
+readline, 37 MB a CPU). 23 packages a CPU, the same names for all four: brotli, cairo, expat, fontconfig,
+freetype2, fribidi, gettext-runtime, glib, indexinfo, libffi, libiconv, libinotify, libX11, libXau, libxcb,
+libXdmcp, libXext, libXrender, lzo2, pcre2, pixman, png, xorgproto. Each file's URL and size: `tools/sysroots.tsv`
+(set `freebsd-gui`).
+
+| CPU | amd64 | i386 | aarch64 | armv7 |
+|---|--:|--:|--:|--:|
+| size | 20.3 MB | 20.3 MB | 19.8 MB | 19.3 MB |
+
+All four: 79.6 MB in 92 files. The biggest (amd64): glib 10.8 MB, libX11 1.7 MB, pcre2 1.5 MB, freetype2 1.2 MB,
+libxcb 1.1 MB.

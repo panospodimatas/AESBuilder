@@ -198,7 +198,9 @@ when the sysroots are fetched. Windows's other CPUs (x86, arm64) would cost litt
 
 - **B9c's downloads listed** (2026-12-09, nothing fetched): `doc/b9c-downloads.md`, each file's URL and size in
   `tools/sysroots.tsv`. Debian 12 (28 packages a CPU, 57.7 MB for all four), FreeBSD 14.5's base packages (6 a CPU,
-  114.4 MB), FreeBSD's ports index (35.2 MB) for its GUI libraries' names. Waiting for the user's yes.
+  114.4 MB), FreeBSD's ports index (35.2 MB) for its GUI libraries' names. **Downloaded** (the user's yes,
+  2026-12-09) and unpacked into `D:\claudelocal\sysroots\<target>` by `tools\unpack-sysroot.py`; C and C++ build
+  against all eight. FreeBSD's GUI packages (92 files, 79.6 MB) listed from the index, waiting for a yes.
 
 **macOS through fpcupdeluxe's packages (evaluated 2026-12-09, the user asked; nothing downloaded).** For a Windows
 host fpcupdeluxe fetches `Darwin_All_Clang_16.zip` (release `windows_crossbins_all`, 69 MB: Apple's ld64 ported to
