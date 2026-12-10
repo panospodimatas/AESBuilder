@@ -5,7 +5,8 @@
  *    machine's file names others (ssh =, scp =);  BatchMode: a key, never a password asked.  More of the file:
  *    options (more of ssh's and scp's -o ...), vm (a command run first, the machine started by it if it is not
  *    up: targets\gemx-vm.py's, GemX in QEMU), vmstop (run as AESBuilder ends, when vm was), guirun (what a forms
- *    program is started under: GemX's GEM.PRG /X).
+ *    program is started under: GemX's GEM.PRG /X).  A forms program's AESXCL and fonts (the target's guifiles) and
+ *    a C++ one's forms go with it (scp -r): the build put them beside it.
  *  - the web: the page's folder served on this PC (Python's http.server, 127.0.0.1) and the browser opened at it.
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
@@ -95,8 +96,43 @@ void run_stop(void)
     build_message("Program Reset: the connection closed, the program ended with it");
 }
 
-/* the program at <local> (a path on this PC) run on target t's machine */
-int run_remote(const AbTarget *t, const char *local, int gui)
+/* a file, or a folder with all in it, copied into folder <dir> by its name; a file the same size and time there
+ * already is kept.  0, or -1 (something not copied) */
+int run_copy_into(const char *src, const char *dir)
+{
+    char to[AB_PATH];
+    snprintf(to, sizeof(to), "%s\\%s", dir, path_name(src));
+    WIN32_FILE_ATTRIBUTE_DATA a, b;
+    if (!GetFileAttributesExA(src, GetFileExInfoStandard, &a))
+        return -1;
+    if (!(a.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) {
+        if (GetFileAttributesExA(to, GetFileExInfoStandard, &b) && a.nFileSizeLow == b.nFileSizeLow &&
+            a.nFileSizeHigh == b.nFileSizeHigh && !CompareFileTime(&a.ftLastWriteTime, &b.ftLastWriteTime))
+            return 0;
+        return CopyFileA(src, to, FALSE) ? 0 : -1;
+    }
+    CreateDirectoryA(to, NULL);
+    char pat[AB_PATH], sub[AB_PATH];
+    snprintf(pat, sizeof(pat), "%s\\*", src);
+    WIN32_FIND_DATAA fd;
+    HANDLE h = FindFirstFileA(pat, &fd);
+    if (h == INVALID_HANDLE_VALUE)
+        return 0;
+    int r = 0;
+    do {
+        if (!strcmp(fd.cFileName, ".") || !strcmp(fd.cFileName, ".."))
+            continue;
+        snprintf(sub, sizeof(sub), "%s\\%s", src, fd.cFileName);
+        if (run_copy_into(sub, to))
+            r = -1;
+    } while (FindNextFileA(h, &fd));
+    FindClose(h);
+    return r;
+}
+
+/* the program at <local> (a path on this PC) run on target t's machine; <send>: more files and folders (quoted
+ * paths, each after a space) copied beside it first -- a forms program's AESXCL, fonts, C++ forms */
+int run_remote(const AbTarget *t, const char *local, int gui, const char *send)
 {
     char host[256], user[128], port[16], key[AB_PATH], dir[AB_PATH], display[64], ssh[AB_PATH], scp[AB_PATH];
     char options[512], vm[1024], guirun[256];
@@ -149,11 +185,14 @@ int run_remote(const AbTarget *t, const char *local, int gui)
         target_get(t, "vmstop", g_vmstop, sizeof(g_vmstop));
     }
     /* one cmd.exe: the folder made, the program copied, then run (a terminal: -tt, so it ends with the session) */
-    char cmd[AB_PATH * 8];
+    char cmd[AB_PATH * 12];
+    if (!send)
+        send = "";
     snprintf(cmd, sizeof(cmd),
-             "cmd.exe /d /s /c \"%s%s %s %s \"mkdir -p '%s'\" && %s %s \"%s\" \"%s:%s/\" && "
+             "cmd.exe /d /s /c \"%s%s %s %s \"mkdir -p '%s'\" && %s %s%s \"%s\"%s \"%s:%s/\" && "
              "%s -tt %s %s \"cd '%s' && chmod +x './%s' && %s'./%s'\"\"",
-             first, ssh, opt, dest, dir, scp, sopt, local, dest, dir, ssh, opt, dest, dir, prog, envs, prog);
+             first, ssh, opt, dest, dir, scp, send[0] ? "-r " : "", sopt, local, send, dest, dir, ssh, opt, dest, dir,
+             prog, envs, prog);
     if (getenv("AESB_TRACE_CMD"))
         ab_trace("command: %s", cmd);
     timer();

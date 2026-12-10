@@ -11,7 +11,8 @@ param(
     [string]$Aesx = 'D:\claudelocal\wt\AES-X',                  # AES-X: web\ (its web tools, A10), aesxcl\ (headers)
     [string]$WebTop = 'D:\claudelocal\aesxcl-web',              # their output: out\lib, out\src
     [string]$Emsdk = 'D:\claudelocal\emsdk',
-    [string]$Sysroots = 'D:\claudelocal\sysroots'               # B9c's: linux-x64 ... freebsd-arm32 (tools\unpack-sysroot.py)
+    [string]$Sysroots = 'D:\claudelocal\sysroots',              # B9c's: linux-x64 ... freebsd-arm32 (tools\unpack-sysroot.py)
+    [string]$AesxclSdk = 'D:\claudelocal\aesxcl-sdk'            # AES-X's AESXCL for them (linux\cross.py): targets\NAME, sysroot-extra\NAME
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
@@ -54,5 +55,13 @@ foreach ($name in 'linux-x64', 'linux-x32', 'linux-arm64', 'linux-arm32', 'freeb
     $d = Join-Path $targets $name
     New-Item -ItemType Directory -Force $d | Out-Null
     Set-Junction "$d\sysroot" "$Sysroots\$name"
+    # AESXCL for it (A8 L7, AES-X's linux\cross.py): include\aesxcl, lib\libaesxcl.so, fonts\ copied; extra\ (its
+    # sysroot-extra\NAME: what the sysroot lacks for AESXCL) a junction
+    $x = Join-Path $AesxclSdk "targets\$name"
+    foreach ($sub in 'include', 'lib', 'fonts') {
+        if (Test-Path "$d\$sub") { Remove-Item "$d\$sub" -Recurse -Force }
+        if (Test-Path "$x\$sub") { Copy-Item "$x\$sub" "$d\$sub" -Recurse }
+    }
+    Set-Junction "$d\extra" "$AesxclSdk\sysroot-extra\$name"
 }
-Write-Host "linux, freebsd: sysroot -> $Sysroots\NAME"
+Write-Host "linux, freebsd: sysroot -> $Sysroots\NAME, AESXCL from $AesxclSdk\targets\NAME, extra -> $AesxclSdk\sysroot-extra\NAME"

@@ -30,11 +30,13 @@ static AbProc *g_proc;
 static int g_then_run, g_errors, g_warnings, g_first_error;
 static int g_check;                         /* a Pascal program checked for a target, not built (B9d: no run time) */
 static int uses_aesxcl(void);
+static int is_form_file(const char *p);
 static const AbTarget *g_target;            /* the build's target (B9); Windows 64-bit's kind is "windows" */
 static char g_queue[17][64];                /* Build All Platforms: the targets still to build */
 static int g_nq, g_iq, g_qfailed;
 static void start(const AbTarget *t, int then_run);
 static char g_dir[AB_PATH], g_output[AB_PATH], g_part[4096];
+static char g_send[AB_PATH * 8];            /* what Run sends with a forms program (beside()): quoted paths */
 static size_t g_npart;
 static clock_t g_t0;
 
@@ -172,6 +174,47 @@ static void run_program(void)
     ab_status("Running");
 }
 
+/* a forms program built for another platform: what it needs on the machine copied beside it -- the target's
+ * guifiles (Linux's and FreeBSD's AESXCL, libaesxcl.so found by rpath $ORIGIN, and fonts\, which AESXCL reads from
+ * the working folder) and, for C++, the project's forms (LoadForm reads them at run time); g_send: those, for Run */
+static int beside_one(const char *src, const char *dir, size_t *k)
+{
+    char m[AB_PATH + 64];
+    if (run_copy_into(src, dir)) {
+        snprintf(m, sizeof(m), "%s could not be copied beside the program", src);
+        add(m, NULL, 0, 0, -1);
+    }
+    *k += (size_t)snprintf(g_send + *k, sizeof(g_send) - *k, " \"%s\\%s\"", dir, path_name(src));
+    return 1;
+}
+
+static void beside(void)
+{
+    char files[AB_PATH * 4], dir[AB_PATH], file[AB_PATH];
+    size_t k = 0;
+    int n = 0;
+    g_send[0] = 0;
+    snprintf(dir, sizeof(dir), "%s\\%s", g_dir, g_output);
+    *(char *)path_name(dir) = 0;
+    dir[strlen(dir) - 1] = 0;               /* (the program's folder) */
+    target_get(g_target, "guifiles", files, sizeof(files));
+    for (char *p = strtok(files, ";"); p; p = strtok(NULL, ";")) {      /* ("a; b") */
+        while (*p == ' ')
+            p++;
+        for (char *e = p + strlen(p); e > p && e[-1] == ' ';)
+            *--e = 0;
+        if (*p)
+            n += beside_one(p, dir, &k);
+    }
+    if (project_is_cpp(ab_project))
+        for (int i = 0; i < ab_project->nfiles; i++) {
+            project_file(ab_project, i, file, sizeof(file));
+            if (is_form_file(file))
+                n += beside_one(file, dir, &k);
+        }
+    ab_trace("build: %d beside the program", n);
+}
+
 static void finished(int code)
 {
     if (g_npart) {
@@ -195,6 +238,8 @@ static void finished(int code)
         snprintf(t, sizeof(t), "Build succeeded: %s (%d warnings, %.1f s)", g_output, g_warnings, secs);
         add(t, NULL, 0, 0, -1);
         ab_trace("build: ok, %d warnings", g_warnings);
+        if (cross && strcmp(g_target->kind, "web") && uses_aesxcl())
+            beside();
         ab_status("Built");
         if (g_then_run && cross) {          /* (B9f: on the target's machine over SSH, or the web page served) */
             char prog[AB_PATH];
@@ -211,7 +256,7 @@ static void finished(int code)
                     *s = 0;                 /* (index.html's folder) */
                 run_web(g_target, prog);
             } else {
-                run_remote(g_target, prog, uses_aesxcl());
+                run_remote(g_target, prog, uses_aesxcl(), g_send);
             }
         } else if (g_then_run == 2) {
             char exe[AB_PATH];
@@ -703,6 +748,7 @@ static void start(const AbTarget *t, int then_run)
     g_then_run = then_run;
     g_target = t;
     g_check = 0;
+    g_send[0] = 0;
     char cmd[16384], file[AB_PATH], cc[AB_PATH];
     if (!t) {
         add("No such target platform.", NULL, 0, 0, -1);

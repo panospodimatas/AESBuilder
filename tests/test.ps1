@@ -543,12 +543,34 @@ if (Test-Path "$tg\linux-x64\sysroot\usr\include\stdio.h") {
         "platform:freebsd-x32;cmd:Build;waitbuild;platform:windows-x64;cmd:Build;waitbuild;quit") @(
         'build: Pascal checked for linux-x64, 0 warnings', 'build: failed, 1 errors, 0 warnings', 'goto: Hello.dpr 5:3',
         'build: failed, 1 errors, 0 warnings', 'goto: Hello.dpr 8:3', 'build: started Hello.exe', 'build: ok, 0 warnings', 'ended')
+    # forms programs (B9e): AESXCL for each target (AES-X's, A8 L7) -- a C one and a C++Builder one (its forms read
+    # at run time) built for all eight: its CPU and loader, libaesxcl.so needed and found by rpath $ORIGIN, and
+    # beside it what Run sends with it (libaesxcl.so, fonts\, C++'s forms)
+    $formsOk = Test-Path "$tg\linux-x64\lib\libaesxcl.so"
+    if ($formsOk) {
+        foreach ($k in @(@('b9-forms', ''), @('b9-forms-cpp', '|c++'))) {
+            $p = $k[0]
+            Remove-Item "$t\$p" -Recurse -Force -ErrorAction SilentlyContinue
+            $s = "newproject:$t\$p|Hello$($k[1])"; $want = @()
+            foreach ($n in $elf.Keys) { $s += ";platform:$n;cmd:Build;waitbuild"; $want += "build: started $n\Debug\Hello"; $want += 'build: ok, 0 warnings' }
+            Invoke-Case "forms-$p" "$s;quit" ($want + '~beside the program' + 'ended') -timeout 300000
+            $bad = @(foreach ($n in $elf.Keys) {
+                $d = "$t\$p\$n\Debug"; $e = Get-Elf "$d\Hello"
+                if ($e -ne $elf[$n]) { "${n}: $e" }
+                $txt = if (Test-Path "$d\Hello") { [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes("$d\Hello")) } else { '' }
+                if (-not $txt.Contains('libaesxcl.so') -or -not $txt.Contains('$ORIGIN')) { "${n}: no libaesxcl.so or `$ORIGIN" }
+                if (-not (Test-Path "$d\libaesxcl.so") -or -not (Test-Path "$d\fonts\NOTOSANS.TTF")) { "${n}: nothing beside it" }
+                if ($p -eq 'b9-forms-cpp' -and -not (Get-ChildItem "$d\*.?fm" -ErrorAction SilentlyContinue)) { "${n}: no form beside it" }
+            })
+            if (-not $bad) { Write-Host "PASS forms-$p-elf" } else { Write-Host "FAIL forms-$p-elf: $($bad -join ', ')"; $failed++ }
+        }
+    }
     # Run on the target (B9f): a machine in targets\NAME.remote; ssh and scp here stand-ins that log what they are
     # asked (a test folder of targets: AESB_TARGETS); the program's output in the Messages, its exit code; Program
     # Reset ends a program still running (with what its ssh started); a target with no machine says how to name one
     $r = Join-Path $t 'b9-remote'
     if (Test-Path $r) { Get-ChildItem $r -File | Remove-Item -Force } else { New-Item -ItemType Directory $r | Out-Null }
-    (Get-Content "$tg\linux-x64.ini" -Raw).Replace('sysroot = ${here}\sysroot', "sysroot = $tg\linux-x64\sysroot") |
+    (Get-Content "$tg\linux-x64.ini" -Raw).Replace('${here}', "$tg\linux-x64") |
         Set-Content "$r\linux-x64.ini" -NoNewline -Encoding ascii
     Set-Content "$r\ssh.cmd" ("@echo off`r`necho ssh %*>>`"%~dp0calls.log`"`r`necho %* | findstr /c:chmod >nul || exit /b 0`r`n" +
         "echo hello from the target`r`nif exist `"%~dp0long`" (echo still running& ping -n 30 127.0.0.1 >nul)`r`nexit /b 3`r`n") -NoNewline -Encoding ascii
@@ -571,13 +593,24 @@ if (Test-Path "$tg\linux-x64\sysroot\usr\include\stdio.h") {
     Invoke-Case 'run-reset' "open:$pr\Hello.axproj;platform:linux-x64;cmd:RunNoDebug;waitbuild;wait:2500;cmd:Stop;wait:1500;quit" @(
         'remote: still running', 'run: reset', 'run: ended, 1', 'ended')
     Remove-Item "$r\long"
+    if ($formsOk) {     # a forms program: AESXCL's library and fonts sent with it (scp -r)
+        Remove-Item "$r\calls.log" -ErrorAction SilentlyContinue
+        Invoke-Case 'run-remote-forms' "open:$t\b9-forms\Hello.axproj;platform:linux-x64;cmd:RunNoDebug;waitbuild;wait:3000;quit" @(
+            'build: ok, 0 warnings', 'build: 2 beside the program', 'run: Hello on linux-x64, pi@10.0.0.9', 'run: ended, 3', 'ended')
+        $c = @(Get-Content "$r\calls.log")
+        $d = "$t\b9-forms\linux-x64\Debug"
+        $want = "scp -r -o BatchMode=yes -o ConnectTimeout=15 -P 2222 -i `"C:\keys\id test`" `"$d\Hello`" `"$d\libaesxcl.so`" `"$d\fonts`" `"pi@10.0.0.9:ab test/`""
+        if ($c.Count -eq 3 -and $c[1] -eq $want) { Write-Host 'PASS run-remote-forms-commands' } else { Write-Host "FAIL run-remote-forms-commands: [$($c -join '|')]"; $failed++ }
+    }
     $env:AESB_TARGETS = $null
     Invoke-Case 'run-no-machine' "open:$pr\Hello.axproj;platform:freebsd-arm64;cmd:RunNoDebug;waitbuild;quit" @(
         'build: ok, 0 warnings', 'run: no machine for freebsd-arm64', 'ended')
-    # a forms program for a target without AESXCL yet: said so, nothing run
-    Remove-Item "$t\b9-forms" -Recurse -Force -ErrorAction SilentlyContinue
-    Invoke-Case 'linux-forms' "newproject:$t\b9-forms|Hello;platform:linux-x64;cmd:Build;quit" @(
-        'platform: linux-x64', 'build: no AESXCL for linux-x64', 'ended')
+    # a forms program for a target without AESXCL: said so, nothing run (one without it staged)
+    if (-not $formsOk) {
+        Remove-Item "$t\b9-forms" -Recurse -Force -ErrorAction SilentlyContinue
+        Invoke-Case 'linux-forms' "newproject:$t\b9-forms|Hello;platform:linux-x64;cmd:Build;quit" @(
+            'platform: linux-x64', 'build: no AESXCL for linux-x64', 'ended')
+    }
 } else { Write-Host 'SKIP linux, freebsd (no out\targets\linux-x64\sysroot: tools\stage-targets.ps1)' }
 
 # Run on GemX in QEMU (B9f): this PC's machine (out\targets\gemx-x64.remote, as targets\gemx-x64.remote.example:

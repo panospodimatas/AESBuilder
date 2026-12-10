@@ -201,7 +201,8 @@ void debug_quit(void);
 void debug_expand(const char *name);       /* (tests) a local variable opened */
 void build_message(const char *line);       /* a line in the Messages */
 /* run.c: Run on another platform (B9f) -- over SSH on the target's machine (targets\NAME.remote), the web served */
-int run_remote(const AbTarget *t, const char *local, int gui);
+int run_remote(const AbTarget *t, const char *local, int gui, const char *send);    /* send: more to copy beside it */
+int run_copy_into(const char *src, const char *dir);    /* a file or a folder copied into dir (unchanged ones kept) */
 int run_web(const AbTarget *t, const char *dir);
 int run_active(void);                       /* a program running on a target's machine */
 void run_stop(void);                        /* Program Reset: that one ended */

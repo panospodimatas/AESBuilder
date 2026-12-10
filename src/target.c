@@ -7,6 +7,9 @@
  *     cc = "${llvm}\bin\clang.exe"
  *     cflags = --target=${triple} --sysroot="${here}\sysroot" ...
  *     needs = ${here}\lib\libaesxcl.so; ${here}\sysroot\usr\lib\crt1.o      (what must be there: else "not installed")
+ * and for a forms program (AESXCL): guicflags, guilibs (added to the build), guineeds (what must be there: else
+ * "AESXCL is not there"), guifiles (copied beside the program by a build and sent with it by Run: Linux's and
+ * FreeBSD's libaesxcl.so, found by rpath $ORIGIN, and fonts\); pascal (gxPascal's {$IFDEF} names for it).
  * A value's ${key} is another key's value, or: here (the target's folder), targets (their folder), llvm, sdk,
  * python (the bundle's python\python.exe, else py), name (the target's), system (Windows's folder).  No path of the
  * machine AESBuilder was built on is in them: AESBuilder's folder is the only root (AESB_TARGETS names another, for

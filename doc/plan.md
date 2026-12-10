@@ -281,6 +281,23 @@ when the sysroots are fetched. Windows's other CPUs (x86, arm64) would cost litt
   ("GEM: the AES's server ...", its form's caption and Greek text back, "GEM: ended", exit code 0), the machine
   stopped at the end (gemx-qemu-stopped).
 
+- **B9e, forms programs on Linux and FreeBSD** (2026-12-10, once AES-X's A8 L7 made AESXCL for all eight with
+  `linux\cross.py`): `tools\stage-targets.ps1` copies `D:\claudelocal\aesxcl-sdk\targets\NAME`'s `include\aesxcl`,
+  `lib\libaesxcl.so` and `fonts\` into `out\targets\NAME` and makes `extra\` a junction to its
+  `sysroot-extra\NAME` (what the sysroot lacks for AESXCL: Debian's GUI libraries -- cairo, X11, freetype, fribidi
+  and theirs -- for Linux; C11 threads and FreeBSD 15.1's libc++ headers for FreeBSD, 7-13 MB each);
+  `tools\make-dist.ps1 -Targets all` copies the same. The target files: `guilibs` adds `-Wl,-rpath,$ORIGIN` and
+  `-rpath-link` to `extra\`'s libraries; `guineeds` also wants `fonts\NOTOSANS.TTF`; new key `guifiles`
+  (`lib\libaesxcl.so; fonts`): after a forms build for an ELF target AESBuilder copies them beside the program
+  (unchanged files kept), and for C++ the project's forms too (`LoadForm` reads them from the working folder);
+  Run sends them with it (`scp -r`, the program first). FreeBSD's C++ (console too) is compiled against
+  `extra\usr\include\c++\v1`, LLVM 19's libc++ headers, as AES-X's own: FreeBSD 15.1's `libc++.so.1` lacks
+  symbols newer headers ask for (`needs` checks they are there). Tests forms-b9-forms and forms-b9-forms-cpp: a C
+  and a C++Builder forms project built for all eight, each ELF's CPU and loader, `libaesxcl.so` needed with
+  `$ORIGIN`, the library, fonts and (C++) the form beside it; run-remote-forms-commands: scp sends them. Not
+  done: running them on real Linux and FreeBSD machines (AES-X's own tests ran its programs there, the same way:
+  the library beside the program, `fonts\` in its working folder); linux-forms (no AESXCL: said so) runs only where
+  AESXCL is not staged.
 **macOS through fpcupdeluxe's packages (evaluated 2026-12-09, the user asked; nothing downloaded).** For a Windows
 host fpcupdeluxe fetches `Darwin_All_Clang_16.zip` (release `windows_crossbins_all`, 69 MB: Apple's ld64 ported to
 Windows with libtapi, clang 16, `dsymutil`, `strip`; no `lipo`, `ar`, `install_name_tool`, `codesign`) and

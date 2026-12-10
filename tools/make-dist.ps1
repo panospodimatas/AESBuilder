@@ -15,6 +15,7 @@
 #     targets\NAME.ini              every target's file (a machine's NAME.remote is this PC's own: never bundled)
 #     targets\gemx-x64\             AESXCL's headers and libraries for GemX x64; sysroot\ (GemX's, headers and libraries)
 #     targets\linux-*, freebsd-*\   sysroot\: B9c's, only what a compiler reads (include, lib; usr\local's for FreeBSD)
+#                                   include\aesxcl, lib\, fonts\, extra\: AESXCL for it (AES-X's, A8 L7)
 #     targets\web\                  aesx\ (AES-X's web\ and aesxcl\), top\ (its web libraries, sources, fonts and deps),
 #                                   emsdk\ (Emscripten with its own Node and Python: its .emscripten uses $CFGDIR)
 #     python\                       Emscripten's Python, also AESBuilder's ${python} (the web page's server, B9f)
@@ -78,6 +79,13 @@ if ($Targets -eq 'all') {
     }
     foreach ($n in 'freebsd-x64', 'freebsd-x32', 'freebsd-arm64', 'freebsd-arm32') {
         Copy-Sysroot "$tg\$n\sysroot" "$Dest\targets\$n\sysroot" @('lib', 'usr\include', 'usr\lib', 'usr\local\include', 'usr\local\lib')
+    }
+    # AESXCL for each (A8 L7): include\aesxcl, lib\libaesxcl.so, fonts\, extra\ (the sysroot-extra it was built with)
+    foreach ($n in 'linux-x64', 'linux-x32', 'linux-arm64', 'linux-arm32', 'freebsd-x64', 'freebsd-x32', 'freebsd-arm64', 'freebsd-arm32') {
+        foreach ($sub in 'include', 'lib', 'fonts', 'extra') {
+            if (Test-Path "$tg\$n\$sub") { Copy-Mirror "$tg\$n\$sub" "$Dest\targets\$n\$sub" }
+            elseif (Test-Path "$Dest\targets\$n\$sub") { Remove-Item "$Dest\targets\$n\$sub" -Recurse -Force }
+        }
     }
     $g = "$Dest\targets\gemx-x64"
     Copy-Mirror "$tg\gemx-x64\include" "$g\include"
