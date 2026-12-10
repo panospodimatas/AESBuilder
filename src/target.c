@@ -15,6 +15,9 @@
  *     host = 192.168.1.20        user = pi        port = 22        key = C:\Users\me\.ssh\id_ed25519
  *     dir = aesbuilder           (the remote folder, from its home)      display = :0   (X11, a forms program's)
  *     ssh = ..., scp = ...       (Windows's OpenSSH by default: ${system}\System32\OpenSSH\ssh.exe)
+ *     options = -o ...           (more of ssh's and scp's)               guirun = ...   (a forms program run under it)
+ *     vm = ..., vmstop = ...     (a machine on this PC: started before Run if it is not up, stopped as AESBuilder
+ *                                 ends -- targets\gemx-vm.py, GemX in QEMU; see targets\gemx-x64.remote.example)
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 #include <stdio.h>

@@ -67,7 +67,7 @@ if ($Targets -eq 'all') {
     Write-Host 'the targets' -ForegroundColor Cyan
     New-Item -ItemType Directory -Force "$Dest\targets" | Out-Null
     Get-ChildItem "$Dest\targets\*.remote" -ErrorAction SilentlyContinue | Remove-Item -Force
-    Copy-Item "$Root\targets\*.ini" "$Dest\targets" -Force
+    Copy-Item "$Root\targets\*.ini", "$Root\targets\*.py", "$Root\targets\*.example" "$Dest\targets" -Force
     # a sysroot: only the folders a compiler and a linker read (robocopy follows the build tree's junctions)
     function Copy-Sysroot([string] $from, [string] $to, [string[]] $keep) {
         if (Test-Path $to) { Remove-Item $to -Recurse -Force }

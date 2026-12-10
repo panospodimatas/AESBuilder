@@ -2,7 +2,10 @@
  *  - an ELF target with a machine (targets\NAME.remote: host, user, port, key, dir, display): the program copied
  *    there with scp, started there with ssh (a terminal asked for: the program ends when the connection does), its
  *    output in the Messages as it comes; Program Reset ends it.  ssh and scp are Windows's own OpenSSH unless the
- *    machine's file names others (ssh =, scp =);  BatchMode: a key, never a password asked.
+ *    machine's file names others (ssh =, scp =);  BatchMode: a key, never a password asked.  More of the file:
+ *    options (more of ssh's and scp's -o ...), vm (a command run first, the machine started by it if it is not
+ *    up: targets\gemx-vm.py's, GemX in QEMU), vmstop (run as AESBuilder ends, when vm was), guirun (what a forms
+ *    program is started under: GemX's GEM.PRG /X).
  *  - the web: the page's folder served on this PC (Python's http.server, 127.0.0.1) and the browser opened at it.
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
@@ -17,6 +20,7 @@ static AbProc *g_serve;                     /* the web page's server */
 static AxControl *g_timer;
 static char g_title[64], g_part[1024];
 static int g_npart;
+static char g_vmstop[1024];                  /* the machine Run started: its stop, at the end */
 
 static void line_out(const char *s)
 {
@@ -92,9 +96,10 @@ void run_stop(void)
 }
 
 /* the program at <local> (a path on this PC) run on target t's machine */
-int run_remote(const AbTarget *t, const char *local)
+int run_remote(const AbTarget *t, const char *local, int gui)
 {
     char host[256], user[128], port[16], key[AB_PATH], dir[AB_PATH], display[64], ssh[AB_PATH], scp[AB_PATH];
+    char options[512], vm[1024], guirun[256];
     target_get(t, "host", host, sizeof(host));
     if (!host[0]) {
         char m[AB_PATH * 2];
@@ -116,6 +121,9 @@ int run_remote(const AbTarget *t, const char *local)
     target_get(t, "display", display, sizeof(display));
     target_get(t, "ssh", ssh, sizeof(ssh));
     target_get(t, "scp", scp, sizeof(scp));
+    target_get(t, "options", options, sizeof(options));
+    target_get(t, "vm", vm, sizeof(vm));
+    target_get(t, "guirun", guirun, sizeof(guirun));
     const char *sysroot = getenv("SystemRoot");
     if (!ssh[0])
         snprintf(ssh, sizeof(ssh), "\"%s\\System32\\OpenSSH\\ssh.exe\"", sysroot ? sysroot : "C:\\Windows");
@@ -123,22 +131,29 @@ int run_remote(const AbTarget *t, const char *local)
         snprintf(scp, sizeof(scp), "\"%s\\System32\\OpenSSH\\scp.exe\"", sysroot ? sysroot : "C:\\Windows");
     if (!dir[0])
         snprintf(dir, sizeof(dir), "aesbuilder");
-    char dest[400], opt[AB_PATH + 128], sopt[AB_PATH + 128];
+    char dest[400], opt[AB_PATH + 700], sopt[AB_PATH + 700];
     snprintf(dest, sizeof(dest), "%s%s%s", user, user[0] ? "@" : "", host);
-    snprintf(opt, sizeof(opt), "-o BatchMode=yes -o ConnectTimeout=15%s%s%s%s%s", port[0] ? " -p " : "", port,
-             key[0] ? " -i \"" : "", key, key[0] ? "\"" : "");
-    snprintf(sopt, sizeof(sopt), "-o BatchMode=yes -o ConnectTimeout=15%s%s%s%s%s", port[0] ? " -P " : "", port,
-             key[0] ? " -i \"" : "", key, key[0] ? "\"" : "");
+    snprintf(opt, sizeof(opt), "-o BatchMode=yes -o ConnectTimeout=15%s%s%s%s%s%s%s", options[0] ? " " : "", options,
+             port[0] ? " -p " : "", port, key[0] ? " -i \"" : "", key, key[0] ? "\"" : "");
+    snprintf(sopt, sizeof(sopt), "-o BatchMode=yes -o ConnectTimeout=15%s%s%s%s%s%s%s", options[0] ? " " : "", options,
+             port[0] ? " -P " : "", port, key[0] ? " -i \"" : "", key, key[0] ? "\"" : "");
     const char *prog = strrchr(local, '\\') ? strrchr(local, '\\') + 1 : local;
-    char envs[128] = "";
+    char envs[400] = "";
     if (display[0])
         snprintf(envs, sizeof(envs), "DISPLAY=%s ", display);
+    if (gui && guirun[0])                   /* (GemX: GEM.PRG /X ./PROG -- GEM for the program, ended with it) */
+        snprintf(envs + strlen(envs), sizeof(envs) - strlen(envs), "%s ", guirun);
+    char first[1100] = "";
+    if (vm[0]) {                            /* (the machine started first, if it is not up) */
+        snprintf(first, sizeof(first), "%s && ", vm);
+        target_get(t, "vmstop", g_vmstop, sizeof(g_vmstop));
+    }
     /* one cmd.exe: the folder made, the program copied, then run (a terminal: -tt, so it ends with the session) */
-    char cmd[AB_PATH * 6];
+    char cmd[AB_PATH * 8];
     snprintf(cmd, sizeof(cmd),
-             "cmd.exe /d /s /c \"%s %s %s \"mkdir -p '%s'\" && %s %s \"%s\" %s:'%s/' && "
+             "cmd.exe /d /s /c \"%s%s %s %s \"mkdir -p '%s'\" && %s %s \"%s\" \"%s:%s/\" && "
              "%s -tt %s %s \"cd '%s' && chmod +x './%s' && %s'./%s'\"\"",
-             ssh, opt, dest, dir, scp, sopt, local, dest, dir, ssh, opt, dest, dir, prog, envs, prog);
+             first, ssh, opt, dest, dir, scp, sopt, local, dest, dir, ssh, opt, dest, dir, prog, envs, prog);
     if (getenv("AESB_TRACE_CMD"))
         ab_trace("command: %s", cmd);
     timer();
@@ -203,4 +218,14 @@ void run_quit(void)
         proc_kill(g_run);
     if (g_serve)
         proc_kill(g_serve);
+    if (g_vmstop[0]) {                      /* (the machine Run started: stopped, its writes thrown away) */
+        char cmd[1200];
+        snprintf(cmd, sizeof(cmd), "cmd.exe /d /s /c \"%s\"", g_vmstop);
+        AbProc *p = proc_start(cmd, NULL, 1);
+        int code;
+        for (int k = 0; p && k < 100 && !proc_done(p, &code); k++)
+            Sleep(100);
+        proc_free(p);
+        ab_trace("run: machine stopped");
+    }
 }

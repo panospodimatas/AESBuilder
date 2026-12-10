@@ -4,3 +4,6 @@ out/
 *.obj
 *.exe
 *.log
+# a machine to run on is this PC's own (B9f); gemx-vm.py's state beside it
+targets/*.remote
+targets/vm/

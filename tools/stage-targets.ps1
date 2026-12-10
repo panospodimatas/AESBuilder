@@ -18,7 +18,7 @@ $root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 if (-not $Out) { $Out = Join-Path $root 'out' }
 $targets = Join-Path $Out 'targets'
 New-Item -ItemType Directory -Force $targets | Out-Null
-Copy-Item "$root\targets\*.ini" $targets -Force
+Copy-Item "$root\targets\*.ini", "$root\targets\*.py", "$root\targets\*.example" $targets -Force
 
 function Set-Junction($link, $to) {
     if (Test-Path $link) { cmd /c rmdir "$link" | Out-Null }

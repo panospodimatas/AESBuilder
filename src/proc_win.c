@@ -53,6 +53,11 @@ AbProc *proc_start(const char *cmdline, const char *dir, int capture)
     AbProc *p = calloc(1, sizeof(*p));
     if (capture) {                          /* (in a job before it runs: its children too, for proc_kill) */
         p->job = CreateJobObjectW(NULL, NULL);
+        if (p->job) {                       /* (a process may leave it, asking: Run's machine, QEMU, outlives a run) */
+            JOBOBJECT_EXTENDED_LIMIT_INFORMATION li = {0};
+            li.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_BREAKAWAY_OK;
+            SetInformationJobObject(p->job, JobObjectExtendedLimitInformation, &li, sizeof(li));
+        }
         if (p->job && !AssignProcessToJobObject(p->job, pi.hProcess)) {
             CloseHandle(p->job);
             p->job = NULL;

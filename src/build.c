@@ -28,6 +28,8 @@ static struct where *W;
 static int nw, capw;
 static AbProc *g_proc;
 static int g_then_run, g_errors, g_warnings, g_first_error;
+static int g_check;                         /* a Pascal program checked for a target, not built (B9d: no run time) */
+static int uses_aesxcl(void);
 static const AbTarget *g_target;            /* the build's target (B9); Windows 64-bit's kind is "windows" */
 static char g_queue[17][64];                /* Build All Platforms: the targets still to build */
 static int g_nq, g_iq, g_qfailed;
@@ -183,7 +185,13 @@ static void finished(int code)
     double secs = (double)(clock() - g_t0) / CLOCKS_PER_SEC;
     char t[512];
     int cross = g_target && strcmp(g_target->kind, "windows");
-    if (code == 0 && !g_errors) {
+    if (code == 0 && !g_errors && g_check) {
+        snprintf(t, sizeof(t), "Pascal for %s: no errors with its {$IFDEF} names (%d warnings, %.1f s). No program yet: "
+                 "gxPascal's run time for %s is AES-X's to make.", g_target->title, g_warnings, secs, g_target->title);
+        add(t, NULL, 0, 0, -1);
+        ab_trace("build: Pascal checked for %s, %d warnings", g_target->name, g_warnings);
+        ab_status("Checked");
+    } else if (code == 0 && !g_errors) {
         snprintf(t, sizeof(t), "Build succeeded: %s (%d warnings, %.1f s)", g_output, g_warnings, secs);
         add(t, NULL, 0, 0, -1);
         ab_trace("build: ok, %d warnings", g_warnings);
@@ -203,7 +211,7 @@ static void finished(int code)
                     *s = 0;                 /* (index.html's folder) */
                 run_web(g_target, prog);
             } else {
-                run_remote(g_target, prog);
+                run_remote(g_target, prog, uses_aesxcl());
             }
         } else if (g_then_run == 2) {
             char exe[AB_PATH];
@@ -303,6 +311,23 @@ static int is_form_file(const char *p)
 {
     const char *e = strrchr(path_name(p), '.');
     return e && (!_stricmp(e, ".xfm") || !_stricmp(e, ".dfm"));
+}
+
+/* a forms program on another platform: AESXCL linked, run under the target's GEM (guirun) -- gui = 1, or forms in
+ * the project (gui = 0 is Windows's console subsystem: a forms program that writes to its console, as the tests') */
+static int uses_aesxcl(void)
+{
+    char file[AB_PATH];
+    if (!ab_project)
+        return 0;
+    if (ab_project->gui)
+        return 1;
+    for (int i = 0; i < ab_project->nfiles; i++) {
+        project_file(ab_project, i, file, sizeof(file));
+        if (is_form_file(file))
+            return 1;
+    }
+    return 0;
 }
 
 /* the project's forms as C in its gen folder: their sources added to cmd; -1 a form could not be (its message
@@ -478,6 +503,59 @@ static void target_env(const AbTarget *t)
     }
 }
 
+/* a Pascal program for a target other than Windows 64-bit (B9d): gxPascal's run time is Windows's alone yet (AES-X's
+ * to make for the others), so the program is only read as the target's -- its {$IFDEF}s with the target's names
+ * (targets\NAME.ini's pascal: LINUX UNIX ... CPUARM64 ...; Windows 64-bit's undefined: the SDK's wrapper and
+ * gxpascal's -T x64 have them), its C in NAME\Debug\gen, its errors at their .pas lines.  -1 it cannot */
+static const char WIN64_PASCAL[] = "WINDOWS MSWINDOWS WIN32 WIN64 CPUX64 CPUAMD64 CPUX86_64 CPU64 CPU64BITS";
+
+static int pascal_check(const AbTarget *t, char *cmd, size_t n)
+{
+    char names[1024], file[AB_PATH], tool[AB_PATH];
+    const char *sdk = build_sdk();
+    snprintf(tool, sizeof(tool), "%s\\bin\\gxpascal.exe", sdk);
+    if (!exists(tool)) {
+        add("No gxPascal: the SDK has no bin\\gxpascal.exe.", NULL, 0, 0, -1);
+        ab_trace("build: no gxPascal");
+        return -1;
+    }
+    if (!*target_get(t, "pascal", names, sizeof(names))) {
+        snprintf(file, sizeof(file), "%s has no Pascal names (targets\\%s.ini's pascal).", t->title, t->name);
+        add(file, NULL, 0, 0, -1);
+        ab_trace("build: no Pascal names for %s", t->name);
+        return -1;
+    }
+    snprintf(g_dir, sizeof(g_dir), "%s", ab_project->dir);
+    snprintf(g_output, sizeof(g_output), "%s\\%s\\gen", t->name, ab_debug_config() ? "Debug" : "Release");
+    snprintf(file, sizeof(file), "%s\\%s", g_dir, g_output);
+    mkdirs(file);
+    size_t k = (size_t)snprintf(cmd, n, "\"%s\" -o \"%s\" -T x64", tool, file);
+    char w[sizeof(WIN64_PASCAL)], *save = NULL;
+    snprintf(w, sizeof(w), "%s", WIN64_PASCAL);
+    for (char *s = strtok_s(w, " ", &save); s && k < n; s = strtok_s(NULL, " ", &save))
+        k += (size_t)snprintf(cmd + k, n - k, " -U %s", s);
+    for (char *s = strtok_s(names, " ", &save); s && k < n; s = strtok_s(NULL, " ", &save))
+        k += (size_t)snprintf(cmd + k, n - k, " -D %s", s);
+    k += (size_t)snprintf(cmd + k, n - k, " -I \"%s\\pascal\\rtl\" -F \"%s\\pascal\\fpc\\objects\" -F \"%s\\pascal\\fpc\\fv\""
+                          " -I \"%s\\pascal\\fpc\\rtl-console\"", sdk, sdk, sdk, sdk);
+    int nsrc = 0;
+    for (int i = 0; i < ab_project->nfiles && !nsrc; i++) {
+        project_file(ab_project, i, file, sizeof(file));
+        const char *e = strrchr(path_name(file), '.');
+        if (e && !_stricmp(e, ".dpr")) {
+            k += (size_t)snprintf(cmd + k, n - k, " \"%s\"", file);
+            nsrc++;
+        }
+    }
+    if (!nsrc) {
+        add("Nothing to build: the project has no program (.dpr).", NULL, 0, 0, -1);
+        ab_trace("build: nothing");
+        return -1;
+    }
+    g_check = 1;
+    return k < n ? 0 : -1;
+}
+
 /* the command for a target other than Windows 64-bit (B9): its compiler from targets\NAME.ini, the program in
  * the project's NAME\Debug (or Release) folder.  kind elf: clang with the target's flags, as aesxcl-cc does for
  * Windows; kind web: AES-X's web\aesxcl-cc.py, a page (index.html, .js, .wasm) in that folder.  -1 it cannot
@@ -497,7 +575,9 @@ static int cross_command(const AbTarget *t, char *cmd, size_t n)
         return -1;
     }
     int cpp = project_is_cpp(ab_project), web = !strcmp(t->kind, "web");
-    if (project_is_basic(ab_project) || project_is_pascal(ab_project)) {
+    if (project_is_pascal(ab_project))
+        return pascal_check(t, cmd, n);
+    if (project_is_basic(ab_project)) {
         snprintf(v, sizeof(v), "%s projects are built only for Windows 64-bit yet: %s needs gx%s's run time for it.",
                  project_is_basic(ab_project) ? "Basic" : "Pascal", t->title,
                  project_is_basic(ab_project) ? "Basic" : "Pascal");
@@ -505,7 +585,7 @@ static int cross_command(const AbTarget *t, char *cmd, size_t n)
         ab_trace("build: %s not for %s yet", project_is_basic(ab_project) ? "Basic" : "Pascal", t->name);
         return -1;
     }
-    int gui = ab_project->gui;              /* (a forms program: AESXCL for the target, guineeds; a console one: the
+    int gui = uses_aesxcl();                /* (a forms program: AESXCL for the target, guineeds; a console one: the
                                              * target's compiler and sysroot alone) */
     if (gui && !web && !target_has(t, "guineeds", missing, sizeof(missing))) {
         snprintf(v, sizeof(v), "AESXCL is not there for %s yet (%s): only console programs are built for it.",
@@ -622,6 +702,7 @@ static void start(const AbTarget *t, int then_run)
     g_first_error = -1;
     g_then_run = then_run;
     g_target = t;
+    g_check = 0;
     char cmd[16384], file[AB_PATH], cc[AB_PATH];
     if (!t) {
         add("No such target platform.", NULL, 0, 0, -1);
@@ -695,7 +776,9 @@ static void start(const AbTarget *t, int then_run)
     snprintf(cmd + k, sizeof(cmd) - k, " -o \"%s\"\"", g_output);
 start:;
     char msg[600];
-    if (strcmp(t->kind, "windows"))
+    if (g_check)
+        snprintf(msg, sizeof(msg), "Reading the Pascal program as %s's ...", t->title);
+    else if (strcmp(t->kind, "windows"))
         snprintf(msg, sizeof(msg), "Building %s for %s ...", g_output, t->title);
     else
         snprintf(msg, sizeof(msg), "Building %s ...", g_output);

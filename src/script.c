@@ -11,6 +11,7 @@
  *   newproject:DIR|NAME[|c++|basic|pascal]  a new project made there (as File > New Project does) and opened
  *   waitintel        until clangd has answered (ready, the changes' diagnostics, the requests), 30 s at most
  *   waitstop         until the debugged program stops (or its session ends);  waitend  until the session ends
+ *   waitrun          until the program run on a target has ended (its machine's start too), 240 s at most
  *   autocomplete     the completion list's chosen word put in (as Return does);  line  the caret's line traced
  * the form designer's (the page shown):
  *   tool:CLASS       the Palette's class clicked (paldbl:CLASS double clicked: dropped)
@@ -84,6 +85,15 @@ static void step_held(void)
         ab_trace("%s: gave up", stop_wait ? "waitstop" : "waitend");
     }
     debug_since = 0;
+    static long long run_since;             /* waitrun: a program on a target (B9f) ended, its machine's start too */
+    if (!strncmp(step, "waitrun", 7) && run_active()) {
+        if (!run_since)
+            run_since = now_ms();
+        if (now_ms() - run_since < 240000)
+            return;
+        ab_trace("waitrun: gave up");
+    }
+    run_since = 0;
     static long long intel_since;
     if (!strncmp(step, "waitintel", 9) && intel_busy()) {
         if (!intel_since)

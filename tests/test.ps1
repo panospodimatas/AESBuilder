@@ -232,9 +232,12 @@ Invoke-Case 'debug-pause-early' "newproject:$t\g2e|Hello;cmd:Run;waitbuild;cmd:P
 
 # the keys from inside the editor (Scintilla's window): F5 (a breakpoint), F9 (Run), F8 (Step Over), Ctrl+F2 (Reset)
 New-Twice "$t\g3"
-Invoke-Case 'debug-keys' "open:$t\g3\Twice.axproj;goto:11;wait:20000;quit" @(
+Invoke-Case 'debug-keys' "open:$t\g3\Twice.axproj;goto:11;wait:27000;quit" @(
     'command: ToggleBreakpoint', 'breakpoint: main.c:11 on', 'command: Run', 'debug: stopped, breakpoint',
-    'command: StepOver', 'debug: at main.c:12', 'command: Stop', 'debug: ended', 'ended') 'wait:3000;nkey:74,0,3F00;wait:400;nkey:78,0,4300;wait:9000;nkey:77,0,4200;wait:2500;nkey:71,4,3C00;wait:1000'
+    'command: StepOver', 'debug: at main.c:12', 'command: Stop', 'debug: ended', 'ended') ('wait:3000;nkey:74,0,3F00;wait:400;nkey:78,0,4300;' +
+    'wait:9000;nkey:77,0,4200;wait:6000;nkey:77,0,4200;wait:2500;nkey:71,4,3C00;wait:1000')
+# (F8 twice: the injected keys keep their own clock, and one F8 now and then came while Step Over was still off -- the
+# stop later than usual -- and was lost (2026-12-10); the second steps from 11 to 12 then, or else from 12 to 13)
 
 # ---- B5: code intelligence (clangd) ----
 # a new project's form unit: completion (Search > Complete the Word) and the word chosen, the call's parameters,
@@ -529,6 +532,17 @@ if (Test-Path "$tg\linux-x64\sysroot\usr\include\stdio.h") {
         'intel: clangd started, for windows-x64', '~diagnostics: main.c 0 errors', 'intel: clangd started, for linux-arm64',
         'diagnostics: main.c 1 errors, 1 warnings: 3:2 Linux on arm64', 'intel: clangd started, for freebsd-x32',
         'diagnostics: main.c 1 errors, 1 warnings: 5:2 Freebsd on x86', 'ended')
+    # gxPascal's {$IFDEF} names per target (B9d): a Pascal program read as the target's (its run time is Windows's
+    # alone yet); Linux arm64 and FreeBSD x32 each meet their own unknown name, Windows's names undefined for the others
+    Remove-Item "$t\b9-pas" -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory "$t\b9-pas" | Out-Null
+    Set-Content "$t\b9-pas\Hello.axproj" "name = Hello`r`noutput = Hello.exe`r`ncflags = -O1 -Wall`r`ngui = 0`r`nfile = Hello.dpr`r`n" -NoNewline -Encoding ascii
+    Set-Content "$t\b9-pas\Hello.dpr" ("program Hello;`r`n{`$APPTYPE CONSOLE}`r`nbegin`r`n{`$IFDEF LINUX}{`$IFDEF CPUARM64}`r`n  LinuxOnArm64;`r`n{`$ENDIF}{`$ENDIF}`r`n" +
+        "{`$IFDEF FREEBSD}{`$IFDEF CPU32}`r`n  FreeBsdOn32;`r`n{`$ENDIF}{`$ENDIF}`r`n{`$IFDEF UNIX}{`$IFDEF MSWINDOWS}`r`n  BothNames;`r`n{`$ENDIF}{`$ENDIF}`r`n" +
+        "  WriteLn('hello');`r`nend.`r`n") -NoNewline -Encoding ascii
+    Invoke-Case 'pascal-target' ("open:$t\b9-pas\Hello.axproj;platform:linux-x64;cmd:Build;waitbuild;platform:linux-arm64;cmd:Build;waitbuild;" +
+        "platform:freebsd-x32;cmd:Build;waitbuild;platform:windows-x64;cmd:Build;waitbuild;quit") @(
+        'build: Pascal checked for linux-x64, 0 warnings', 'build: failed, 1 errors, 0 warnings', 'goto: Hello.dpr 5:3',
+        'build: failed, 1 errors, 0 warnings', 'goto: Hello.dpr 8:3', 'build: started Hello.exe', 'build: ok, 0 warnings', 'ended')
     # Run on the target (B9f): a machine in targets\NAME.remote; ssh and scp here stand-ins that log what they are
     # asked (a test folder of targets: AESB_TARGETS); the program's output in the Messages, its exit code; Program
     # Reset ends a program still running (with what its ssh started); a target with no machine says how to name one
@@ -550,7 +564,7 @@ if (Test-Path "$tg\linux-x64\sysroot\usr\include\stdio.h") {
         'build: ok, 0 warnings', 'run: Hello on linux-x64, pi@10.0.0.9', 'remote: hello from the target', 'run: ended, 3', 'ended')
     $c = Get-Content "$r\calls.log"
     $want = @("ssh -o BatchMode=yes -o ConnectTimeout=15 -p 2222 -i `"C:\keys\id test`" pi@10.0.0.9 `"mkdir -p 'ab test'`"",
-        "scp -o BatchMode=yes -o ConnectTimeout=15 -P 2222 -i `"C:\keys\id test`" `"$pr\linux-x64\Debug\Hello`" pi@10.0.0.9:'ab test/'",
+        "scp -o BatchMode=yes -o ConnectTimeout=15 -P 2222 -i `"C:\keys\id test`" `"$pr\linux-x64\Debug\Hello`" `"pi@10.0.0.9:ab test/`"",
         "ssh -tt -o BatchMode=yes -o ConnectTimeout=15 -p 2222 -i `"C:\keys\id test`" pi@10.0.0.9 `"cd 'ab test' && chmod +x './Hello' && DISPLAY=:0 './Hello'`"")
     if (($c -join '|') -eq ($want -join '|')) { Write-Host 'PASS run-remote-commands' } else { Write-Host "FAIL run-remote-commands: [$($c -join '|')]"; $failed++ }
     Set-Content "$r\long" 'x'
@@ -565,6 +579,36 @@ if (Test-Path "$tg\linux-x64\sysroot\usr\include\stdio.h") {
     Invoke-Case 'linux-forms' "newproject:$t\b9-forms|Hello;platform:linux-x64;cmd:Build;quit" @(
         'platform: linux-x64', 'build: no AESXCL for linux-x64', 'ended')
 } else { Write-Host 'SKIP linux, freebsd (no out\targets\linux-x64\sysroot: tools\stage-targets.ps1)' }
+
+# Run on GemX in QEMU (B9f): this PC's machine (out\targets\gemx-x64.remote, as targets\gemx-x64.remote.example:
+# GemX's base0 disk, only read) started by Run, no window (GEMX_VM_HEADLESS); a console program, then a forms
+# program under GEM.PRG /X that shows its form and closes it after 3 s (the forms test's, a timer added); the
+# machine stopped as AESBuilder ends
+if (Test-Path "$tg\gemx-x64.remote") {
+    foreach ($k in 'b9-gemx-run') { Remove-Item "$t\$k" -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory "$t\$k" | Out-Null }
+    Set-Content "$t\b9-gemx-run\Hello.axproj" "name = Hello`r`noutput = Hello.exe`r`ncflags = -O1 -Wall`r`ngui = 0`r`nfile = main.c`r`n" -NoNewline -Encoding ascii
+    Set-Content "$t\b9-gemx-run\main.c" ("#include <stdio.h>`r`n#include <sys/utsname.h>`r`nint main(void) { struct utsname u; uname(&u); " +
+        "printf(`"hello from %s %s`\n`", u.sysname, u.machine); return 3; }`r`n") -NoNewline -Encoding ascii
+    Remove-Item "$t\b9-gemx-form" -Recurse -Force -ErrorAction SilentlyContinue
+    Copy-Item "$root\tests\forms" "$t\b9-gemx-form" -Recurse
+    Set-Content "$t\b9-gemx-form\main.c" ("#include <stdio.h>`r`n#include `"forms.h`"`r`n`r`nstatic void Quit(AxControl *s, void *d)`r`n{`r`n    (void)s, (void)d;`r`n" +
+        "    printf(`"shown: %s, %s`\n`", ax_caption(Form1.Self), ax_text(Form1.Edit1));`r`n    ax_close(Form1.Self);`r`n}`r`n`r`n" +
+        "int main(int argc, char **argv)`r`n{`r`n    setvbuf(stdout, NULL, _IONBF, 0);`r`n    if (ax_init(argc, argv))`r`n        return 1;`r`n" +
+        "    Application_CreateForms();`r`n    AxControl *t = ax_create(AX_TIMER, Form1.Self, `"Quit`");`r`n    ax_set_interval(t, 3000);`r`n" +
+        "    ax_on_timer(t, Quit, NULL);`r`n    ax_run();`r`n    printf(`"ended: %s`\n`", ax_text(Form1.Edit1));`r`n    ax_done();`r`n    return 0;`r`n}`r`n") -NoNewline -Encoding utf8
+    $env:GEMX_VM_HEADLESS = '1'
+    $greek = [string]::new([char[]](922, 945, 955, 951, 956, 941, 961, 945))
+    Invoke-Case 'gemx-qemu' ("open:$t\b9-gemx-run\Hello.axproj;platform:gemx-x64;cmd:RunNoDebug;waitbuild;wait:500;waitrun;" +
+        "open:$t\b9-gemx-form\Hello.axproj;platform:gemx-x64;cmd:RunNoDebug;waitbuild;wait:500;waitrun;quit") @(
+        'run: Hello.PRG on gemx-x64, gate@127.0.0.1', '~remote: gemx-vm: up at 127.0.0.1:2240', 'remote: hello from Linux x86_64',
+        'run: ended, 3', '~remote: GEM: the AES''s server on /run/gem/socket', "~remote: shown: Made from a form, It's #1, ",
+        'remote: GEM: ended', 'run: ended, 0', 'run: machine stopped', 'ended') -timeout 400000
+    $env:GEMX_VM_HEADLESS = $null
+    if ([IO.File]::ReadAllText("$t\gemx-qemu.out", [Text.Encoding]::UTF8).Contains("shown: Made from a form, It's #1, $greek")) {
+        Write-Host 'PASS gemx-qemu-text' } else { Write-Host 'FAIL gemx-qemu-text (the form''s Greek text)'; $failed++ }
+    if (-not (Get-CimInstance Win32_Process -Filter "Name='qemu-system-x86_64.exe'" | Where-Object { $_.CommandLine -like '*aesbuilder-gemx*' })) {
+        Write-Host 'PASS gemx-qemu-stopped' } else { Write-Host 'FAIL gemx-qemu-stopped: QEMU still running'; $failed++ }
+} else { Write-Host 'SKIP gemx-qemu (no out\targets\gemx-x64.remote: this PC''s GemX machine)' }
 
 if (Test-Path "$tg\web\top\out\lib\libaxxcl.a") {
     # a forms program as a web page (Emscripten: about a minute)

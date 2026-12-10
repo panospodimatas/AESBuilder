@@ -253,7 +253,33 @@ when the sysroots are fetched. Windows's other CPUs (x86, arm64) would cost litt
   its F8 in 2 of 3 runs on its own and in none of 4 with `AESB_TRACE_TIME` (the stop at 5-6 s, the F8 at 13 s: not
   late). `nkey:` goes to `GetFocus()`'s window, else the last child focused: the debugged program's console taking
   the foreground can send it elsewhere. Not B9's: the debugger starts lldb-dap by `proc_start_io` (unchanged); the
-  job object is only for captured programs. To make steady: an injected key aimed at the editor, not the focus.
+  job object is only for captured programs. Then made steady (the same day, the user's "do them"): six more runs
+  stepped, three of them with Notepad in front before the F8 (so not the focus either); the case now presses F8
+  twice, 6 s apart -- a first one lost (Step Over still off) leaves the second to step from 11 to 12, else the
+  second steps on to 13 (the expected lines are all still there).
+- **B9d, Pascal** (2026-12-10, the user: "do them"): a target file's `pascal` holds gxPascal's `{$IFDEF}` names for
+  it (as AES-X's `lang\src\gxpascal\files.c` has them, plus FreeBSD's -- `FREEBSD BSD UNIX POSIX` -- and GemX's
+  other CPUs, which its table lacks). gxPascal's run time is Windows's alone, so a Pascal project built for
+  another target is read as that target's: `gxpascal.exe -T x64`, Windows 64-bit's names undefined (`-U`), the
+  target's defined (`-D`), its C in `NAME\Debug\gen`; its errors at their `.pas`/`.dpr` lines; with none, "No
+  program yet: gxPascal's run time for X is AES-X's to make" (trace `build: Pascal checked for NAME`). Test
+  pascal-target: Linux x64 checked; Linux arm64 and FreeBSD x32 each stop at their own unknown name; Windows builds.
+- **B9f, GemX in QEMU** (2026-12-10, the user's go-ahead to start QEMU): `targets\gemx-vm.py` boots a GemX disk
+  (GemX's base0: `out\base0\disk.img`) with QEMU's `snapshot=on` -- the disk only read, the machine's writes thrown
+  away -- its SSH at 127.0.0.1:2240 (GemX's own gates use 2231 and 2232), its firmware variables, serial log and
+  pid in `vm\` beside the script, nothing in GemX's folders; a GTK window shows GEM's screen (SDL stalled the
+  kernel at its virtio input here; `--headless`, `GEMX_VM_HEADLESS=1`: none). The machine file's new keys (any
+  target's): `vm` (run before the copy: starts the machine unless it answers), `vmstop` (as AESBuilder ends),
+  `options` (more `-o`s: the VM's host key not kept), `guirun` (a forms program under it: `GEM.PRG /X`, GEM for
+  that program alone, ended with it -- base0 has GEM off, the display the gate person's).
+  `targets\gemx-x64.remote.example` is the file to copy (disk and key paths to set). QEMU leaves Run's job
+  (`CREATE_BREAKAWAY_FROM_JOB`; the job allows it), so Program Reset ends the program, not the machine. scp's
+  destination unquoted: Windows's scp speaks SFTP, which took `'dir/'` literally. A forms project with `gui = 0`
+  (Windows's console subsystem) links AESXCL on the other targets too (`uses_aesxcl`: gui, or forms in it; code
+  help the same). Script step `waitrun`. Test gemx-qemu (only where `out\targets\gemx-x64.remote` is): the
+  machine up in 13-17 s, "hello from Linux x86_64" and exit code 3, then the forms test's program under GEM
+  ("GEM: the AES's server ...", its form's caption and Greek text back, "GEM: ended", exit code 0), the machine
+  stopped at the end (gemx-qemu-stopped).
 
 **macOS through fpcupdeluxe's packages (evaluated 2026-12-09, the user asked; nothing downloaded).** For a Windows
 host fpcupdeluxe fetches `Darwin_All_Clang_16.zip` (release `windows_crossbins_all`, 69 MB: Apple's ld64 ported to

@@ -1,0 +1,14 @@
+; GemX x64's machine on this PC: GemX's base0 disk in QEMU (targets\gemx-vm.py), for Run.  Copy this file to
+; gemx-x64.remote and set the disk and the key: GemX's build makes both (py -I tools\mkdisk.py base0:
+; out\base0\disk.img and out\base0\gate_key).  The disk is only read (QEMU's snapshot=on); the machine's
+; window shows GEM's screen, where a forms program runs under GEM.PRG /X; it stops as AESBuilder ends.
+host = 127.0.0.1
+port = 2240
+user = gate
+key = C:\GemX\out\base0\gate_key
+dir = /tmp/aesbuilder
+; (the machine's host key is new at each start: not kept, not checked -- it is this PC's own QEMU)
+options = -o StrictHostKeyChecking=no -o UserKnownHostsFile=NUL -o LogLevel=ERROR
+vm = "${python}" -I "${targets}\gemx-vm.py" start --disk "C:\GemX\out\base0\disk.img" --port 2240
+vmstop = "${python}" -I "${targets}\gemx-vm.py" stop --port 2240
+guirun = /System/GEM/libexec/GEM.PRG /X

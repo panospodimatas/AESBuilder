@@ -591,7 +591,12 @@ static int write_commands(const AbProject *p)
                 arg(&b, &first, "c++");
                 target_args(&b, &first, tg, "cxxflags");
             }
-            if (p->gui)
+            int forms = p->gui;             /* (AESXCL's headers: gui = 1, or forms in it -- as build.c's uses_aesxcl) */
+            for (int j = 0; j < p->nfiles && !forms; j++) {
+                const char *x = strrchr(p->files[j], '.');
+                forms = x && (!_stricmp(x, ".xfm") || !_stricmp(x, ".dfm"));
+            }
+            if (forms)
                 target_args(&b, &first, tg, "guicflags");
         } else {
             arg(&b, &first, cxx ? clangxx : clang);
