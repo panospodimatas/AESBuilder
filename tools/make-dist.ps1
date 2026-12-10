@@ -10,10 +10,19 @@
 #     README.txt
 # AESBuilder finds sdk\ and llvm\ beside itself and gives the tools it starts AESXCL_LLVM (src\build.c, main.c).
 # -Zip also writes <Dest>.zip.  tests\dist.ps1 checks the bundle.
+# -Targets all (B9g): the other platforms too, each as AESBuilder's targets\NAME.ini says, from the build tree's
+# out\targets (tools\stage-targets.ps1 made it):
+#     targets\NAME.ini              every target's file (a machine's NAME.remote is this PC's own: never bundled)
+#     targets\gemx-x64\             AESXCL's headers and libraries for GemX x64; sysroot\ (GemX's, headers and libraries)
+#     targets\linux-*, freebsd-*\   sysroot\: B9c's, only what a compiler reads (include, lib; usr\local's for FreeBSD)
+#     targets\web\                  aesx\ (AES-X's web\ and aesxcl\), top\ (its web libraries, sources, fonts and deps),
+#                                   emsdk\ (Emscripten with its own Node and Python: its .emscripten uses $CFGDIR)
+#     python\                       Emscripten's Python, also AESBuilder's ${python} (the web page's server, B9f)
 param(
     [string]$Dest = 'D:\claudelocal\dist\AESBuilder',
     [string]$Sdk = 'D:\claudelocal\wt\AES-X\spike\out\sdk',
     [string]$LLVM = 'D:\claudelocal\llvm-mingw\llvm-mingw-20261020-ucrt-x86_64',
+    [ValidateSet('', 'all')] [string]$Targets = '',
     [switch]$Zip
 )
 $ErrorActionPreference = 'Stop'
@@ -52,6 +61,41 @@ $xfiles = @('*aarch64*', '*armv7*', '*arm64ec*', '*arm64*', '*i686*', '*i386*', 
     'llvm-cov.exe', 'llvm-profdata.exe', 'llvm-pdbutil.exe', 'clang-format.exe', 'clang-scan-deps*')
 Copy-Mirror $LLVM "$Dest\llvm" (@('/XD') + $xdirs + @('/XF') + $xfiles)
 
+if ($Targets -eq 'all') {
+    $tg = "$Root\out\targets"
+    if (-not (Test-Path "$tg\linux-x64\sysroot\usr\include\stdio.h")) { throw "no $tg (tools\stage-targets.ps1 first)" }
+    Write-Host 'the targets' -ForegroundColor Cyan
+    New-Item -ItemType Directory -Force "$Dest\targets" | Out-Null
+    Get-ChildItem "$Dest\targets\*.remote" -ErrorAction SilentlyContinue | Remove-Item -Force
+    Copy-Item "$Root\targets\*.ini" "$Dest\targets" -Force
+    # a sysroot: only the folders a compiler and a linker read (robocopy follows the build tree's junctions)
+    function Copy-Sysroot([string] $from, [string] $to, [string[]] $keep) {
+        if (Test-Path $to) { Remove-Item $to -Recurse -Force }
+        foreach ($k in $keep) { if (Test-Path "$from\$k") { Copy-Mirror "$from\$k" "$to\$k" } }
+    }
+    foreach ($n in 'linux-x64', 'linux-x32', 'linux-arm64', 'linux-arm32') {
+        Copy-Sysroot "$tg\$n\sysroot" "$Dest\targets\$n\sysroot" @('lib', 'lib64', 'usr\include', 'usr\lib')
+    }
+    foreach ($n in 'freebsd-x64', 'freebsd-x32', 'freebsd-arm64', 'freebsd-arm32') {
+        Copy-Sysroot "$tg\$n\sysroot" "$Dest\targets\$n\sysroot" @('lib', 'usr\include', 'usr\lib', 'usr\local\include', 'usr\local\lib')
+    }
+    $g = "$Dest\targets\gemx-x64"
+    Copy-Mirror "$tg\gemx-x64\include" "$g\include"
+    Copy-Mirror "$tg\gemx-x64\lib" "$g\lib"
+    Copy-Sysroot "$tg\gemx-x64\sysroot" "$g\sysroot" @('usr\include', 'usr\lib')
+    $w = "$Dest\targets\web"
+    Copy-Mirror "$tg\web\aesx\web" "$w\aesx\web" @('/XD', '__pycache__')
+    Copy-Mirror "$tg\web\aesx\aesxcl" "$w\aesx\aesxcl" @('/XD', '__pycache__')
+    foreach ($d in 'out\lib', 'out\src', 'out\sysfonts', 'deps\usr') { Copy-Mirror "$tg\web\top\$d" "$w\top\$d" }
+    Copy-Mirror "$tg\web\emsdk" "$w\emsdk" @('/XD', 'downloads', '.git', '__pycache__')
+    $py = @(Get-ChildItem "$w\emsdk\python" -Directory)[0].FullName
+    Copy-Mirror $py "$Dest\python" @('/XD', '__pycache__')
+    foreach ($n in Get-ChildItem "$Dest\targets" -Directory) {
+        $s = (Get-ChildItem $n.FullName -Recurse -File | Measure-Object Length -Sum).Sum
+        Write-Host ('  {0}: {1:N0} MB' -f $n.Name, ($s / 1MB))
+    }
+}
+
 # what the bundle may not have: a path of the machine it was made on
 Set-Content "$Dest\README.txt" -Encoding ascii @(
     'AESBuilder: an IDE in the manner of C++Builder for AESXCL programs (the VCL''s components on the AES, in each',
@@ -64,13 +108,24 @@ Set-Content "$Dest\README.txt" -Encoding ascii @(
     '',
     'Licences: AESBuilder and AESXCL GPL-2.0-or-later; llvm-mingw llvm\LICENSE.TXT (Apache-2.0 with LLVM',
     'exceptions, MinGW-w64''s); Scintilla and Lexilla (in the SDK''s libraries) the Historical Permission Notice.')
+if ($Targets -eq 'all') {
+    Add-Content "$Dest\README.txt" -Encoding ascii @(
+        '',
+        'Other platforms (the tool bar''s platform list; Project > Build All Platforms): targets\NAME.ini and',
+        'targets\NAME\ -- GemX x64, Linux and FreeBSD on x64, x32, arm64 and arm32 (their system''s headers and',
+        'libraries: Debian 12''s and FreeBSD 14.5''s packages, each under its own licences), the web (Emscripten in',
+        'targets\web\emsdk, MIT and others; python\ is its Python, PSF).  Run on a target''s machine: a file',
+        'targets\NAME.remote (host = ..., user = ..., key = ..., dir = ...; ssh and scp: Windows''s OpenSSH).')
+}
 
 $size = (Get-ChildItem $Dest -Recurse -File | Measure-Object Length -Sum).Sum
 Write-Host ('{0}: {1:N0} MB, {2} files' -f $Dest, ($size / 1MB), (Get-ChildItem $Dest -Recurse -File).Count) -ForegroundColor Green
 if ($Zip) {
     $z = "$Dest.zip"
     if (Test-Path $z) { Remove-Item $z -Force }
-    Compress-Archive -Path "$Dest\*" -DestinationPath $z -CompressionLevel Optimal
+    # Windows's own tar (bsdtar) writes the zip: Compress-Archive is slow and stops at 2 GB on Windows PowerShell
+    & "$env:SystemRoot\System32\tar.exe" -a -c -f $z -C $Dest .
+    if ($LASTEXITCODE) { throw "tar could not write $z" }
     Write-Host ('{0}: {1:N0} MB' -f $z, ((Get-Item $z).Length / 1MB)) -ForegroundColor Green
 }
 exit 0                                      # (robocopy's codes below 8 are success)

@@ -101,6 +101,7 @@ typedef struct AbProc AbProc;
 AbProc *proc_start(const char *cmdline, const char *dir, int capture);
 int proc_read(AbProc *p, char *buf, int n);         /* bytes now (0 none yet), -1 the end */
 int proc_done(AbProc *p, int *code);                /* 1 ended (and all read) */
+void proc_kill(AbProc *p);                         /* a captured one ended, with what it started */
 void proc_free(AbProc *p);
 const char *proc_exe_dir(void);
 typedef struct AbProcIo AbProcIo;
@@ -199,6 +200,12 @@ void debug_show(int tab);
 void debug_quit(void);
 void debug_expand(const char *name);       /* (tests) a local variable opened */
 void build_message(const char *line);       /* a line in the Messages */
+/* run.c: Run on another platform (B9f) -- over SSH on the target's machine (targets\NAME.remote), the web served */
+int run_remote(const AbTarget *t, const char *local);
+int run_web(const AbTarget *t, const char *dir);
+int run_active(void);                       /* a program running on a target's machine */
+void run_stop(void);                        /* Program Reset: that one ended */
+void run_quit(void);
 void intel_notify(AxControl *c, int code, intptr_t a, intptr_t b);
 
 /* script.c: AESB_SCRIPT, the tests' steps */

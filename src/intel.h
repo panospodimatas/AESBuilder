@@ -9,6 +9,7 @@
 #include "ab.h"
 
 void intel_project(const AbProject *p);     /* clangd for it (its compile_commands.json written first); NULL stopped */
+void intel_retarget(const AbProject *p);    /* the project's active target changed: clangd as that target's */
 void intel_open(AxControl *code, const char *path);
 void intel_close(AxControl *code);
 void intel_saved(AxControl *code);

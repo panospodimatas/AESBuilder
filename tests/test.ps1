@@ -243,7 +243,7 @@ Remove-Item "$t\p8" -Recurse -Force -ErrorAction SilentlyContinue
 Invoke-Case 'intel' ("newproject:$t\p8|Hello;waitintel;open:$t\p8\Form1.c;waitintel;goto:8;type:    ax_set_ena;cmd:Complete;" +
     "waitintel;wait:300;autocomplete;line;type:(;cmd:Parameters;waitintel;type:Form1.Nothing, 1);;wait:600;waitintel;" +
     "goto:8,9;cmd:FindDeclaration;waitintel;state;cmd:SaveAll;quit") @(
-    'intel: clangd started', 'intel: clangd ready', 'diagnostics: main.c 0 errors, 0 warnings',
+    'intel: clangd started, for windows-x64', 'intel: clangd ready', 'diagnostics: main.c 0 errors, 0 warnings',
     'diagnostics: Form1.c 0 errors, 0 warnings', 'completion: 1 items: ax_set_enabled', 'line: 8 [    ax_set_enabled}]',
     'signature: ax_set_enabled(AxControl *c, int on) -> void, parameter 1',
     "diagnostics: Form1.c 2 errors, 0 warnings: 8:26 No member named 'Nothing' in 'struct TForm1'",
@@ -506,22 +506,63 @@ $elf = [ordered]@{
     'freebsd-x64' = 'x86-64 /libexec/ld-elf.so.1'; 'freebsd-x32' = 'x86 /libexec/ld-elf.so.1'
     'freebsd-arm64' = 'arm64 /libexec/ld-elf.so.1'; 'freebsd-arm32' = 'arm /libexec/ld-elf.so.1' }
 if (Test-Path "$tg\linux-x64\sysroot\usr\include\stdio.h") {
-    foreach ($k in 'p5', 'p6') { Remove-Item "$t\$k" -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory "$t\$k" | Out-Null }
-    Set-Content "$t\p5\Hello.axproj" "name = Hello`r`noutput = Hello.exe`r`ncflags = -O1 -Wall`r`ngui = 0`r`nfile = main.c`r`n" -NoNewline -Encoding ascii
-    Set-Content "$t\p5\main.c" "#include <stdio.h>`r`n#include <math.h>`r`nint main(void) { printf(`"%f`", sqrt(2.0)); return 0; }`r`n" -NoNewline -Encoding ascii
-    Set-Content "$t\p6\Hello.axproj" "name = Hello`r`noutput = Hello.exe`r`ncflags = -O1 -Wall`r`ngui = 0`r`nfile = main.cpp`r`n" -NoNewline -Encoding ascii
-    Set-Content "$t\p6\main.cpp" ("#include <iostream>`r`n#include <thread>`r`n#include <vector>`r`nint main() { std::vector<int> v{1}; " +
+    foreach ($k in 'b9-c', 'b9-cpp') { Remove-Item "$t\$k" -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory "$t\$k" | Out-Null }
+    Set-Content "$t\b9-c\Hello.axproj" "name = Hello`r`noutput = Hello.exe`r`ncflags = -O1 -Wall`r`ngui = 0`r`nfile = main.c`r`n" -NoNewline -Encoding ascii
+    Set-Content "$t\b9-c\main.c" "#include <stdio.h>`r`n#include <math.h>`r`nint main(void) { printf(`"%f`", sqrt(2.0)); return 0; }`r`n" -NoNewline -Encoding ascii
+    Set-Content "$t\b9-cpp\Hello.axproj" "name = Hello`r`noutput = Hello.exe`r`ncflags = -O1 -Wall`r`ngui = 0`r`nfile = main.cpp`r`n" -NoNewline -Encoding ascii
+    Set-Content "$t\b9-cpp\main.cpp" ("#include <iostream>`r`n#include <thread>`r`n#include <vector>`r`nint main() { std::vector<int> v{1}; " +
         "std::thread th([&] { v.push_back(2); }); th.join(); std::cout << v.size() << std::endl; }`r`n") -NoNewline -Encoding ascii
-    foreach ($k in 'p5', 'p6') {
+    foreach ($k in 'b9-c', 'b9-cpp') {
         $s = "open:$t\$k\Hello.axproj"; $want = @()
         foreach ($n in $elf.Keys) { $s += ";platform:$n;cmd:Build;waitbuild"; $want += "build: started $n\Debug\Hello"; $want += 'build: ok, 0 warnings' }
         Invoke-Case "console-$k" "$s;quit" ($want + 'ended') -timeout 180000
         $bad = @(foreach ($n in $elf.Keys) { $e = Get-Elf "$t\$k\$n\Debug\Hello"; if ($e -ne $elf[$n]) { "${n}: $e" } })
         if (-not $bad) { Write-Host "PASS console-$k-elf" } else { Write-Host "FAIL console-$k-elf: $($bad -join ', ')"; $failed++ }
     }
+    # code help per target (B9d): clangd again with the chosen target's flags, its macros and headers
+    Remove-Item "$t\b9-intel" -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory "$t\b9-intel" | Out-Null
+    Set-Content "$t\b9-intel\Hello.axproj" "name = Hello`r`noutput = Hello.exe`r`ncflags = -O1 -Wall`r`ngui = 0`r`nfile = main.c`r`n" -NoNewline -Encoding ascii
+    Set-Content "$t\b9-intel\main.c" ("#include <stdio.h>`r`n#if defined(__linux__) && defined(__aarch64__)`r`n#error linux on arm64`r`n" +
+        "#elif defined(__FreeBSD__) && defined(__i386__)`r`n#error freebsd on x86`r`n#endif`r`nint main(void) { return 0; }`r`n") -NoNewline -Encoding ascii
+    Invoke-Case 'intel-target' ("open:$t\b9-intel\Hello.axproj;waitintel;wait:1500;waitintel;platform:linux-arm64;waitintel;wait:1500;waitintel;" +
+        "platform:freebsd-x32;waitintel;wait:1500;waitintel;platform:windows-x64;waitintel;wait:1500;waitintel;quit") @(
+        'intel: clangd started, for windows-x64', '~diagnostics: main.c 0 errors', 'intel: clangd started, for linux-arm64',
+        'diagnostics: main.c 1 errors, 1 warnings: 3:2 Linux on arm64', 'intel: clangd started, for freebsd-x32',
+        'diagnostics: main.c 1 errors, 1 warnings: 5:2 Freebsd on x86', 'ended')
+    # Run on the target (B9f): a machine in targets\NAME.remote; ssh and scp here stand-ins that log what they are
+    # asked (a test folder of targets: AESB_TARGETS); the program's output in the Messages, its exit code; Program
+    # Reset ends a program still running (with what its ssh started); a target with no machine says how to name one
+    $r = Join-Path $t 'b9-remote'
+    if (Test-Path $r) { Get-ChildItem $r -File | Remove-Item -Force } else { New-Item -ItemType Directory $r | Out-Null }
+    (Get-Content "$tg\linux-x64.ini" -Raw).Replace('sysroot = ${here}\sysroot', "sysroot = $tg\linux-x64\sysroot") |
+        Set-Content "$r\linux-x64.ini" -NoNewline -Encoding ascii
+    Set-Content "$r\ssh.cmd" ("@echo off`r`necho ssh %*>>`"%~dp0calls.log`"`r`necho %* | findstr /c:chmod >nul || exit /b 0`r`n" +
+        "echo hello from the target`r`nif exist `"%~dp0long`" (echo still running& ping -n 30 127.0.0.1 >nul)`r`nexit /b 3`r`n") -NoNewline -Encoding ascii
+    Set-Content "$r\scp.cmd" "@echo off`r`necho scp %*>>`"%~dp0calls.log`"`r`nexit /b 0`r`n" -NoNewline -Encoding ascii
+    Set-Content "$r\linux-x64.remote" ("host = 10.0.0.9`r`nuser = pi`r`nport = 2222`r`nkey = C:\keys\id test`r`ndir = ab test`r`n" +
+        "display = :0`r`nssh = `"$r\ssh.cmd`"`r`nscp = `"$r\scp.cmd`"`r`n") -NoNewline -Encoding ascii
+    $pr = Join-Path $t 'b9-run'
+    if (-not (Test-Path $pr)) { New-Item -ItemType Directory $pr | Out-Null }
+    Set-Content "$pr\Hello.axproj" "name = Hello`r`noutput = Hello.exe`r`ncflags = -O1 -Wall`r`ngui = 0`r`nfile = main.c`r`n" -NoNewline -Encoding ascii
+    Set-Content "$pr\main.c" "int main(void) { return 0; }`r`n" -NoNewline -Encoding ascii
+    $env:AESB_TARGETS = $r
+    Invoke-Case 'run-remote' "open:$pr\Hello.axproj;platform:linux-x64;cmd:RunNoDebug;waitbuild;wait:3000;quit" @(
+        'build: ok, 0 warnings', 'run: Hello on linux-x64, pi@10.0.0.9', 'remote: hello from the target', 'run: ended, 3', 'ended')
+    $c = Get-Content "$r\calls.log"
+    $want = @("ssh -o BatchMode=yes -o ConnectTimeout=15 -p 2222 -i `"C:\keys\id test`" pi@10.0.0.9 `"mkdir -p 'ab test'`"",
+        "scp -o BatchMode=yes -o ConnectTimeout=15 -P 2222 -i `"C:\keys\id test`" `"$pr\linux-x64\Debug\Hello`" pi@10.0.0.9:'ab test/'",
+        "ssh -tt -o BatchMode=yes -o ConnectTimeout=15 -p 2222 -i `"C:\keys\id test`" pi@10.0.0.9 `"cd 'ab test' && chmod +x './Hello' && DISPLAY=:0 './Hello'`"")
+    if (($c -join '|') -eq ($want -join '|')) { Write-Host 'PASS run-remote-commands' } else { Write-Host "FAIL run-remote-commands: [$($c -join '|')]"; $failed++ }
+    Set-Content "$r\long" 'x'
+    Invoke-Case 'run-reset' "open:$pr\Hello.axproj;platform:linux-x64;cmd:RunNoDebug;waitbuild;wait:2500;cmd:Stop;wait:1500;quit" @(
+        'remote: still running', 'run: reset', 'run: ended, 1', 'ended')
+    Remove-Item "$r\long"
+    $env:AESB_TARGETS = $null
+    Invoke-Case 'run-no-machine' "open:$pr\Hello.axproj;platform:freebsd-arm64;cmd:RunNoDebug;waitbuild;quit" @(
+        'build: ok, 0 warnings', 'run: no machine for freebsd-arm64', 'ended')
     # a forms program for a target without AESXCL yet: said so, nothing run
-    Remove-Item "$t\p7" -Recurse -Force -ErrorAction SilentlyContinue
-    Invoke-Case 'linux-forms' "newproject:$t\p7|Hello;platform:linux-x64;cmd:Build;quit" @(
+    Remove-Item "$t\b9-forms" -Recurse -Force -ErrorAction SilentlyContinue
+    Invoke-Case 'linux-forms' "newproject:$t\b9-forms|Hello;platform:linux-x64;cmd:Build;quit" @(
         'platform: linux-x64', 'build: no AESXCL for linux-x64', 'ended')
 } else { Write-Host 'SKIP linux, freebsd (no out\targets\linux-x64\sysroot: tools\stage-targets.ps1)' }
 
@@ -532,6 +573,23 @@ if (Test-Path "$tg\web\top\out\lib\libaxxcl.a") {
         'platform: web', 'build: started web\Debug\index.html', 'build: ok, 0 warnings', 'ended') -timeout 300000
     if ((Test-Path "$t\p4\web\Debug\index.wasm") -and (Test-Path "$t\p4\web\Debug\index.js")) { Write-Host 'PASS web-page' } else {
         Write-Host 'FAIL web-page'; $failed++ }
+    # Run for the web (B9f): the page served on 127.0.0.1 (no browser in the tests), fetched while AESBuilder runs;
+    # the server ended with AESBuilder
+    $env:AESB_NO_BROWSER = '1'
+    $env:AESB_SCRIPT = "open:$t\p4\Hello.axproj;platform:web;cmd:RunNoDebug;waitbuild;wait:6000;quit"
+    $p = Start-Process $Exe -PassThru -WorkingDirectory $t -RedirectStandardOutput "$t\web-run.out" -RedirectStandardError "$t\web-run.err"
+    $got = $null
+    for ($i = 0; $i -lt 400 -and -not $p.HasExited; $i++) {
+        Start-Sleep -Milliseconds 500
+        try { $got = Invoke-WebRequest 'http://127.0.0.1:8765/index.html' -UseBasicParsing -TimeoutSec 2; if ($got.StatusCode -eq 200) { break } } catch { }
+    }
+    $null = $p.WaitForExit(60000)
+    $env:AESB_SCRIPT = $null; $env:AESB_NO_BROWSER = $null
+    Start-Sleep 1
+    $after = $true; try { Invoke-WebRequest 'http://127.0.0.1:8765/index.html' -UseBasicParsing -TimeoutSec 2 | Out-Null } catch { $after = $false }
+    $o = Get-Content "$t\web-run.out"
+    if ($got -and $got.StatusCode -eq 200 -and $got.Content.Contains('index.js') -and ($o -contains 'run: web at http://127.0.0.1:8765/index.html') -and
+        -not $after) { Write-Host 'PASS web-run' } else { Write-Host "FAIL web-run: fetched $($got.StatusCode), up after: $after"; $failed++ }
 } else { Write-Host 'SKIP web (no out\targets\web: tools\stage-targets.ps1)' }
 
 if ($failed) { Write-Host "$failed failed"; exit 1 }

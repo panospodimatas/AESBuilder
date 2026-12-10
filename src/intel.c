@@ -506,9 +506,42 @@ static void arg(JBuf *b, int *first, const char *s)
     *first = 0;
 }
 
-/* compile_commands.json in the project's gen folder: each source as aesxcl-cc compiles it */
+/* a target's flags (the ini's, ${...} made) as arguments: split at spaces, "..." kept whole, the quotes dropped */
+static void target_args(JBuf *b, int *first, const AbTarget *t, const char *key)
+{
+    char v[AB_PATH * 4], one[AB_PATH * 2];
+    target_get(t, key, v, sizeof(v));
+    for (const char *s = v; *s;) {
+        while (*s == ' ' || *s == '\t')
+            s++;
+        if (!*s)
+            break;
+        size_t k = 0;
+        int q = 0;
+        for (; *s && (q || (*s != ' ' && *s != '\t')); s++)
+            if (*s == '"')
+                q = !q;
+            else if (k + 1 < sizeof(one))
+                one[k++] = *s;
+        one[k] = 0;
+        arg(b, first, one);
+    }
+}
+
+/* the project's active target if clangd should read its code as that target's (B9d): an ELF one, installed */
+static const AbTarget *code_target(const AbProject *p)
+{
+    const AbTarget *t = p->active[0] ? target_find(p->active) : NULL;
+    if (!t || strcmp(t->kind, "elf") || !target_installed(t, NULL, 0))
+        return NULL;
+    return t;
+}
+
+/* compile_commands.json in the project's gen folder: each source as aesxcl-cc compiles it -- or, for another
+ * platform (the project's active target, B9d), as that target's compiler does: its headers, its macros */
 static int write_commands(const AbProject *p)
 {
+    const AbTarget *tg = code_target(p);
     char gen[AB_PATH], file[AB_PATH], clang[AB_PATH], sdkinc[AB_PATH], incgen[AB_PATH], out[AB_PATH];
     snprintf(gen, sizeof(gen), "%s\\gen", p->dir);
     _mkdir(gen);
@@ -550,12 +583,24 @@ static int write_commands(const AbProject *p)
         jb_add(&b, ",\"arguments\":[");
         int first = 1;
         int cxx = _stricmp(e, ".c") || project_is_cpp(p);     /* (aesxcl-c++ compiles a C++ project's .c as C++) */
-        arg(&b, &first, cxx ? clangxx : clang);
-        arg(&b, &first, "--target=x86_64-w64-mingw32");
-        arg(&b, &first, cxx ? "-std=c++17" : "-std=gnu11");
-        if (cxx)                            /* (as aesxcl-c++: __declspec(property)) */
-            arg(&b, &first, "-fdeclspec");
-        arg(&b, &first, sdkinc);
+        if (tg) {                           /* (as build.c's cross_command: cc or cxx, cflags, cxxflags, guicflags) */
+            arg(&b, &first, cxx ? clangxx : clang);
+            target_args(&b, &first, tg, "cflags");
+            if (cxx) {
+                arg(&b, &first, "-x");
+                arg(&b, &first, "c++");
+                target_args(&b, &first, tg, "cxxflags");
+            }
+            if (p->gui)
+                target_args(&b, &first, tg, "guicflags");
+        } else {
+            arg(&b, &first, cxx ? clangxx : clang);
+            arg(&b, &first, "--target=x86_64-w64-mingw32");
+            arg(&b, &first, cxx ? "-std=c++17" : "-std=gnu11");
+            if (cxx)                        /* (as aesxcl-c++: __declspec(property)) */
+                arg(&b, &first, "-fdeclspec");
+            arg(&b, &first, sdkinc);
+        }
         arg(&b, &first, incgen);
         char flags[512];
         snprintf(flags, sizeof(flags), "%s", p->cflags);
@@ -611,7 +656,28 @@ void intel_project(const AbProject *p)
     snprintf(cmd, sizeof(cmd), "\"%s\" --compile-commands-dir=\"%s\\gen\" --header-insertion=never "
              "--background-index=false --log=error --pch-storage=memory", clangd, p->dir);
     g_lsp = lsp_start(cmd, p->dir);
-    ab_trace(g_lsp ? "intel: clangd started" : "intel: clangd could not be started");
+    const AbTarget *tg = code_target(p);
+    if (g_lsp)
+        ab_trace("intel: clangd started, for %s", tg ? tg->name : "windows-x64");
+    else
+        ab_trace("intel: clangd could not be started");
+}
+
+/* another platform chosen (B9d): clangd again with that target's flags, the files open in it given back */
+void intel_retarget(const AbProject *p)
+{
+    if (!g_lsp || !p)
+        return;
+    int n = nd;
+    struct { AxControl *code; char path[AB_PATH]; } *open = malloc((size_t)(n ? n : 1) * sizeof(*open));
+    for (int i = 0; i < n; i++) {
+        open[i].code = D[i].code;
+        snprintf(open[i].path, sizeof(open[i].path), "%s", D[i].path);
+    }
+    intel_project(p);
+    for (int i = 0; i < n; i++)
+        intel_open(open[i].code, open[i].path);
+    free(open);
 }
 
 int intel_running(void) { return g_lsp != NULL; }

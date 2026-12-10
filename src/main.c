@@ -193,7 +193,7 @@ void ab_update(void)
     enable("RunNoDebug", !busy && !debug_active() && (ab_project || c));
     enable("BuildPlatforms", !busy && !debug_active() && ab_project && ab_project->ntargets);
     enable("Pause", debug_active() && !debug_paused());
-    enable("Stop", debug_active());
+    enable("Stop", debug_active() || run_active());
     enable("StepOver", debug_paused());
     enable("TraceInto", debug_paused());
     enable("RunUntilReturn", debug_paused());
@@ -249,6 +249,8 @@ int ab_set_platform(const char *name)
         char missing[AB_PATH];
         int ok = target_installed(t, missing, sizeof(missing));
         ab_trace("platform: %s%s%s", t->name, ok ? "" : ", not installed: ", ok ? "" : missing);
+        if (ab_project && intel_running())  /* (the code read as the target's: its headers, its macros) */
+            intel_retarget(ab_project);
         list_files();
         ab_update();
         return 0;
@@ -630,8 +632,12 @@ static void command_held(const char *n)
         debug_step(2);
     else if (!strcmp(n, "Pause"))
         debug_pause();
-    else if (!strcmp(n, "Stop"))
-        debug_reset();
+    else if (!strcmp(n, "Stop")) {
+        if (run_active())
+            run_stop();                     /* (a program on a target's machine) */
+        else
+            debug_reset();
+    }
     else if (!strcmp(n, "ToggleBreakpoint"))
         debug_toggle_breakpoint();
     else if (!strcmp(n, "ViewLocals") || !strcmp(n, "ViewStack") || !strcmp(n, "ViewBreaks"))
@@ -920,6 +926,7 @@ int main(int argc, char **argv)
     script_init();
     ax_run();
     debug_quit();
+    run_quit();
     intel_project(NULL);
     ab_trace("ended");
     ax_done();

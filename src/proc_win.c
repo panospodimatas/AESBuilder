@@ -8,7 +8,7 @@
 #include "ab.h"
 
 struct AbProc {
-    HANDLE proc, out;
+    HANDLE proc, out, job;                  /* job: a captured program and whatever it starts, for proc_kill */
     int eof;
 };
 
@@ -39,7 +39,8 @@ AbProc *proc_start(const char *cmdline, const char *dir, int capture)
     }
     PROCESS_INFORMATION pi;
     wchar_t *wcmd = wide(cmdline), *wdir = dir && *dir ? wide(dir) : NULL;
-    BOOL ok = CreateProcessW(NULL, wcmd, NULL, NULL, capture, capture ? CREATE_NO_WINDOW : 0, NULL, wdir, &si, &pi);
+    BOOL ok = CreateProcessW(NULL, wcmd, NULL, NULL, capture, capture ? CREATE_NO_WINDOW | CREATE_SUSPENDED : 0, NULL,
+                             wdir, &si, &pi);
     free(wcmd);
     free(wdir);
     if (wr)
@@ -49,8 +50,16 @@ AbProc *proc_start(const char *cmdline, const char *dir, int capture)
             CloseHandle(rd);
         return NULL;
     }
-    CloseHandle(pi.hThread);
     AbProc *p = calloc(1, sizeof(*p));
+    if (capture) {                          /* (in a job before it runs: its children too, for proc_kill) */
+        p->job = CreateJobObjectW(NULL, NULL);
+        if (p->job && !AssignProcessToJobObject(p->job, pi.hProcess)) {
+            CloseHandle(p->job);
+            p->job = NULL;
+        }
+        ResumeThread(pi.hThread);
+    }
+    CloseHandle(pi.hThread);
     p->proc = pi.hProcess;
     p->out = rd;
     p->eof = !capture;
@@ -184,10 +193,22 @@ const char *proc_exe_dir(void)
     return dir;
 }
 
+void proc_kill(AbProc *p)
+{
+    if (!p)
+        return;
+    if (p->job)
+        TerminateJobObject(p->job, 1);
+    else
+        TerminateProcess(p->proc, 1);
+}
+
 void proc_free(AbProc *p)
 {
     if (!p)
         return;
+    if (p->job)
+        CloseHandle(p->job);
     if (p->out)
         CloseHandle(p->out);
     CloseHandle(p->proc);

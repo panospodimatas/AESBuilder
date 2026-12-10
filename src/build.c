@@ -188,11 +188,23 @@ static void finished(int code)
         add(t, NULL, 0, 0, -1);
         ab_trace("build: ok, %d warnings", g_warnings);
         ab_status("Built");
-        if (g_then_run && cross) {          /* (B9f: Run on the target, over SSH, comes later) */
-            snprintf(t, sizeof(t), "Run on %s is not made yet: the program is %s\\%s", g_target->title, g_dir,
-                     g_output);
-            add(t, NULL, 0, 0, -1);
-            ab_trace("run: not on %s yet", g_target->name);
+        if (g_then_run && cross) {          /* (B9f: on the target's machine over SSH, or the web page served) */
+            char prog[AB_PATH];
+            snprintf(prog, sizeof(prog), "%s\\%s", g_dir, g_output);
+            if (g_then_run == 2) {
+                snprintf(t, sizeof(t), "Debugging on %s comes later: the program runs without the debugger",
+                         g_target->title);
+                add(t, NULL, 0, 0, -1);
+                ab_trace("run: no debugger on %s yet", g_target->name);
+            }
+            if (!strcmp(g_target->kind, "web")) {
+                char *s = strrchr(prog, '\\');
+                if (s)
+                    *s = 0;                 /* (index.html's folder) */
+                run_web(g_target, prog);
+            } else {
+                run_remote(g_target, prog);
+            }
         } else if (g_then_run == 2) {
             char exe[AB_PATH];
             snprintf(exe, sizeof(exe), "%s\\%s", g_dir, g_output);

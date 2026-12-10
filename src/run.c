@@ -1,0 +1,206 @@
+/* AESBuilder: Run on another platform (B9f) -- the program built for a target, run where it runs:
+ *  - an ELF target with a machine (targets\NAME.remote: host, user, port, key, dir, display): the program copied
+ *    there with scp, started there with ssh (a terminal asked for: the program ends when the connection does), its
+ *    output in the Messages as it comes; Program Reset ends it.  ssh and scp are Windows's own OpenSSH unless the
+ *    machine's file names others (ssh =, scp =);  BatchMode: a key, never a password asked.
+ *  - the web: the page's folder served on this PC (Python's http.server, 127.0.0.1) and the browser opened at it.
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <windows.h>
+#include "ab.h"
+
+static AbProc *g_run;                       /* the ssh session (or the copy before it) */
+static AbProc *g_serve;                     /* the web page's server */
+static AxControl *g_timer;
+static char g_title[64], g_part[1024];
+static int g_npart;
+
+static void line_out(const char *s)
+{
+    char t[1100];
+    snprintf(t, sizeof(t), "%s", s);
+    size_t n = strlen(t);
+    while (n && (t[n - 1] == '\r' || t[n - 1] == '\n'))
+        t[--n] = 0;
+    build_message(t);
+    ab_trace("remote: %s", t);
+}
+
+static void ended(int code)
+{
+    if (g_npart) {
+        g_part[g_npart] = 0;
+        line_out(g_part);
+        g_npart = 0;
+    }
+    proc_free(g_run);
+    g_run = NULL;
+    char t[200];
+    snprintf(t, sizeof(t), "The program ended on %s (exit code %d)", g_title, code);
+    build_message(t);
+    ab_trace("run: ended, %d", code);
+    ab_status("Ended");
+    ab_update();
+}
+
+static void Tick(AxControl *s, void *d)
+{
+    (void)s, (void)d;
+    char buf[2048];
+    int n;
+    if (g_serve)                            /* (the server's log read and dropped: a full pipe would stop it) */
+        for (int k = 0; k < 16 && proc_read(g_serve, buf, sizeof(buf)) > 0; k++)
+            ;
+    if (!g_run)
+        return;
+    for (int k = 0; k < 16 && (n = proc_read(g_run, buf, sizeof(buf))) > 0; k++)
+        for (int i = 0; i < n; i++) {
+            if (buf[i] == '\n' || g_npart + 1 >= (int)sizeof(g_part)) {
+                g_part[g_npart] = 0;
+                line_out(g_part);
+                g_npart = 0;
+            } else {
+                g_part[g_npart++] = buf[i];
+            }
+        }
+    int code;
+    if (proc_done(g_run, &code))
+        ended(code);
+}
+
+static void timer(void)
+{
+    if (!g_timer) {
+        g_timer = ax_create(AX_TIMER, ab_form, "RunTimer");
+        ax_set_interval(g_timer, 50);
+        ax_on_timer(g_timer, Tick, NULL);
+    }
+}
+
+int run_active(void) { return g_run != NULL; }
+
+void run_stop(void)
+{
+    if (!g_run)
+        return;
+    proc_kill(g_run);
+    ab_trace("run: reset");
+    build_message("Program Reset: the connection closed, the program ended with it");
+}
+
+/* the program at <local> (a path on this PC) run on target t's machine */
+int run_remote(const AbTarget *t, const char *local)
+{
+    char host[256], user[128], port[16], key[AB_PATH], dir[AB_PATH], display[64], ssh[AB_PATH], scp[AB_PATH];
+    target_get(t, "host", host, sizeof(host));
+    if (!host[0]) {
+        char m[AB_PATH * 2];
+        snprintf(m, sizeof(m), "%s has no machine to run on: say which in %s\\%s.remote (host = ..., user = ..., "
+                 "key = ...). The program is %s", t->title, target_dir(), t->name, local);
+        build_message(m);
+        ab_trace("run: no machine for %s", t->name);
+        return -1;
+    }
+    if (g_run) {
+        build_message("A program is running on a target already: Program Reset ends it.");
+        ab_trace("run: one already");
+        return -1;
+    }
+    target_get(t, "user", user, sizeof(user));
+    target_get(t, "port", port, sizeof(port));
+    target_get(t, "key", key, sizeof(key));
+    target_get(t, "dir", dir, sizeof(dir));
+    target_get(t, "display", display, sizeof(display));
+    target_get(t, "ssh", ssh, sizeof(ssh));
+    target_get(t, "scp", scp, sizeof(scp));
+    const char *sysroot = getenv("SystemRoot");
+    if (!ssh[0])
+        snprintf(ssh, sizeof(ssh), "\"%s\\System32\\OpenSSH\\ssh.exe\"", sysroot ? sysroot : "C:\\Windows");
+    if (!scp[0])
+        snprintf(scp, sizeof(scp), "\"%s\\System32\\OpenSSH\\scp.exe\"", sysroot ? sysroot : "C:\\Windows");
+    if (!dir[0])
+        snprintf(dir, sizeof(dir), "aesbuilder");
+    char dest[400], opt[AB_PATH + 128], sopt[AB_PATH + 128];
+    snprintf(dest, sizeof(dest), "%s%s%s", user, user[0] ? "@" : "", host);
+    snprintf(opt, sizeof(opt), "-o BatchMode=yes -o ConnectTimeout=15%s%s%s%s%s", port[0] ? " -p " : "", port,
+             key[0] ? " -i \"" : "", key, key[0] ? "\"" : "");
+    snprintf(sopt, sizeof(sopt), "-o BatchMode=yes -o ConnectTimeout=15%s%s%s%s%s", port[0] ? " -P " : "", port,
+             key[0] ? " -i \"" : "", key, key[0] ? "\"" : "");
+    const char *prog = strrchr(local, '\\') ? strrchr(local, '\\') + 1 : local;
+    char envs[128] = "";
+    if (display[0])
+        snprintf(envs, sizeof(envs), "DISPLAY=%s ", display);
+    /* one cmd.exe: the folder made, the program copied, then run (a terminal: -tt, so it ends with the session) */
+    char cmd[AB_PATH * 6];
+    snprintf(cmd, sizeof(cmd),
+             "cmd.exe /d /s /c \"%s %s %s \"mkdir -p '%s'\" && %s %s \"%s\" %s:'%s/' && "
+             "%s -tt %s %s \"cd '%s' && chmod +x './%s' && %s'./%s'\"\"",
+             ssh, opt, dest, dir, scp, sopt, local, dest, dir, ssh, opt, dest, dir, prog, envs, prog);
+    if (getenv("AESB_TRACE_CMD"))
+        ab_trace("command: %s", cmd);
+    timer();
+    g_run = proc_start(cmd, NULL, 1);
+    if (!g_run) {
+        build_message("ssh could not be started");
+        ab_trace("run: ssh not started");
+        return -1;
+    }
+    snprintf(g_title, sizeof(g_title), "%s", t->title);
+    char m[600];
+    snprintf(m, sizeof(m), "Running %s on %s (%s) ...", prog, t->title, dest);
+    build_message(m);
+    ab_trace("run: %s on %s, %s", prog, t->name, dest);
+    ab_status("Running on the target");
+    ab_update();
+    return 0;
+}
+
+/* the web page in <dir> (index.html, its .js, .wasm, .data) served here and opened in the browser */
+int run_web(const AbTarget *t, const char *dir)
+{
+    char port[16], python[AB_PATH], cmd[AB_PATH * 3], url[128];
+    target_get(t, "port", port, sizeof(port));
+    if (!port[0])
+        snprintf(port, sizeof(port), "8765");
+    snprintf(python, sizeof(python), "%s\\python\\python.exe", proc_exe_dir());    /* (the bundle's, else py) */
+    if (GetFileAttributesA(python) == INVALID_FILE_ATTRIBUTES)
+        snprintf(cmd, sizeof(cmd), "py -I -m http.server %s --bind 127.0.0.1 --directory \"%s\"", port, dir);
+    else
+        snprintf(cmd, sizeof(cmd), "\"%s\" -I -m http.server %s --bind 127.0.0.1 --directory \"%s\"", python, port,
+                 dir);
+    if (g_serve) {                          /* (the last page's server: this one serves the new page) */
+        proc_kill(g_serve);
+        proc_free(g_serve);
+        g_serve = NULL;
+    }
+    timer();
+    g_serve = proc_start(cmd, dir, 1);
+    if (!g_serve) {
+        build_message("Python's web server could not be started");
+        ab_trace("run: no web server");
+        return -1;
+    }
+    snprintf(url, sizeof(url), "http://127.0.0.1:%s/index.html", port);
+    char m[AB_PATH + 200];
+    snprintf(m, sizeof(m), "The page is served at %s (from %s)", url, dir);
+    build_message(m);
+    ab_trace("run: web at %s", url);
+    if (!getenv("AESB_NO_BROWSER")) {       /* (the tests: no browser) */
+        Sleep(400);                         /* (the server's socket open first) */
+        ShellExecuteA(NULL, "open", url, NULL, NULL, SW_SHOWNORMAL);
+    }
+    ab_status("Served");
+    return 0;
+}
+
+/* AESBuilder ending: the page's server with it */
+void run_quit(void)
+{
+    if (g_run)
+        proc_kill(g_run);
+    if (g_serve)
+        proc_kill(g_serve);
+}

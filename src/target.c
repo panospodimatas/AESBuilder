@@ -8,8 +8,13 @@
  *     cflags = --target=${triple} --sysroot="${here}\sysroot" ...
  *     needs = ${here}\lib\libaesxcl.so; ${here}\sysroot\usr\lib\crt1.o      (what must be there: else "not installed")
  * A value's ${key} is another key's value, or: here (the target's folder), targets (their folder), llvm, sdk,
- * python (the bundle's python\python.exe, else py), name (the target's).  No path of the machine AESBuilder was
- * built on is in them: AESBuilder's folder is the only root (AESB_TARGETS names another, for a build tree).
+ * python (the bundle's python\python.exe, else py), name (the target's), system (Windows's folder).  No path of the
+ * machine AESBuilder was built on is in them: AESBuilder's folder is the only root (AESB_TARGETS names another, for
+ * a build tree).
+ * A machine to run on (B9f) is a file targets\NAME.remote beside it, read after NAME.ini (its keys win):
+ *     host = 192.168.1.20        user = pi        port = 22        key = C:\Users\me\.ssh\id_ed25519
+ *     dir = aesbuilder           (the remote folder, from its home)      display = :0   (X11, a forms program's)
+ *     ssh = ..., scp = ...       (Windows's OpenSSH by default: ${system}\System32\OpenSSH\ssh.exe)
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 #include <stdio.h>
@@ -21,7 +26,7 @@
 #include "ab.h"
 
 #define MAXT 32
-#define MAXK 32
+#define MAXK 48
 
 struct target {
     AbTarget t;
@@ -61,18 +66,8 @@ const char *target_dir(void)
     return g_dir;
 }
 
-static void load_one(const char *file, const char *name)
+static void load_keys(struct target *x, FILE *f)
 {
-    if (nt >= MAXT)
-        return;
-    FILE *f = fopen(file, "rb");
-    if (!f)
-        return;
-    struct target *x = &T[nt++];
-    memset(x, 0, sizeof(*x));
-    snprintf(x->t.name, sizeof(x->t.name), "%s", name);
-    snprintf(x->t.title, sizeof(x->t.title), "%s", name);
-    snprintf(x->t.kind, sizeof(x->t.kind), "elf");
     char line[4096];
     while (fgets(line, sizeof(line), f)) {
         char *s = trim(line);
@@ -92,7 +87,28 @@ static void load_one(const char *file, const char *name)
             x->val[x->nk++] = _strdup(v);
         }
     }
+}
+
+static void load_one(const char *file, const char *name)
+{
+    if (nt >= MAXT)
+        return;
+    FILE *f = fopen(file, "rb");
+    if (!f)
+        return;
+    struct target *x = &T[nt++];
+    memset(x, 0, sizeof(*x));
+    snprintf(x->t.name, sizeof(x->t.name), "%s", name);
+    snprintf(x->t.title, sizeof(x->t.title), "%s", name);
+    snprintf(x->t.kind, sizeof(x->t.kind), "elf");
+    load_keys(x, f);
     fclose(f);
+    char remote[AB_PATH];                   /* (the machine to run on, this PC's own: B9f) */
+    snprintf(remote, sizeof(remote), "%s\\%s.remote", target_dir(), name);
+    if ((f = fopen(remote, "rb")) != NULL) {
+        load_keys(x, f);
+        fclose(f);
+    }
 }
 
 /* the targets: Windows 64-bit first (AESBuilder's own), then each targets\*.ini by name */
@@ -155,7 +171,7 @@ static const struct target *of(const AbTarget *t)
 
 static const char *raw(const struct target *x, const char *key)
 {
-    for (int i = 0; i < x->nk; i++)
+    for (int i = x->nk - 1; i >= 0; i--)    /* (the last wins: a .remote's over the .ini's) */
         if (!strcmp(x->key[i], key))
             return x->val[i];
     return NULL;
@@ -182,6 +198,10 @@ static void expand(const struct target *x, const char *in, char *out, size_t n, 
                 snprintf(v, sizeof(v), "%s", build_sdk());
             else if (!strcmp(name, "name"))
                 snprintf(v, sizeof(v), "%s", x->t.name);
+            else if (!strcmp(name, "system")) {
+                const char *sr = getenv("SystemRoot");
+                snprintf(v, sizeof(v), "%s", sr ? sr : "C:\\Windows");
+            }
             else if (!strcmp(name, "python")) {
                 snprintf(v, sizeof(v), "%s\\python\\python.exe", proc_exe_dir());
                 if (!exists(v))
