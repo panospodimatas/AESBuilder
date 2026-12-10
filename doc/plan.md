@@ -32,7 +32,7 @@ the web as AES-X's shells arrive (its phases A7 to A10).
 | B6 | The debugger: lldb-dap (breakpoints, stepping, locals, call stack), from NappBuilder's `dap.c`, `debug.c` | as NappBuilder's |
 | B7 | More languages on the same forms: C++ (C++Builder's classes, after AESXCL's A4), Pascal and Basic (after A5) | each language's form runs |
 | B8 | The bundle: AESBuilder, the SDK and a trimmed llvm-mingw in one folder, as NappBuilder's `make-dist` | runs on a PC with no compiler |
-| B9 | Cross-compiling from Windows for GemX, Linux, FreeBSD and the web on every CPU they have (macOS later), Run on the target over SSH, and one zip with everything (see "B9" below) | the all-targets zip, unzipped anywhere, builds every target and runs each where there is a machine for it |
+| B9 | Cross-compiling from Windows for GemX, Linux, FreeBSD, NetBSD and the web on every CPU they have (macOS later), Run on the target over SSH, and one zip with everything (see "B9" below) | the all-targets zip, unzipped anywhere, builds every target and runs each where there is a machine for it |
 
 ## Progress
 
@@ -174,6 +174,7 @@ when the sysroots are fetched. Windows's other CPUs (x86, arm64) would cost litt
 | B9f | **Run on the target.** Connection profiles (host, port, user, key, remote folder), one a target; Run copies the program with its fonts and language packs over SSH (Windows's OpenSSH `scp`, `ssh`), starts it there, its output in the Messages; Program Reset ends it. Machines: the Debian 12 VM (x64) and VMs for the others (QEMU; Debian's i386, arm64, armhf; FreeBSD), GemX in QEMU (`gxrun`), real ones where the user has them (Pi, Mac mini). The web: a local server and the browser. | the test program runs on each target that has a machine |
 | B9g | **The all-targets zip.** `tools\make-dist.ps1 -Targets all -Zip`: AESBuilder, the SDK with every target's AESXCL, llvm-mingw (no target trimmed that a target needs), Emscripten with its own Node and Python, every sysroot, the target files, OpenSSH's tools if Windows lacks them; no path of the machine it was made on anywhere (the scripts find their folders from where they are). `tests\dist.ps1 -Targets all`: unzipped into a fresh folder whose path has spaces, PATH only Windows's, no `AESXCL_*` or `EMSDK`: `test.ps1` passes and every target builds. | the zip works from any folder on a PC with nothing installed |
 | B9h | **macOS** (after A9): x64 and arm64, built on the user's Mac (Apple's SDK is licensed for Apple hardware only). | -- |
+| B9i | **NetBSD** (added 2026-12-10: AES-X supports it, its A8 L8): NetBSD 10.1 for x64, x32, arm64, arm32 -- `targets\netbsd-*.ini` over the sysroots AES-X's L8b makes in `D:\claudelocal\sysroots\netbsd-*` (NetBSD's sets and pkgsrc's packages, AESBuilder's layout) and its AESXCL for each (`aesxcl-sdk\targets\netbsd-*`); LLVM's NetBSD triples; gxPascal's names (`NETBSD BSD UNIX POSIX` and the CPU's); `stage-targets.ps1`, `make-dist.ps1 -Targets all`, the tests' ELF table (NetBSD's loader `/usr/libexec/ld.elf_so`); Run over SSH as FreeBSD's. Waits for AES-X's L8b. | every NetBSD target builds the console and forms test programs; the zip has them |
 
 **Progress.**
 - **B9a, B9b** (2026-12-09, branch `b9`): `src\target.c` reads `targets\*.ini` (beside `aesbuilder.exe`; `AESB_TARGETS`
