@@ -33,6 +33,7 @@ the web as AES-X's shells arrive (its phases A7 to A10).
 | B7 | More languages on the same forms: C++ (C++Builder's classes, after AESXCL's A4), Pascal and Basic (after A5) | each language's form runs |
 | B8 | The bundle: AESBuilder, the SDK and a trimmed llvm-mingw in one folder, as NappBuilder's `make-dist` | runs on a PC with no compiler |
 | B9 | Cross-compiling from Windows for GemX, Linux, FreeBSD, NetBSD and the web on every CPU they have (macOS later), Run on the target over SSH, and one zip with everything (see "B9" below) | the all-targets zip, unzipped anywhere, builds every target and runs each where there is a machine for it |
+| B10 | AESBuilder on GemX: an app in `/Applications`, its compilers and cross kits in GemX's Developer component, projects in `~/Developer` (see "B10" below); after B9 | AESBuilder on GemX designs, builds, runs and debugs a forms program and cross-builds for every target B9 has |
 
 ## Progress
 
@@ -136,7 +137,7 @@ the web as AES-X's shells arrive (its phases A7 to A10).
 The user, 2026-12-09: "make AESBuilder for windows with cross compiling support for GemX, Linux and BSD, macOS and
 the web. For x64, x32, arm32, arm64 for every platform", and "At the end we will make a zip that contains
 everything, program, compilers etc. If I unzip it in a folder I can run AESBuilder with no path problems, compile
-and cross-compile for all targets". AESBuilder itself stays a Windows x64 program.
+and cross-compile for all targets". AESBuilder itself stays a Windows x64 program (in B9: B10 makes it a GemX program too).
 
 **Decisions (the user, 2026-12-09):**
 - AESXCL for each platform and CPU (its libraries, and gxBasic's and gxPascal's run times) is **AES-X's work**, done by
@@ -299,6 +300,7 @@ when the sysroots are fetched. Windows's other CPUs (x86, arm64) would cost litt
   done: running them on real Linux and FreeBSD machines (AES-X's own tests ran its programs there, the same way:
   the library beside the program, `fonts\` in its working folder); linux-forms (no AESXCL: said so) runs only where
   AESXCL is not staged.
+
 **macOS through fpcupdeluxe's packages (evaluated 2026-12-09, the user asked; nothing downloaded).** For a Windows
 host fpcupdeluxe fetches `Darwin_All_Clang_16.zip` (release `windows_crossbins_all`, 69 MB: Apple's ld64 ported to
 Windows with libtapi, clang 16, `dsymutil`, `strip`; no `lipo`, `ar`, `install_name_tool`, `codesign`) and
@@ -318,6 +320,57 @@ to 3 to 4 GB. Trimming the sysroots (no docs, no static libraries we never link)
 
 The Object Inspector wants a grid and the Structure view a tree view: AESXCL's A3c brings
 `TStringGrid`, `TValueListEditor` and `TTreeView`. Until then B3 uses list boxes and edit fields.
+
+## B10: AESBuilder on GemX (planned 2026-12-10)
+
+The user, 2026-12-10: "After AESBuilder for Windows is done (with all cross compilers) make AESBuilder for GemX with
+the same configuration. All the build tools and compilers go to the default developer folder and AESBuilder as app
+goes to \Applications." It starts when B9 is done (B9e's GemX CPUs and B9i, NetBSD, wait for GemX and AES-X).
+
+**What GemX has (read 2026-12-10, GemX's `doc\reference\08-the-file-system.md`, `doc\developer\`, `tools\devkit.py`).**
+`/System` is the sealed system (read-only, dm-verity; ext4 with case folding, but `/System/include` keeps exact
+names); its tools come with the **Developer component** (`tools\devkit.py`, the `dev0` disk): clang 23.1.4, lld, the
+LLVM tools, make, `aesxcl-cc`/`aesxcl-c++` in `/System/bin`, the SDK's headers in `/System/include` and
+`/System/GEM/include`, `libaesxcl.so` in `/System/GEM/lib`; built for x86-64, arm64 and arm32. The component is part
+of the system image: nothing is installed into `/System` afterwards. `/Applications` holds `.gbx` bundles only
+(`NAME.prg`, `NAME.inf`, `RESOURCE/`, `lang/`; installed signed, by `appinst`); a bundle with a `rights` line runs
+in a sandbox that forbids `ptrace`. `~/Developer` (and `~/Developer/Exact`, exact names) is each person's folder for
+their own programs. GemX has ssh and scp, pseudo-terminals and `posix_spawn`; it has no clangd, lldb, lldb-dap,
+Python, Node or QEMU. So "the default developer folder" is the Developer component, which GemX builds.
+
+**Where each part goes** (the `/System` parts are GemX's to add, in `tools\devkit.py`; AESBuilder makes what goes in
+them):
+
+| Folder | What | Made by |
+|--------|------|---------|
+| `/Applications/AESBuilder.gbx` | `AESBuilder.prg`, `AESBuilder.inf` (no `rights`: its debugger traces programs), `RESOURCE/` (its icon), `lang/` (its strings), the New Project templates | AESBuilder (a signed bundle, installed by `appinst`) |
+| `/System/bin` | there now: `clang`, `clang++`, `ld.lld`, the LLVM tools, `make`, `aesxcl-cc`, `aesxcl-c++`, `ssh`, `scp`. New: `clangd`, `lldb`, `lldb-dap`; lld's `lld-link` (Windows) and `wasm-ld` (the web); `gxpascal`, `gxbasic` (AES-X's, built for GemX) | GemX (LLVM with `clang;clang-tools-extra;lld;lldb` and every target: X86, AArch64, ARM, WebAssembly); AES-X (gx compilers) |
+| `/System/lib` | `liblldb.so`; clang's own folder `/System/lib/clang/23` with compiler-rt's builtins for every target (Linux, FreeBSD, NetBSD, Windows, the web) | GemX |
+| `/System/include`, `/System/GEM/include`, `/System/GEM/lib` | GemX's SDK and AESXCL for GemX itself: there now (`axcode.h` with A6g) | GemX |
+| `/System/share/aesxcl/targets/NAME.ini` | AESBuilder's target files, GemX's edition (`/` paths, no `.exe`; `${here}` is the kit's folder) | AESBuilder |
+| `/System/share/aesxcl/targets/NAME/` (exact names: sysroots have names that differ only in case) | the cross kits, as the Windows zip's `targets\NAME\`: `linux-*`, `freebsd-*`, `netbsd-*` (`sysroot/`, `include/aesxcl`, `lib/libaesxcl.so`, `fonts/`, `extra/`); `windows-x64` (mingw-w64's headers and libraries with libc++, from llvm-mingw's `x86_64-w64-mingw32`; AESXCL for Windows; gxBasic's and gxPascal's run times); `gemx-arm64`, `gemx-arm32` (GemX's sysroots, AESXCL for them); `web` (Emscripten, AES-X's web tools: after Python and Node) | AESBuilder's `tools\stage-targets.ps1` makes the tree; GemX copies it in |
+| `/System/bin`, `/System/lib` | Python and Node, for Emscripten (later) | GemX |
+| `~/Developer` | the person's projects (New Project's default) and their builds (`Hello/Debug`, `Hello/linux-x64/Release` ...); `~/Developer/Exact` for sources with names that differ only in case | the person |
+| `~/Developer/Targets/NAME.remote` | the person's machines for Run (host, user, key), read after the system's `NAME.ini` | the person |
+| `~/.ssh` | the keys Run uses | the person |
+
+Size: the kits without the web come to about 1.5 GB (each Linux one 80-110 MB, each FreeBSD one 160-190 MB, NetBSD's
+likely the same, Windows's about 200 MB); the web adds 1.5 GB. They make GemX's developer image that much bigger and
+change only with a system update; if GemX wants them apart (installable kits on `/var`), that is GemX's decision.
+
+**Steps.**
+
+| Step | What | Done when |
+|------|------|-----------|
+| B10a | **AESBuilder portable.** `proc_posix.c` (pipes, `posix_spawn`, a process group in place of Windows's job), one path helper (`/` or `\`), commands as argument lists, not `cmd.exe` lines; `strcasecmp`; target files per host system; the tests' script steps run by a shell runner on GemX (its own key injector) | AESBuilder builds with GemX's `aesxcl-cc` for x86-64 and its script tests pass in the GemX VM (a `dev0` disk, the user's yes first) |
+| B10b | **The code editor on GemX** (AES-X's A6g): AX_CODEEDIT over GemX's Scintilla on AESXCL (Notepad's), with the completion list and call tips it lacks | AESBuilder's editor tests pass on GemX |
+| B10c | **GemX's Developer component** (GemX's work): clangd, lldb, lldb-dap, every LLVM target, compiler-rt for each, gxPascal and gxBasic, the kits' folder | `clangd`, `lldb-dap` answer on GemX; clang links for each target |
+| B10d | **AESBuilder.gbx**: the bundle, signed, installed by `appinst`; the kits found in `/System/share/aesxcl/targets`; projects in `~/Developer`; Run on GemX itself (no QEMU), the debugger and code help as on Windows | in the GemX VM: a forms program designed, built, run, stopped at a breakpoint; completion works |
+| B10e | **Cross from GemX**: GemX's other CPUs, Linux, FreeBSD, NetBSD (four CPUs each), Windows x64; Run over SSH | every kit's test programs build on GemX, each ELF's or PE's CPU read back |
+| B10f | **The web from GemX**, once GemX has Python and Node | the web test page builds on GemX |
+| B10g | **AESBuilder for GemX arm64 and arm32**, once AESXCL is built for them (GemX has no x32 on x86-64: `IA32_EMULATION` off) | as B10d, on GemX's arm machines |
+
+B9's "AESBuilder itself stays a Windows x64 program" holds for B9; B10 adds GemX as a host.
 
 ## Where things are
 
