@@ -83,11 +83,46 @@ if ($Targets -eq 'all') {
     Copy-Mirror "$tg\gemx-x64\include" "$g\include"
     Copy-Mirror "$tg\gemx-x64\lib" "$g\lib"
     Copy-Sysroot "$tg\gemx-x64\sysroot" "$g\sysroot" @('usr\include', 'usr\lib')
+    # GemX's sysroot is its whole system (WebKit, FFmpeg, Mesa ...): only the shared libraries a program on AESXCL
+    # links with stay -- the C and C++ run times, and what libaesxcl, libaes, libvdi and libtos need, followed
+    # through their own needs (DT_NEEDED, read by llvm-readelf)
+    $lib = "$g\sysroot\usr\lib"
+    $readelf = "$LLVM\bin\llvm-readelf.exe"
+    $keep = @{}
+    $todo = New-Object System.Collections.Queue
+    foreach ($n in 'libc.so', 'libc++.so', 'libc++abi.so', 'libunwind.so', 'libm.so', 'libpthread.so', 'libdl.so', 'librt.so') { $todo.Enqueue($n) }
+    foreach ($f in Get-ChildItem "$g\lib\*.so*") {
+        foreach ($l in & $readelf -d $f.FullName) { if ($l -match 'NEEDED.*\[(.+)\]') { $todo.Enqueue($Matches[1]) } }
+    }
+    while ($todo.Count) {
+        $n = $todo.Dequeue()
+        $base = ($n -split '\.so')[0]
+        if ($keep.ContainsKey($base)) { continue }
+        $keep[$base] = 1
+        $f = Get-Item "$lib\$n" -ErrorAction SilentlyContinue
+        if (-not $f) { continue }
+        $head = [IO.File]::ReadAllBytes($f.FullName) | Select-Object -First 4
+        if ($head[0] -eq 0x7f -and $head[1] -eq 0x45) {
+            foreach ($l in & $readelf -d $f.FullName) { if ($l -match 'NEEDED.*\[(.+)\]') { $todo.Enqueue($Matches[1]) } }
+        } else {                                # (a linker script: INPUT(libc++.so.1 -lc++abi ...))
+            foreach ($m in [regex]::Matches([IO.File]::ReadAllText($f.FullName), '(lib[\w+\-]+\.so[\.\d]*)|-l([\w+\-]+)')) {
+                $todo.Enqueue($(if ($m.Groups[1].Success) { $m.Groups[1].Value } else { "lib$($m.Groups[2].Value).so" }))
+            }
+        }
+    }
+    $gone = 0
+    foreach ($f in Get-ChildItem $lib -File) {
+        if ($f.Name -notmatch '\.so(\.|$)') { continue }       # (crt files, static libraries, linker scripts stay)
+        if (-not $keep.ContainsKey(($f.Name -split '\.so')[0])) { Remove-Item $f.FullName -Force; $gone++ }
+    }
+    Write-Host "  gemx-x64: $($keep.Count) shared libraries kept (by name), $gone files left out"
     $w = "$Dest\targets\web"
     Copy-Mirror "$tg\web\aesx\web" "$w\aesx\web" @('/XD', '__pycache__')
     Copy-Mirror "$tg\web\aesx\aesxcl" "$w\aesx\aesxcl" @('/XD', '__pycache__')
     foreach ($d in 'out\lib', 'out\src', 'out\sysfonts', 'deps\usr') { Copy-Mirror "$tg\web\top\$d" "$w\top\$d" }
-    Copy-Mirror "$tg\web\emsdk" "$w\emsdk" @('/XD', 'downloads', '.git', '__pycache__')
+    # (no cache\sanity.txt: it names the folder Emscripten last ran from; the web target's EM_FROZEN_CACHE=1 skips it)
+    Copy-Mirror "$tg\web\emsdk" "$w\emsdk" @('/XD', 'downloads', '.git', '__pycache__', '/XF', 'sanity.txt')
+    Remove-Item "$w\emsdk\upstream\emscripten\cache\sanity.txt" -Force -ErrorAction SilentlyContinue  # (/MIR keeps what /XF names)
     $py = @(Get-ChildItem "$w\emsdk\python" -Directory)[0].FullName
     Copy-Mirror $py "$Dest\python" @('/XD', '__pycache__')
     foreach ($n in Get-ChildItem "$Dest\targets" -Directory) {

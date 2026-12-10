@@ -205,11 +205,55 @@ when the sysroots are fetched. Windows's other CPUs (x86, arm64) would cost litt
 - **B9e, the toolchain half** (2026-12-10; the user asked for it as "B9d", which in this table is code help):
   `targets\linux-{x64,x32,arm64,arm32}.ini` and `targets\freebsd-{...}.ini` over B9c's sysroots (staged as
   junctions by `tools\stage-targets.ps1 -Sysroots`); a console program (the project's `gui = 0`) in C or C++
-  builds for all eight from AESBuilder, its ELF's CPU and loader right (tests console-p5, console-p6 and their
-  -elf checks, which read PT_INTERP). The target files' new keys: `guicflags`, `guilibs` (added for a forms
+  builds for all eight from AESBuilder, its ELF's CPU and loader right (tests console-b9-c, console-b9-cpp and
+  their -elf checks, which read PT_INTERP). The target files' new keys: `guicflags`, `guilibs` (added for a forms
   program only) and `guineeds` (AESXCL's files: missing, a forms program says "AESXCL is not there for X yet",
   test linux-forms); `needs` alone says installed or not. GemX x64's file split the same way. The other half:
   forms programs, once AES-X's AESXCL for each target is there (A8 L3 has it built in the Debian VM for x64).
+  (2026-12-10: `D:\claudelocal\aesxcl-linux` and `aesxcl-freebsd` hold AES-X's staged sources only, no libraries:
+  its builds stay in its VMs.)
+- **B9d** (2026-12-10, the user away: "continue as planned with recommended options"): clangd reads the code as
+  the project's active target's -- `compile_commands.json` from the target's `cc`/`cxx`, `cflags`, `cxxflags`
+  (`-x c++`) and, for a forms program, `guicflags`; choosing another platform restarts clangd and gives it back
+  the files open (`intel_retarget`). Test intel-target: one file, `#error` under `__linux__ && __aarch64__` and
+  under `__FreeBSD__ && __i386__`: none on Windows, its own on Linux arm64 and FreeBSD x32. Not done: gxPascal's
+  `{$IFDEF}` symbols per target (Basic and Pascal build for Windows alone yet).
+- **B9f** (2026-12-10): `src\run.c`. A machine is `targets\NAME.remote` beside the target's file (this PC's own,
+  never bundled): `host`, `user`, `port`, `key`, `dir` (from the remote home, default `aesbuilder`), `display`
+  (`DISPLAY=` for an X11 program), `ssh`/`scp` (Windows's OpenSSH by default). Run (and Run Without Debugging)
+  builds, then one `cmd.exe`: `ssh mkdir -p`, `scp` the program, `ssh -tt` `chmod +x` and run it; BatchMode (a
+  key, never a password); its output in the Messages as it comes, "The program ended on X (exit code N)". Program
+  Reset ends it: captured programs now start suspended in a job (`proc_kill` ends the job: cmd, ssh and what they
+  started). No machine: a message naming the file to write. Run with the debugger on a target: a message, then
+  it runs without one (remote debugging later, as the user chose). The web: Python's `http.server` on
+  127.0.0.1:8765 (the target file's `port`) over the page's folder, the browser opened at it (not in the tests:
+  `AESB_NO_BROWSER`); the server ends with AESBuilder. Tests: run-remote and run-remote-commands, run-reset,
+  run-no-machine (stand-in ssh and scp: `.cmd` files that log what they are asked; no real machine was run on --
+  no VM was started), web-run (the page fetched while AESBuilder serves it, gone after). GemX in QEMU (`gxrun`):
+  not made (QEMU is GemX's and AES-X's to start). The program's fonts and language packs are not copied yet.
+- **B9g, the script** (2026-12-10): `tools\make-dist.ps1 -Targets all [-Zip]`: the targets' files (never a
+  `.remote`), the eight sysroots with only `lib`, `lib64`, `usr\include`, `usr\lib` (and FreeBSD's `usr\local`
+  ones), GemX x64's AESXCL and its sysroot trimmed to the shared libraries AESXCL's need (DT_NEEDED followed from
+  libaesxcl, libaes, libvdi, libtos, and the C and C++ run times: 22 of them; WebKit, FFmpeg, Mesa ... left out),
+  the web's AES-X `web\` and `aesxcl\`, its libraries, sources, fonts and deps, Emscripten (its `.emscripten` uses
+  `$CFGDIR`) and its Python as the bundle's `python\`; the zip by Windows's `tar` (Compress-Archive stops at 2 GB).
+  The folder: 3,051 MB, 74,810 files (web 1,527 MB, mostly Emscripten's LLVM; FreeBSD 141-169 MB each; Linux
+  57-86 MB; GemX 142 MB).
+  **Emscripten's cache:** Emscripten keeps the folder it last ran from in `cache\sanity.txt` and, run from another
+  one, erases its whole cache (libc and the rest) to build it again. The build tree's `out\targets\web\emsdk`
+  junction did that to the shared `D:\claudelocal\emsdk` (its sanity.txt became the junction's path; put back to
+  AES-X's `d:\claudelocal\emsdk\upstream\bin` on 2026-12-10, the cache's contents the same). Now the web target's
+  `env` has `EM_FROZEN_CACHE=1`: the cache used as it is, never checked or erased (a web build through the
+  junction: 22 s); the bundle carries no `sanity.txt`.
+  **The zip** (`-Zip`, Windows's tar): 1,099 MB (the folder 3,055 MB, 74,992 files); 13 to 20 minutes to make, 2.5
+  to unzip. `tests\dist.ps1` on it unzipped into `D:\claudelocal\dist\unzip test 2\AES Builder` (spaces; PATH only
+  Windows's; no AESXCL_SDK, AESXCL_LLVM, EMSDK): the whole of test.ps1 passed there -- every target's build, the
+  web page built with the bundle's Emscripten and Python and served.
+  **debug-keys is unsteady** (2026-12-10): in the build tree's last full run it alone failed (69 of 70), then lost
+  its F8 in 2 of 3 runs on its own and in none of 4 with `AESB_TRACE_TIME` (the stop at 5-6 s, the F8 at 13 s: not
+  late). `nkey:` goes to `GetFocus()`'s window, else the last child focused: the debugged program's console taking
+  the foreground can send it elsewhere. Not B9's: the debugger starts lldb-dap by `proc_start_io` (unchanged); the
+  job object is only for captured programs. To make steady: an injected key aimed at the editor, not the focus.
 
 **macOS through fpcupdeluxe's packages (evaluated 2026-12-09, the user asked; nothing downloaded).** For a Windows
 host fpcupdeluxe fetches `Darwin_All_Clang_16.zip` (release `windows_crossbins_all`, 69 MB: Apple's ld64 ported to
