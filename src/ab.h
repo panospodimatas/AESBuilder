@@ -36,6 +36,7 @@ const AbTarget *target_at(int i);           /* 0 Windows 64-bit */
 const AbTarget *target_find(const char *name);
 const char *target_get(const AbTarget *t, const char *key, char *out, size_t n);    /* its value, ${...} made */
 int target_installed(const AbTarget *t, char *missing, size_t n);  /* 1 its parts are there; else what is missing */
+int target_has(const AbTarget *t, const char *key, char *missing, size_t n); /* 1 every file of a needs-like key is there */
 const char *target_dir(void);               /* the targets folder */
 const AbTarget *ab_target(void);            /* main.c: the one chosen (the project's active one) */
 int ab_set_platform(const char *name);      /* main.c: chosen (and the project's active one); 0 done */

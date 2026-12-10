@@ -201,8 +201,15 @@ when the sysroots are fetched. Windows's other CPUs (x86, arm64) would cost litt
   114.4 MB), FreeBSD's ports index (35.2 MB) for its GUI libraries' names. **Downloaded** (the user's yes,
   2026-12-09) and unpacked into `D:\claudelocal\sysroots\<target>` by `tools\unpack-sysroot.py`; C and C++ build
   against all eight. FreeBSD's GUI packages (92 files, 79.6 MB) listed from the index,
-  downloaded (the user's yes) and unpacked: cairo links for all four FreeBSD CPUs. B9c done; next B9d (the eight
-  targets' ini files over these sysroots, once AES-X's AESXCL for each is there).
+  downloaded (the user's yes) and unpacked: cairo links for all four FreeBSD CPUs. B9c done.
+- **B9e, the toolchain half** (2026-12-10; the user asked for it as "B9d", which in this table is code help):
+  `targets\linux-{x64,x32,arm64,arm32}.ini` and `targets\freebsd-{...}.ini` over B9c's sysroots (staged as
+  junctions by `tools\stage-targets.ps1 -Sysroots`); a console program (the project's `gui = 0`) in C or C++
+  builds for all eight from AESBuilder, its ELF's CPU and loader right (tests console-p5, console-p6 and their
+  -elf checks, which read PT_INTERP). The target files' new keys: `guicflags`, `guilibs` (added for a forms
+  program only) and `guineeds` (AESXCL's files: missing, a forms program says "AESXCL is not there for X yet",
+  test linux-forms); `needs` alone says installed or not. GemX x64's file split the same way. The other half:
+  forms programs, once AES-X's AESXCL for each target is there (A8 L3 has it built in the Debian VM for x64).
 
 **macOS through fpcupdeluxe's packages (evaluated 2026-12-09, the user asked; nothing downloaded).** For a Windows
 host fpcupdeluxe fetches `Darwin_All_Clang_16.zip` (release `windows_crossbins_all`, 69 MB: Apple's ld64 ported to

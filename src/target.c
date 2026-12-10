@@ -221,6 +221,20 @@ int target_installed(const AbTarget *t, char *missing, size_t n)
             snprintf(missing, n, "this target is not made yet");
         return 0;
     }
+    return target_has(t, "needs", missing, n);
+}
+
+int target_has(const AbTarget *t, const char *key, char *missing, size_t n)
+{
+    if (missing && n)
+        missing[0] = 0;
+    char needs[AB_PATH * 4];
+    target_get(t, key, needs, sizeof(needs));
+    if (!needs[0]) {                        /* (guineeds: none, so AESXCL is not there for it yet) */
+        if (missing)
+            snprintf(missing, n, "nothing for it yet");
+        return 0;
+    }
     char *save = NULL;
     for (char *s = strtok_s(needs, ";", &save); s; s = strtok_s(NULL, ";", &save)) {
         s = trim(s);

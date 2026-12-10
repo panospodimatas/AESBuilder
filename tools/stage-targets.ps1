@@ -2,7 +2,7 @@
 # where GemX's and AES-X's builds are on this machine -- for working on AESBuilder.  Small parts (headers, the
 # libraries a program links with) are copied; big ones (a sysroot, Emscripten, AES-X's web tools) are directory
 # junctions.  The bundle (tools\make-dist.ps1, B9g) copies the real files instead.
-#   .\tools\stage-targets.ps1 [-Out <AESBuilder's folder>] [-AesxclGemx ...] [-GemxOut ...] [-GemxSysroot ...] [-Aesx ...] [-WebTop ...] [-Emsdk ...]
+#   .\tools\stage-targets.ps1 [-Out <AESBuilder's folder>] [-AesxclGemx ...] [-GemxOut ...] [-GemxSysroot ...] [-Aesx ...] [-WebTop ...] [-Emsdk ...] [-Sysroots ...]
 param(
     [string]$Out = '',
     [string]$AesxclGemx = 'D:\claudelocal\aesxcl-gemx\out',     # AES-X's AESXCL for GemX x64 (GemX's tools\aesxcl.py)
@@ -10,7 +10,8 @@ param(
     [string]$GemxSysroot = 'D:\claudelocal\gemx\sysroot',       # GemX's sysroots, one a CPU
     [string]$Aesx = 'D:\claudelocal\wt\AES-X',                  # AES-X: web\ (its web tools, A10), aesxcl\ (headers)
     [string]$WebTop = 'D:\claudelocal\aesxcl-web',              # their output: out\lib, out\src
-    [string]$Emsdk = 'D:\claudelocal\emsdk'
+    [string]$Emsdk = 'D:\claudelocal\emsdk',
+    [string]$Sysroots = 'D:\claudelocal\sysroots'               # B9c's: linux-x64 ... freebsd-arm32 (tools\unpack-sysroot.py)
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
@@ -47,3 +48,11 @@ Set-Junction "$w\aesx" $Aesx
 Set-Junction "$w\top" $WebTop
 Set-Junction "$w\emsdk" $Emsdk
 Write-Host "web: aesx -> $Aesx, top -> $WebTop, emsdk -> $Emsdk"
+
+# Linux and FreeBSD (B9c's sysroots; AESXCL for them when AES-X has made it)
+foreach ($name in 'linux-x64', 'linux-x32', 'linux-arm64', 'linux-arm32', 'freebsd-x64', 'freebsd-x32', 'freebsd-arm64', 'freebsd-arm32') {
+    $d = Join-Path $targets $name
+    New-Item -ItemType Directory -Force $d | Out-Null
+    Set-Junction "$d\sysroot" "$Sysroots\$name"
+}
+Write-Host "linux, freebsd: sysroot -> $Sysroots\NAME"

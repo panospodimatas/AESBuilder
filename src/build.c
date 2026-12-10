@@ -493,6 +493,15 @@ static int cross_command(const AbTarget *t, char *cmd, size_t n)
         ab_trace("build: %s not for %s yet", project_is_basic(ab_project) ? "Basic" : "Pascal", t->name);
         return -1;
     }
+    int gui = ab_project->gui;              /* (a forms program: AESXCL for the target, guineeds; a console one: the
+                                             * target's compiler and sysroot alone) */
+    if (gui && !web && !target_has(t, "guineeds", missing, sizeof(missing))) {
+        snprintf(v, sizeof(v), "AESXCL is not there for %s yet (%s): only console programs are built for it.",
+                 t->title, missing);
+        add(v, NULL, 0, 0, -1);
+        ab_trace("build: no AESXCL for %s", t->name);
+        return -1;
+    }
     const char *config = ab_debug_config() ? "Debug" : "Release";
     char rel[AB_PATH], stem[256];
     snprintf(stem, sizeof(stem), "%s", ab_project->output);
@@ -515,6 +524,8 @@ static int cross_command(const AbTarget *t, char *cmd, size_t n)
                              target_get(t, "cflags", missing, sizeof(missing)));
         if (cpp)
             k += (size_t)snprintf(cmd + k, n - k, " %s", target_get(t, "cxxflags", v, sizeof(v)));
+        if (gui)
+            k += (size_t)snprintf(cmd + k, n - k, " %s", target_get(t, "guicflags", v, sizeof(v)));
         k += (size_t)snprintf(cmd + k, n - k, " %s%s%s", ab_project->cflags, ab_debug_config() ? " -O0 -g" : "",
                               cpp ? " -Wno-unknown-pragmas" : "");  /* (after the project's -Wall: C++Builder's
                                                                      * #pragma hdrstop, package..., as for Windows) */
@@ -554,8 +565,10 @@ static int cross_command(const AbTarget *t, char *cmd, size_t n)
         return -1;
     }
     if (!web) {
-        k += (size_t)snprintf(cmd + k, n - k, " %s %s", target_get(t, "ldflags", v, sizeof(v)),
-                              target_get(t, "libs", missing, sizeof(missing)));
+        k += (size_t)snprintf(cmd + k, n - k, " %s", target_get(t, "ldflags", v, sizeof(v)));
+        if (gui)
+            k += (size_t)snprintf(cmd + k, n - k, " %s", target_get(t, "guilibs", v, sizeof(v)));
+        k += (size_t)snprintf(cmd + k, n - k, " %s", target_get(t, "libs", v, sizeof(v)));
         if (cpp)
             k += (size_t)snprintf(cmd + k, n - k, " %s", target_get(t, "cxxlibs", v, sizeof(v)));
         snprintf(cmd + k, n - k, " -o \"%s\\%s\"", g_dir, g_output);

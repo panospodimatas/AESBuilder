@@ -448,7 +448,8 @@ if ($ended -and $o -and $o.Contains('clicked: opt1 Large')) { Write-Host 'PASS p
 
 # ---- B9: target platforms (their folders beside the AESBuilder tested) ----
 $tg = Join-Path (Split-Path -Parent $Exe) 'targets'
-# an ELF program's CPU and loader read back: 'x86-64 /System/lib/ld-musl-x86_64.so.1' (else what is wrong)
+# an ELF program's CPU and loader (its PT_INTERP) read back: 'x86-64 /System/lib/ld-musl-x86_64.so.1' (else what
+# is wrong)
 function Get-Elf($path)
 {
     if (-not (Test-Path $path)) { return 'no file' }
@@ -456,26 +457,35 @@ function Get-Elf($path)
     if ($b.Length -lt 64 -or $b[0] -ne 0x7f -or $b[1] -ne 0x45 -or $b[2] -ne 0x4c -or $b[3] -ne 0x46) { return 'not ELF' }
     $m = [BitConverter]::ToUInt16($b, 18)
     $cpu = @{ 0x3e = 'x86-64'; 0x03 = 'x86'; 0xb7 = 'arm64'; 0x28 = 'arm' }[[int]$m]
-    $s = [Text.Encoding]::ASCII.GetString($b, 0, [Math]::Min($b.Length, 4096))
-    $i = $s.IndexOf('/System/lib/ld-musl')
-    $loader = if ($i -ge 0) { $s.Substring($i, $s.IndexOf([char]0, $i) - $i) } else { 'no loader' }
+    $wide = $b[4] -eq 2
+    $phoff = if ($wide) { [BitConverter]::ToUInt64($b, 32) } else { [BitConverter]::ToUInt32($b, 28) }
+    $phsize = [BitConverter]::ToUInt16($b, $(if ($wide) { 54 } else { 42 }))
+    $phnum = [BitConverter]::ToUInt16($b, $(if ($wide) { 56 } else { 44 }))
+    $loader = 'no loader'
+    for ($i = 0; $i -lt $phnum; $i++) {
+        $h = [int]($phoff + $i * $phsize)
+        if ([BitConverter]::ToUInt32($b, $h) -ne 3) { continue }           # PT_INTERP
+        $off = if ($wide) { [BitConverter]::ToUInt64($b, $h + 8) } else { [BitConverter]::ToUInt32($b, $h + 4) }
+        $len = if ($wide) { [BitConverter]::ToUInt64($b, $h + 32) } else { [BitConverter]::ToUInt32($b, $h + 16) }
+        $loader = [Text.Encoding]::ASCII.GetString($b, [int]$off, [int]$len - 1)
+    }
     "$cpu $loader"
 }
 
 # the targets: chosen (the project's active one, saved), a planned one not installed, Windows again
 Remove-Item "$t\p1" -Recurse -Force -ErrorAction SilentlyContinue
-Invoke-Case 'platforms' ("newproject:$t\p1|Hello;platform:gemx-x64;platform:linux-arm64;cmd:Build;platform:windows-x64;" +
+Invoke-Case 'platforms' ("newproject:$t\p1|Hello;platform:gemx-x64;platform:gemx-arm64;cmd:Build;platform:windows-x64;" +
     "platform:nowhere;quit") @(
-    'platform: gemx-x64', 'platform: linux-arm64, not installed: this target is not made yet', 'build: linux-arm64 not installed',
+    'platform: gemx-x64', 'platform: gemx-arm64, not installed: this target is not made yet', 'build: gemx-arm64 not installed',
     'platform: windows-x64', 'platform: no nowhere', 'ended')
 $a = Get-Content "$t\p1\Hello.axproj" -Raw
-if ($a.Contains("target = gemx-x64`r`ntarget = linux-arm64`r`nfile = main.c") -and -not $a.Contains('active =')) {
+if ($a.Contains("target = gemx-x64`r`ntarget = gemx-arm64`r`nfile = main.c") -and -not $a.Contains('active =')) {
     Write-Host 'PASS platforms-file' } else { Write-Host "FAIL platforms-file: [$a]"; $failed++ }
 
 if (Test-Path "$tg\gemx-x64\lib\libaesxcl.so") {
-    # Build All Platforms: Windows 64-bit, GemX x64, Linux arm64 (not installed: counted as failed)
+    # Build All Platforms: Windows 64-bit, GemX x64, GemX arm64 (not installed: counted as failed)
     Invoke-Case 'platforms-all' "open:$t\p1\Hello.axproj;cmd:BuildPlatforms;wait:500;waitbuild;wait:500;waitbuild;wait:1000;quit" @(
-        'platforms: 3', 'build: started Hello.exe', 'build: started gemx-x64\Debug\Hello.PRG', 'build: linux-arm64 not installed',
+        'platforms: 3', 'build: started Hello.exe', 'build: started gemx-x64\Debug\Hello.PRG', 'build: gemx-arm64 not installed',
         'platforms: done, 1 of 3 failed', 'ended')
     $e = Get-Elf "$t\p1\gemx-x64\Debug\Hello.PRG"
     if ($e -eq 'x86-64 /System/lib/ld-musl-x86_64.so.1') { Write-Host 'PASS gemx-elf' } else { Write-Host "FAIL gemx-elf: $e"; $failed++ }
@@ -488,6 +498,32 @@ if (Test-Path "$tg\gemx-x64\lib\libaesxcl.so") {
     Invoke-Case 'gemx-basic' "newproject:$t\p3|Hello|basic;platform:gemx-x64;cmd:Build;quit" @(
         'build: Basic not for gemx-x64 yet', 'ended')
 } else { Write-Host 'SKIP gemx (no out\targets\gemx-x64: tools\stage-targets.ps1)' }
+
+# console programs (gui = 0: the target's compiler and sysroot alone) in C and C++ for Linux and FreeBSD on every CPU
+$elf = [ordered]@{
+    'linux-x64' = 'x86-64 /lib64/ld-linux-x86-64.so.2'; 'linux-x32' = 'x86 /lib/ld-linux.so.2'
+    'linux-arm64' = 'arm64 /lib/ld-linux-aarch64.so.1'; 'linux-arm32' = 'arm /lib/ld-linux-armhf.so.3'
+    'freebsd-x64' = 'x86-64 /libexec/ld-elf.so.1'; 'freebsd-x32' = 'x86 /libexec/ld-elf.so.1'
+    'freebsd-arm64' = 'arm64 /libexec/ld-elf.so.1'; 'freebsd-arm32' = 'arm /libexec/ld-elf.so.1' }
+if (Test-Path "$tg\linux-x64\sysroot\usr\include\stdio.h") {
+    foreach ($k in 'p5', 'p6') { Remove-Item "$t\$k" -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory "$t\$k" | Out-Null }
+    Set-Content "$t\p5\Hello.axproj" "name = Hello`r`noutput = Hello.exe`r`ncflags = -O1 -Wall`r`ngui = 0`r`nfile = main.c`r`n" -NoNewline -Encoding ascii
+    Set-Content "$t\p5\main.c" "#include <stdio.h>`r`n#include <math.h>`r`nint main(void) { printf(`"%f`", sqrt(2.0)); return 0; }`r`n" -NoNewline -Encoding ascii
+    Set-Content "$t\p6\Hello.axproj" "name = Hello`r`noutput = Hello.exe`r`ncflags = -O1 -Wall`r`ngui = 0`r`nfile = main.cpp`r`n" -NoNewline -Encoding ascii
+    Set-Content "$t\p6\main.cpp" ("#include <iostream>`r`n#include <thread>`r`n#include <vector>`r`nint main() { std::vector<int> v{1}; " +
+        "std::thread th([&] { v.push_back(2); }); th.join(); std::cout << v.size() << std::endl; }`r`n") -NoNewline -Encoding ascii
+    foreach ($k in 'p5', 'p6') {
+        $s = "open:$t\$k\Hello.axproj"; $want = @()
+        foreach ($n in $elf.Keys) { $s += ";platform:$n;cmd:Build;waitbuild"; $want += "build: started $n\Debug\Hello"; $want += 'build: ok, 0 warnings' }
+        Invoke-Case "console-$k" "$s;quit" ($want + 'ended') -timeout 180000
+        $bad = @(foreach ($n in $elf.Keys) { $e = Get-Elf "$t\$k\$n\Debug\Hello"; if ($e -ne $elf[$n]) { "${n}: $e" } })
+        if (-not $bad) { Write-Host "PASS console-$k-elf" } else { Write-Host "FAIL console-$k-elf: $($bad -join ', ')"; $failed++ }
+    }
+    # a forms program for a target without AESXCL yet: said so, nothing run
+    Remove-Item "$t\p7" -Recurse -Force -ErrorAction SilentlyContinue
+    Invoke-Case 'linux-forms' "newproject:$t\p7|Hello;platform:linux-x64;cmd:Build;quit" @(
+        'platform: linux-x64', 'build: no AESXCL for linux-x64', 'ended')
+} else { Write-Host 'SKIP linux, freebsd (no out\targets\linux-x64\sysroot: tools\stage-targets.ps1)' }
 
 if (Test-Path "$tg\web\top\out\lib\libaxxcl.a") {
     # a forms program as a web page (Emscripten: about a minute)
