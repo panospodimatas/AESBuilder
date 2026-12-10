@@ -416,15 +416,15 @@ int cpp_new_project(const char *dir, const char *name, char *out, size_t n)
     if (!p)
         return -1;
     char path[AB_PATH], t[4096];
-    snprintf(path, sizeof(path), "%s\\%s.cpp", p->dir, name);
+    snprintf(path, sizeof(path), "%s" AB_SEP "%s.cpp", p->dir, name);
     snprintf(t, sizeof(t), PROJECT_CPP, name);
     int bad = write_new(path, t);
-    snprintf(path, sizeof(path), "%s\\Unit1.xfm", p->dir);
+    snprintf(path, sizeof(path), "%s" AB_SEP "Unit1.xfm", p->dir);
     snprintf(t, sizeof(t), FORM1_XFM, name);
     bad |= write_new(path, t);
     bad |= cpp_new_unit(path, "Form1");
     char cpp[AB_PATH];
-    snprintf(cpp, sizeof(cpp), "%s\\Unit1.cpp", p->dir);
+    snprintf(cpp, sizeof(cpp), "%s" AB_SEP "Unit1.cpp", p->dir);
     char *u = read_text(cpp);               /* the button's handler, ready */
     if (u && !strstr(u, "Button1Click")) {
         char add[600];

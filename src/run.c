@@ -13,7 +13,16 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include <dirent.h>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <time.h>
+#include <unistd.h>
+#define Sleep(ms) do { struct timespec ts_ = { (ms) / 1000, ((ms) % 1000) * 1000000L }; nanosleep(&ts_, NULL); } while (0)
+#endif
 #include "ab.h"
 
 static AbProc *g_run;                       /* the ssh session (or the copy before it) */
@@ -101,7 +110,46 @@ void run_stop(void)
 int run_copy_into(const char *src, const char *dir)
 {
     char to[AB_PATH];
-    snprintf(to, sizeof(to), "%s\\%s", dir, path_name(src));
+    snprintf(to, sizeof(to), "%s" AB_SEP "%s", dir, path_name(src));
+#ifndef _WIN32
+    struct stat a, b;
+    if (stat(src, &a))
+        return -1;
+    if (S_ISDIR(a.st_mode)) {
+        mkdir(to, 0755);
+        DIR *d = opendir(src);
+        if (!d)
+            return 0;
+        int r = 0;
+        char sub[AB_PATH];
+        for (struct dirent *e; (e = readdir(d)) != NULL;) {
+            if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, ".."))
+                continue;
+            snprintf(sub, sizeof(sub), "%s/%s", src, e->d_name);
+            if (run_copy_into(sub, to))
+                r = -1;
+        }
+        closedir(d);
+        return r;
+    }
+    if (!stat(to, &b) && a.st_size == b.st_size && a.st_mtime == b.st_mtime)
+        return 0;
+    int in = open(src, O_RDONLY), out = in < 0 ? -1 : open(to, O_WRONLY | O_CREAT | O_TRUNC, a.st_mode & 0777);
+    char buf[65536];
+    ssize_t got = 0;
+    while (out >= 0 && (got = read(in, buf, sizeof(buf))) > 0)
+        if (write(out, buf, (size_t)got) != got) {
+            got = -1;
+            break;
+        }
+    if (in >= 0)
+        close(in);
+    if (out < 0 || close(out) || got < 0)
+        return -1;
+    struct timespec tv[2] = { a.st_atim, a.st_mtim };      /* (its time kept: unchanged next time) */
+    utimensat(AT_FDCWD, to, tv, 0);
+    return 0;
+#else
     WIN32_FILE_ATTRIBUTE_DATA a, b;
     if (!GetFileAttributesExA(src, GetFileExInfoStandard, &a))
         return -1;
@@ -113,7 +161,7 @@ int run_copy_into(const char *src, const char *dir)
     }
     CreateDirectoryA(to, NULL);
     char pat[AB_PATH], sub[AB_PATH];
-    snprintf(pat, sizeof(pat), "%s\\*", src);
+    snprintf(pat, sizeof(pat), "%s" AB_SEP "*", src);
     WIN32_FIND_DATAA fd;
     HANDLE h = FindFirstFileA(pat, &fd);
     if (h == INVALID_HANDLE_VALUE)
@@ -122,12 +170,13 @@ int run_copy_into(const char *src, const char *dir)
     do {
         if (!strcmp(fd.cFileName, ".") || !strcmp(fd.cFileName, ".."))
             continue;
-        snprintf(sub, sizeof(sub), "%s\\%s", src, fd.cFileName);
+        snprintf(sub, sizeof(sub), "%s" AB_SEP "%s", src, fd.cFileName);
         if (run_copy_into(sub, to))
             r = -1;
     } while (FindNextFileA(h, &fd));
     FindClose(h);
     return r;
+#endif
 }
 
 /* the program at <local> (a path on this PC) run on target t's machine; <send>: more files and folders (quoted
@@ -139,7 +188,7 @@ int run_remote(const AbTarget *t, const char *local, int gui, const char *send)
     target_get(t, "host", host, sizeof(host));
     if (!host[0]) {
         char m[AB_PATH * 2];
-        snprintf(m, sizeof(m), "%s has no machine to run on: say which in %s\\%s.remote (host = ..., user = ..., "
+        snprintf(m, sizeof(m), "%s has no machine to run on: say which in %s" AB_SEP "%s.remote (host = ..., user = ..., "
                  "key = ...). The program is %s", t->title, target_dir(), t->name, local);
         build_message(m);
         ab_trace("run: no machine for %s", t->name);
@@ -160,11 +209,18 @@ int run_remote(const AbTarget *t, const char *local, int gui, const char *send)
     target_get(t, "options", options, sizeof(options));
     target_get(t, "vm", vm, sizeof(vm));
     target_get(t, "guirun", guirun, sizeof(guirun));
+#ifdef _WIN32
     const char *sysroot = getenv("SystemRoot");
     if (!ssh[0])
         snprintf(ssh, sizeof(ssh), "\"%s\\System32\\OpenSSH\\ssh.exe\"", sysroot ? sysroot : "C:\\Windows");
     if (!scp[0])
         snprintf(scp, sizeof(scp), "\"%s\\System32\\OpenSSH\\scp.exe\"", sysroot ? sysroot : "C:\\Windows");
+#else
+    if (!ssh[0])
+        snprintf(ssh, sizeof(ssh), "ssh");  /* (the system's OpenSSH) */
+    if (!scp[0])
+        snprintf(scp, sizeof(scp), "scp");
+#endif
     if (!dir[0])
         snprintf(dir, sizeof(dir), "aesbuilder");
     char dest[400], opt[AB_PATH + 700], sopt[AB_PATH + 700];
@@ -173,7 +229,7 @@ int run_remote(const AbTarget *t, const char *local, int gui, const char *send)
              port[0] ? " -p " : "", port, key[0] ? " -i \"" : "", key, key[0] ? "\"" : "");
     snprintf(sopt, sizeof(sopt), "-o BatchMode=yes -o ConnectTimeout=15%s%s%s%s%s%s%s", options[0] ? " " : "", options,
              port[0] ? " -P " : "", port, key[0] ? " -i \"" : "", key, key[0] ? "\"" : "");
-    const char *prog = strrchr(local, '\\') ? strrchr(local, '\\') + 1 : local;
+    const char *prog = path_name(local);
     char envs[400] = "";
     if (display[0])
         snprintf(envs, sizeof(envs), "DISPLAY=%s ", display);
@@ -189,8 +245,8 @@ int run_remote(const AbTarget *t, const char *local, int gui, const char *send)
     if (!send)
         send = "";
     snprintf(cmd, sizeof(cmd),
-             "cmd.exe /d /s /c \"%s%s %s %s \"mkdir -p '%s'\" && %s %s%s \"%s\"%s \"%s:%s/\" && "
-             "%s -tt %s %s \"cd '%s' && chmod +x './%s' && %s'./%s'\"\"",
+             AB_SH_BEGIN "%s%s %s %s \"mkdir -p '%s'\" && %s %s%s \"%s\"%s \"%s:%s/\" && "
+             "%s -tt %s %s \"cd '%s' && chmod +x './%s' && %s'./%s'\"" AB_SH_END,
              first, ssh, opt, dest, dir, scp, send[0] ? "-r " : "", sopt, local, send, dest, dir, ssh, opt, dest, dir,
              prog, envs, prog);
     if (getenv("AESB_TRACE_CMD"))
@@ -219,9 +275,13 @@ int run_web(const AbTarget *t, const char *dir)
     target_get(t, "port", port, sizeof(port));
     if (!port[0])
         snprintf(port, sizeof(port), "8765");
-    snprintf(python, sizeof(python), "%s\\python\\python.exe", proc_exe_dir());    /* (the bundle's, else py) */
-    if (GetFileAttributesA(python) == INVALID_FILE_ATTRIBUTES)
-        snprintf(cmd, sizeof(cmd), "py -I -m http.server %s --bind 127.0.0.1 --directory \"%s\"", port, dir);
+    snprintf(python, sizeof(python), "%s" AB_SEP "python" AB_SEP "python" AB_EXE, proc_exe_dir());    /* (the bundle's, else py) */
+    FILE *pf = fopen(python, "rb");
+    if (pf)
+        fclose(pf);
+    if (!pf)
+        snprintf(cmd, sizeof(cmd), "%s -I -m http.server %s --bind 127.0.0.1 --directory \"%s\"",
+                 AB_SEPC == '/' ? "python3" : "py", port, dir);
     else
         snprintf(cmd, sizeof(cmd), "\"%s\" -I -m http.server %s --bind 127.0.0.1 --directory \"%s\"", python, port,
                  dir);
@@ -244,7 +304,13 @@ int run_web(const AbTarget *t, const char *dir)
     ab_trace("run: web at %s", url);
     if (!getenv("AESB_NO_BROWSER")) {       /* (the tests: no browser) */
         Sleep(400);                         /* (the server's socket open first) */
+#ifdef _WIN32
         ShellExecuteA(NULL, "open", url, NULL, NULL, SW_SHOWNORMAL);
+#else
+        char open[300];                     /* (GemX's: the link to the system's browser) */
+        snprintf(open, sizeof(open), "/System/GEM/libexec/openurl '%s'", url);
+        proc_free(proc_start(open, NULL, 0));
+#endif
     }
     ab_status("Served");
     return 0;
@@ -259,7 +325,7 @@ void run_quit(void)
         proc_kill(g_serve);
     if (g_vmstop[0]) {                      /* (the machine Run started: stopped, its writes thrown away) */
         char cmd[1200];
-        snprintf(cmd, sizeof(cmd), "cmd.exe /d /s /c \"%s\"", g_vmstop);
+        snprintf(cmd, sizeof(cmd), AB_SH_BEGIN "%s" AB_SH_END, g_vmstop);
         AbProc *p = proc_start(cmd, NULL, 1);
         int code;
         for (int k = 0; p && k < 100 && !proc_done(p, &code); k++)

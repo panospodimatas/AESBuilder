@@ -91,7 +91,7 @@ static void list_files(void)
     ax_set_item_image(Projects, tn, IC_TARGET);
     for (int i = -1; i < ab_project->ntargets; i++) {
         const AbTarget *x = i < 0 ? target_at(0) : target_find(ab_project->targets[i]);
-        if (!x || (i >= 0 && !strcmp(x->name, "windows-x64")))
+        if (!x || (i >= 0 && !strcmp(x->name, AB_NATIVE_NAME)))
             continue;
         snprintf(t, sizeof(t), "%s%s%s", x->title, x == at ? " (active)" : "",
                  target_installed(x, NULL, 0) ? "" : " (not installed)");
@@ -361,8 +361,8 @@ int ab_new_project(const char *dir, const char *name, int lang)
 static void new_project(int lang)
 {
     char dir[AB_PATH], name[128] = "Project1";
-    const char *home = getenv("USERPROFILE");
-    snprintf(dir, sizeof(dir), "%s\\Documents\\AESBuilder\\Project1", home ? home : ".");
+    const char *home = getenv(AB_HOME);
+    snprintf(dir, sizeof(dir), "%s" AB_SEP AB_PROJECTS AB_SEP "Project1", home ? home : ".");
     if (!dlg_new_project(dir, sizeof(dir), name, sizeof(name)))
         return;
     if (ab_new_project(dir, name, lang))
@@ -374,7 +374,7 @@ static void new_file(void)
     char name[256] = "Unit1.c", path[AB_PATH];
     if (!dlg_new_file(name, sizeof(name)))
         return;
-    snprintf(path, sizeof(path), "%s\\%s", start_dir(), name);
+    snprintf(path, sizeof(path), "%s" AB_SEP "%s", start_dir(), name);
     struct stat st;
     if (stat(path, &st)) {
         FILE *f = fopen(path, "wb");
@@ -399,13 +399,13 @@ static void new_form(void)
     int n = 1;
     do {
         snprintf(name, sizeof(name), "Form%d.xfm", n++);
-        snprintf(path, sizeof(path), "%s\\%s", start_dir(), name);
+        snprintf(path, sizeof(path), "%s" AB_SEP "%s", start_dir(), name);
     } while (!stat(path, &st));
     if (!dlg_new_file(name, sizeof(name)))
         return;
     if (!strchr(name, '.'))
         strncat(name, ".xfm", sizeof(name) - strlen(name) - 1);
-    snprintf(path, sizeof(path), "%s\\%s", start_dir(), name);
+    snprintf(path, sizeof(path), "%s" AB_SEP "%s", start_dir(), name);
     if (stat(path, &st)) {
         char form[128];
         snprintf(form, sizeof(form), "%s", name);

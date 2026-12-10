@@ -520,15 +520,15 @@ int pas_new_project(const char *dir, const char *name, char *out, size_t n)
     if (!p)
         return -1;
     char path[AB_PATH], t[2048];
-    snprintf(path, sizeof(path), "%s\\%s.dpr", p->dir, name);
+    snprintf(path, sizeof(path), "%s" AB_SEP "%s.dpr", p->dir, name);
     snprintf(t, sizeof(t), PROJECT_DPR, name);
     int bad = write_new(path, t);
-    snprintf(path, sizeof(path), "%s\\Unit1.xfm", p->dir);
+    snprintf(path, sizeof(path), "%s" AB_SEP "Unit1.xfm", p->dir);
     snprintf(t, sizeof(t), FORM1_XFM, name);
     bad |= write_new(path, t);
     bad |= pas_new_unit(path, "Form1");
     char pas[AB_PATH];
-    snprintf(pas, sizeof(pas), "%s\\Unit1.pas", p->dir);
+    snprintf(pas, sizeof(pas), "%s" AB_SEP "Unit1.pas", p->dir);
     char *u = read_text(pas);              /* the button's handler, ready */
     const char *end = u ? strstr(u, "\r\nend.") : NULL;
     if (end && !strstr(u, "Button1Click")) {

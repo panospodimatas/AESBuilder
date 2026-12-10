@@ -7,6 +7,7 @@
 #include <stddef.h>
 #include "aesxcl.h"
 #include "axcode.h"
+#include "port.h"
 
 #define AB_PATH 1024
 
@@ -184,6 +185,7 @@ int editor_toggle_unit(void);               /* F12: a unit's form, or a form's u
 
 /* debug.c: the integrated debugger (lldb-dap) */
 void debug_init(AxControl *client);
+int debug_have(void);
 void debug_launch(const char *exe, const char *dir);
 int debug_active(void);
 int debug_paused(void);

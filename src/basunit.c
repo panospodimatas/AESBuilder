@@ -246,10 +246,10 @@ int bas_new_project(const char *dir, const char *name, char *out, size_t n)
     if (!p)
         return -1;
     char path[AB_PATH], t[2048];
-    snprintf(path, sizeof(path), "%s\\Form1.frm", p->dir);
+    snprintf(path, sizeof(path), "%s" AB_SEP "Form1.frm", p->dir);
     snprintf(t, sizeof(t), FORM1_FRM, name);
     int bad = write_new(path, t);
-    snprintf(path, sizeof(path), "%s\\Form1.xfm", p->dir);
+    snprintf(path, sizeof(path), "%s" AB_SEP "Form1.xfm", p->dir);
     snprintf(t, sizeof(t), FORM1_XFM, name);
     bad |= write_new(path, t);
     project_add(p, "Form1.frm");

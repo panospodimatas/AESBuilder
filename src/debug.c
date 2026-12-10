@@ -532,12 +532,21 @@ static void Tick(AxControl *s, void *d)
         end_session("lldb-dap ended");
 }
 
+/* lldb-dap there (llvm's bin) */
+int debug_have(void)
+{
+    char dap[AB_PATH];
+    snprintf(dap, sizeof(dap), "%s" AB_SEP "bin" AB_SEP "lldb-dap" AB_EXE, ab_llvm());
+    struct stat st;
+    return !stat(dap, &st);
+}
+
 void debug_launch(const char *exe, const char *dir)
 {
     if (g_dap)
         return;
     char dap[AB_PATH], cmd[AB_PATH + 16];
-    snprintf(dap, sizeof(dap), "%s\\bin\\lldb-dap.exe", ab_llvm());
+    snprintf(dap, sizeof(dap), "%s" AB_SEP "bin" AB_SEP "lldb-dap" AB_EXE, ab_llvm());
     snprintf(cmd, sizeof(cmd), "\"%s\"", dap);
     g_dap = dap_start(cmd, dir);
     if (!g_dap) {

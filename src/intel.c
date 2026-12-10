@@ -7,7 +7,9 @@
 #include <ctype.h>
 #include <time.h>
 #include <sys/stat.h>
+#ifdef _WIN32
 #include <direct.h>
+#endif
 #include "intel.h"
 #include "lsp.h"
 #include <Scintilla.h>
@@ -543,12 +545,12 @@ static int write_commands(const AbProject *p)
 {
     const AbTarget *tg = code_target(p);
     char gen[AB_PATH], file[AB_PATH], clang[AB_PATH], sdkinc[AB_PATH], incgen[AB_PATH], out[AB_PATH];
-    snprintf(gen, sizeof(gen), "%s\\gen", p->dir);
+    snprintf(gen, sizeof(gen), "%s" AB_SEP "gen", p->dir);
     _mkdir(gen);
     char clangxx[AB_PATH];
-    snprintf(clang, sizeof(clang), "%s\\bin\\clang.exe", ab_llvm());
-    snprintf(clangxx, sizeof(clangxx), "%s\\bin\\clang++.exe", ab_llvm());
-    snprintf(sdkinc, sizeof(sdkinc), "-I%s\\include", build_sdk());
+    snprintf(clang, sizeof(clang), "%s" AB_SEP "bin" AB_SEP "clang" AB_EXE, ab_llvm());
+    snprintf(clangxx, sizeof(clangxx), "%s" AB_SEP "bin" AB_SEP "clang++" AB_EXE, ab_llvm());
+    snprintf(sdkinc, sizeof(sdkinc), "-I%s" AB_SEP "include", build_sdk());
     snprintf(incgen, sizeof(incgen), "-I%s", gen);
     JBuf b = { 0 };
     jb_add(&b, "[");
@@ -567,7 +569,7 @@ static int write_commands(const AbProject *p)
                     char base[128];
                     snprintf(base, sizeof(base), "%s", path_name(p->files[j]));
                     *strrchr(base, '.') = 0;
-                    snprintf(file, sizeof(file), "%s\\%s_xfm.c", gen, base);
+                    snprintf(file, sizeof(file), "%s" AB_SEP "%s_xfm.c", gen, base);
                 }
             }
             if (!file[0])
@@ -620,7 +622,7 @@ static int write_commands(const AbProject *p)
         any = 1;
     }
     jb_add(&b, "\n]\n");
-    snprintf(out, sizeof(out), "%s\\compile_commands.json", gen);
+    snprintf(out, sizeof(out), "%s" AB_SEP "compile_commands.json", gen);
     FILE *f = fopen(out, "wb");
     int ok = f && fputs(b.s, f) >= 0;
     if (f)
@@ -651,19 +653,19 @@ void intel_project(const AbProject *p)
         return;
     }
     char clangd[AB_PATH], cmd[AB_PATH * 3];
-    snprintf(clangd, sizeof(clangd), "%s\\bin\\clangd.exe", ab_llvm());
+    snprintf(clangd, sizeof(clangd), "%s" AB_SEP "bin" AB_SEP "clangd" AB_EXE, ab_llvm());
     struct stat st;
     if (stat(clangd, &st)) {
         ab_trace("intel: no clangd at %s", clangd);
         ab_status("No clangd: code completion is off");
         return;
     }
-    snprintf(cmd, sizeof(cmd), "\"%s\" --compile-commands-dir=\"%s\\gen\" --header-insertion=never "
+    snprintf(cmd, sizeof(cmd), "\"%s\" --compile-commands-dir=\"%s" AB_SEP "gen\" --header-insertion=never "
              "--background-index=false --log=error --pch-storage=memory", clangd, p->dir);
     g_lsp = lsp_start(cmd, p->dir);
     const AbTarget *tg = code_target(p);
     if (g_lsp)
-        ab_trace("intel: clangd started, for %s", tg ? tg->name : "windows-x64");
+        ab_trace("intel: clangd started, for %s", tg ? tg->name : AB_NATIVE_NAME);
     else
         ab_trace("intel: clangd could not be started");
 }

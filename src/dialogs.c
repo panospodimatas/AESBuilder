@@ -204,14 +204,14 @@ void dlg_error(const char *fmt, ...)
 int dlg_pick(const char *label, const char *pattern, const char *dir, char *out, size_t n)
 {
     char path[256], file[256] = "";
-    snprintf(path, sizeof(path), "%s\\%s", dir && *dir ? dir : ".", pattern);
+    snprintf(path, sizeof(path), "%s" AB_SEP "%s", dir && *dir ? dir : ".", pattern);
     short button = 0;
     fsel_exinput(path, file, &button, label);
     if (!button || !file[0])
         return 0;
-    char *s = strrchr(path, '\\');
+    char *s = strrchr(path, AB_SEPC);
     if (s)
         *s = 0;
-    snprintf(out, n, "%s\\%s", path, file);
+    snprintf(out, n, "%s" AB_SEP "%s", path, file);
     return 1;
 }

@@ -372,6 +372,42 @@ change only with a system update; if GemX wants them apart (installable kits on 
 
 B9's "AESBuilder itself stays a Windows x64 program" holds for B9; B10 adds GemX as a host.
 
+**B10a, done 2026-12-10.** One source tree for both hosts:
+- **`src\port.h`:** the host's separator, the `.exe`/`.cmd` suffixes, the shell wrapper (`cmd.exe /d /s /c "..."` on
+  Windows; none on POSIX, where `/bin/sh -c` runs each line), the home and New Project's folder (`~/Developer` on
+  GemX), the native target (`gemx-x64`, `gemx-arm64`, `gemx-arm32` by the CPU), and the POSIX names of the CRT calls.
+- **`src\proc_posix.c`:** fork and `/bin/sh -c` with a process group and a non-blocking pipe. Command lines stay
+  strings, not argument lists: the target files and the SDK's wrappers are shell lines on both hosts.
+- **The rest of the POSIX port:** the targets folder is read with `opendir`; `run.c` copies with POSIX calls, calls
+  the system's `ssh`/`scp`, and opens links with `/System/GEM/libexec/openurl`.
+- **On GemX the SDK and LLVM are `/System`.** A project made on Windows builds there: its `Hello.exe` becomes
+  `Hello`. With no `lldb-dap`, Run in the Debug configuration runs without the debugger and says so.
+- **The code editor is a stand-in until B10b** (`gemx\axc_none.c`: no editor control, as AESXCL's `axc_create`
+  returning NULL means). AES-X's `ax_code.c` of the commit GemX's libaesxcl is (`tools\aesxcl.py`'s `COMMIT`) is
+  compiled into AESBuilder, read with `git show`.
+
+How it is built:
+- `tools\build-gemx.ps1` cross-builds `out-gemx\AESBuilder.gbx\AESBuilder.prg` on Windows, with llvm-mingw's clang,
+  GemX's sysroot and its libaesxcl.
+- `-Src` also writes `out-gemx\src`. In it, `gemx\build.sh` builds AESBuilder on GemX itself with `aesxcl-cc`, in 7 s
+  with no warnings.
+
+`gemx\test.sh` runs 8 tests under `GEM.PRG /X`:
+- a new C project built with `aesxcl-cc`, its ELF, and the program running;
+- the designer (drops, a property, a panel's child, saved);
+- a C++ project built with `aesxcl-c++`;
+- Run.
+
+All 8 passed in the GemX VM, the `dev0` disk of 2026-12-09, booted read-only by `targets\gemx-vm.py` on port 2240. They
+passed for both the cross-built and the self-built AESBuilder. The Windows suite passes unchanged.
+
+Left for B10b/d:
+- the editor's tests (they need A6g);
+- a key injector for GemX's script runner;
+- the target files' GemX edition and the kits' folder (`target_dir()` is `targets/` beside the program, empty on GemX:
+  only the native target);
+- the `.inf`, the icon and `appinst`.
+
 ## Where things are
 
 - This repository: `C:\Users\panos\ClaudeSpace\AESBuilder` (`main`), work in

@@ -9,7 +9,9 @@
 #include <ctype.h>
 #include <sys/stat.h>
 #include <time.h>
+#ifdef _WIN32
 #include <direct.h>
+#endif
 #include "ab.h"
 #include "xfmgen.h"
 
@@ -55,8 +57,8 @@ const char *build_sdk(void)
         snprintf(sdk, sizeof(sdk), "%s", e);
         return sdk;
     }
-    snprintf(sdk, sizeof(sdk), "%s\\sdk", proc_exe_dir());   /* the bundle: the SDK beside AESBuilder */
-    snprintf(t, sizeof(t), "%s\\bin\\aesxcl-cc.cmd", sdk);
+    snprintf(sdk, sizeof(sdk), "%s" AB_SEP "sdk", proc_exe_dir());   /* the bundle: the SDK beside AESBuilder */
+    snprintf(t, sizeof(t), "%s" AB_SEP "bin" AB_SEP "aesxcl-cc" AB_CMD, sdk);
     if (exists(t))
         return sdk;
     snprintf(sdk, sizeof(sdk), "%s", AESB_SDK);           /* the one AESBuilder was built with */
@@ -120,7 +122,7 @@ static void parse(const char *s)
     char full[AB_PATH];
     if (!(isalpha((unsigned char)file[0]) && file[1] == ':')) {
         char t[AB_PATH];
-        snprintf(t, sizeof(t), "%s\\%s", g_dir, file);
+        snprintf(t, sizeof(t), "%s" AB_SEP "%s", g_dir, file);
         path_full(t, full, sizeof(full));
     } else {
         path_full(file, full, sizeof(full));
@@ -162,7 +164,7 @@ void build_message(const char *line)
 static void run_program(void)
 {
     char cmd[AB_PATH * 2], exe[AB_PATH];
-    snprintf(exe, sizeof(exe), "%s\\%s", g_dir, g_output);
+    snprintf(exe, sizeof(exe), "%s" AB_SEP "%s", g_dir, g_output);
     snprintf(cmd, sizeof(cmd), "\"%s\"", exe);
     AbProc *p = proc_start(cmd, g_dir, 0);
     if (!p) {
@@ -194,7 +196,7 @@ static void beside(void)
     size_t k = 0;
     int n = 0;
     g_send[0] = 0;
-    snprintf(dir, sizeof(dir), "%s\\%s", g_dir, g_output);
+    snprintf(dir, sizeof(dir), "%s" AB_SEP "%s", g_dir, g_output);
     *(char *)path_name(dir) = 0;
     dir[strlen(dir) - 1] = 0;               /* (the program's folder) */
     target_get(g_target, "guifiles", files, sizeof(files));
@@ -243,7 +245,7 @@ static void finished(int code)
         ab_status("Built");
         if (g_then_run && cross) {          /* (B9f: on the target's machine over SSH, or the web page served) */
             char prog[AB_PATH];
-            snprintf(prog, sizeof(prog), "%s\\%s", g_dir, g_output);
+            snprintf(prog, sizeof(prog), "%s" AB_SEP "%s", g_dir, g_output);
             if (g_then_run == 2) {
                 snprintf(t, sizeof(t), "Debugging on %s comes later: the program runs without the debugger",
                          g_target->title);
@@ -251,16 +253,20 @@ static void finished(int code)
                 ab_trace("run: no debugger on %s yet", g_target->name);
             }
             if (!strcmp(g_target->kind, "web")) {
-                char *s = strrchr(prog, '\\');
+                char *s = strrchr(prog, AB_SEPC);
                 if (s)
                     *s = 0;                 /* (index.html's folder) */
                 run_web(g_target, prog);
             } else {
                 run_remote(g_target, prog, uses_aesxcl(), g_send);
             }
+        } else if (g_then_run == 2 && !debug_have()) {   /* (GemX: no lldb-dap in the system yet) */
+            add("No debugger (lldb-dap): the program runs without it", NULL, 0, 0, -1);
+            ab_trace("run: no debugger");
+            run_program();
         } else if (g_then_run == 2) {
             char exe[AB_PATH];
-            snprintf(exe, sizeof(exe), "%s\\%s", g_dir, g_output);
+            snprintf(exe, sizeof(exe), "%s" AB_SEP "%s", g_dir, g_output);
             debug_launch(exe, g_dir);
         } else if (g_then_run) {
             run_program();
@@ -382,7 +388,7 @@ static int gen_forms(char *cmd, size_t *k, size_t cap)
     char gen[AB_PATH], file[AB_PATH], out[AB_PATH], err[300];
     char *bases[64], *forms[64];
     int n = 0, bad = 0;
-    snprintf(gen, sizeof(gen), "%s\\gen", ab_project->dir);
+    snprintf(gen, sizeof(gen), "%s" AB_SEP "gen", ab_project->dir);
     for (int i = 0; i < ab_project->nfiles && n < 64; i++) {
         project_file(ab_project, i, file, sizeof(file));
         if (!is_form_file(file))
@@ -401,9 +407,9 @@ static int gen_forms(char *cmd, size_t *k, size_t cap)
             bad = 1;
             continue;
         }
-        snprintf(out, sizeof(out), "%s\\%s.h", gen, base);
+        snprintf(out, sizeof(out), "%s" AB_SEP "%s.h", gen, base);
         int w = write_if_changed(out, h);
-        snprintf(out, sizeof(out), "%s\\%s_xfm.c", gen, base);
+        snprintf(out, sizeof(out), "%s" AB_SEP "%s_xfm.c", gen, base);
         w |= write_if_changed(out, c);
         free(h), free(c);
         if (w) {
@@ -420,9 +426,9 @@ static int gen_forms(char *cmd, size_t *k, size_t cap)
     if (n && !bad) {
         char *h, *c;
         xfmgen_forms(bases, forms, n, &h, &c);
-        snprintf(out, sizeof(out), "%s\\forms.h", gen);
+        snprintf(out, sizeof(out), "%s" AB_SEP "forms.h", gen);
         write_if_changed(out, h);
-        snprintf(out, sizeof(out), "%s\\forms_xfm.c", gen);
+        snprintf(out, sizeof(out), "%s" AB_SEP "forms_xfm.c", gen);
         write_if_changed(out, c);
         free(h), free(c);
         if (cmd)
@@ -452,12 +458,17 @@ const char *ab_llvm(void)
         snprintf(llvm, sizeof(llvm), "%s", e);
         return llvm;
     }
-    snprintf(llvm, sizeof(llvm), "%s\\llvm", proc_exe_dir());
-    snprintf(t, sizeof(t), "%s\\bin\\clang.exe", llvm);
+    snprintf(llvm, sizeof(llvm), "%s" AB_SEP "llvm", proc_exe_dir());
+    snprintf(t, sizeof(t), "%s" AB_SEP "bin" AB_SEP "clang" AB_EXE, llvm);
     if (exists(t))
         return llvm;
+    snprintf(t, sizeof(t), "%s" AB_SEP "bin" AB_SEP "clang" AB_EXE, build_sdk());
+    if (exists(t)) {                        /* (GemX's: clang in the system's /System/bin, the SDK's folder) */
+        snprintf(llvm, sizeof(llvm), "%s", build_sdk());
+        return llvm;
+    }
     llvm[0] = 0;
-    snprintf(t, sizeof(t), "%s\\bin\\aesxcl-cc.cmd", build_sdk());
+    snprintf(t, sizeof(t), "%s" AB_SEP "bin" AB_SEP "aesxcl-cc" AB_CMD, build_sdk());
     FILE *f = fopen(t, "rb");
     char line[AB_PATH + 64];
     while (f && fgets(line, sizeof(line), f)) {
@@ -484,14 +495,14 @@ const char *ab_llvm(void)
 static int lang_command(int pascal, char *cmd, size_t n)
 {
     char tool[AB_PATH], file[AB_PATH];
-    snprintf(tool, sizeof(tool), "%s\\bin\\%s", build_sdk(), pascal ? "gxpascal.cmd" : "gxbasic.cmd");
+    snprintf(tool, sizeof(tool), "%s" AB_SEP "bin" AB_SEP "%s", build_sdk(), pascal ? "gxpascal" AB_CMD : "gxbasic" AB_CMD);
     if (!exists(tool)) {
         add(pascal ? "No gxPascal: the SDK has no bin\\gxpascal.cmd." : "No gxBasic: the SDK has no bin\\gxbasic.cmd.",
             NULL, 0, 0, -1);
         ab_trace("build: no %s", pascal ? "gxPascal" : "gxBasic");
         return -1;
     }
-    size_t k = (size_t)snprintf(cmd, n, "cmd.exe /d /s /c \"\"%s\"%s %s -gen \"%s\\gen\\%s\"", tool,
+    size_t k = (size_t)snprintf(cmd, n, AB_SH_BEGIN "\"%s\"%s %s -gen \"%s" AB_SEP "gen" AB_SEP "%s\"", tool,
                                 ab_debug_config() ? " -g" : "", ab_project->gui ? "-windows" : "-console",
                                 ab_project->dir, pascal ? "pascal" : "basic");
     int nsrc = 0;
@@ -513,7 +524,7 @@ static int lang_command(int pascal, char *cmd, size_t n)
     }
     snprintf(g_dir, sizeof(g_dir), "%s", ab_project->dir);
     snprintf(g_output, sizeof(g_output), "%s", ab_project->output);
-    snprintf(cmd + k, n - k, " -o \"%s\\%s\"\"", ab_project->dir, ab_project->output);
+    snprintf(cmd + k, n - k, " -o \"%s" AB_SEP "%s\"" AB_SH_END, ab_project->dir, ab_project->output);
     return 0;
 }
 
@@ -522,11 +533,11 @@ static void mkdirs(const char *dir)
 {
     char t[AB_PATH];
     snprintf(t, sizeof(t), "%s", dir);
-    for (char *p = t + 3; *p; p++)
-        if (*p == '\\') {
+    for (char *p = t + (AB_SEPC == '/' ? 1 : 3); *p; p++)     /* (after C:\\ or /) */
+        if (*p == AB_SEPC) {
             *p = 0;
             _mkdir(t);
-            *p = '\\';
+            *p = AB_SEPC;
         }
     _mkdir(t);
 }
@@ -558,21 +569,21 @@ static int pascal_check(const AbTarget *t, char *cmd, size_t n)
 {
     char names[1024], file[AB_PATH], tool[AB_PATH];
     const char *sdk = build_sdk();
-    snprintf(tool, sizeof(tool), "%s\\bin\\gxpascal.exe", sdk);
+    snprintf(tool, sizeof(tool), "%s" AB_SEP "bin" AB_SEP "gxpascal" AB_EXE, sdk);
     if (!exists(tool)) {
         add("No gxPascal: the SDK has no bin\\gxpascal.exe.", NULL, 0, 0, -1);
         ab_trace("build: no gxPascal");
         return -1;
     }
     if (!*target_get(t, "pascal", names, sizeof(names))) {
-        snprintf(file, sizeof(file), "%s has no Pascal names (targets\\%s.ini's pascal).", t->title, t->name);
+        snprintf(file, sizeof(file), "%s has no Pascal names (targets" AB_SEP "%s.ini's pascal).", t->title, t->name);
         add(file, NULL, 0, 0, -1);
         ab_trace("build: no Pascal names for %s", t->name);
         return -1;
     }
     snprintf(g_dir, sizeof(g_dir), "%s", ab_project->dir);
-    snprintf(g_output, sizeof(g_output), "%s\\%s\\gen", t->name, ab_debug_config() ? "Debug" : "Release");
-    snprintf(file, sizeof(file), "%s\\%s", g_dir, g_output);
+    snprintf(g_output, sizeof(g_output), "%s" AB_SEP "%s" AB_SEP "gen", t->name, ab_debug_config() ? "Debug" : "Release");
+    snprintf(file, sizeof(file), "%s" AB_SEP "%s", g_dir, g_output);
     mkdirs(file);
     size_t k = (size_t)snprintf(cmd, n, "\"%s\" -o \"%s\" -T x64", tool, file);
     char w[sizeof(WIN64_PASCAL)], *save = NULL;
@@ -581,8 +592,8 @@ static int pascal_check(const AbTarget *t, char *cmd, size_t n)
         k += (size_t)snprintf(cmd + k, n - k, " -U %s", s);
     for (char *s = strtok_s(names, " ", &save); s && k < n; s = strtok_s(NULL, " ", &save))
         k += (size_t)snprintf(cmd + k, n - k, " -D %s", s);
-    k += (size_t)snprintf(cmd + k, n - k, " -I \"%s\\pascal\\rtl\" -F \"%s\\pascal\\fpc\\objects\" -F \"%s\\pascal\\fpc\\fv\""
-                          " -I \"%s\\pascal\\fpc\\rtl-console\"", sdk, sdk, sdk, sdk);
+    k += (size_t)snprintf(cmd + k, n - k, " -I \"%s" AB_SEP "pascal" AB_SEP "rtl\" -F \"%s" AB_SEP "pascal" AB_SEP "fpc" AB_SEP "objects\" -F \"%s" AB_SEP "pascal" AB_SEP "fpc" AB_SEP "fv\""
+                          " -I \"%s" AB_SEP "pascal" AB_SEP "fpc" AB_SEP "rtl-console\"", sdk, sdk, sdk, sdk);
     int nsrc = 0;
     for (int i = 0; i < ab_project->nfiles && !nsrc; i++) {
         project_file(ab_project, i, file, sizeof(file));
@@ -645,18 +656,18 @@ static int cross_command(const AbTarget *t, char *cmd, size_t n)
     char *dot = strrchr(stem, '.');
     if (dot && !_stricmp(dot, ".exe"))
         *dot = 0;
-    snprintf(rel, sizeof(rel), "%s\\%s", t->name, config);
-    snprintf(out, sizeof(out), "%s\\%s", ab_project->dir, rel);
+    snprintf(rel, sizeof(rel), "%s" AB_SEP "%s", t->name, config);
+    snprintf(out, sizeof(out), "%s" AB_SEP "%s", ab_project->dir, rel);
     mkdirs(out);
     snprintf(g_dir, sizeof(g_dir), "%s", ab_project->dir);
     target_env(t);
     size_t k;
     if (web) {
-        snprintf(g_output, sizeof(g_output), "%s\\index.html", rel);
+        snprintf(g_output, sizeof(g_output), "%s" AB_SEP "index.html", rel);
         k = (size_t)snprintf(cmd, n, "%s -o \"%s\" -n \"%s\"", target_get(t, "run", v, sizeof(v)), out, stem);
     } else {
         target_get(t, "suffix", v, sizeof(v));
-        snprintf(g_output, sizeof(g_output), "%s\\%s%s", rel, stem, v);
+        snprintf(g_output, sizeof(g_output), "%s" AB_SEP "%s%s", rel, stem, v);
         k = (size_t)snprintf(cmd, n, "%s -fno-color-diagnostics %s", target_get(t, cpp ? "cxx" : "cc", v, sizeof(v)),
                              target_get(t, "cflags", missing, sizeof(missing)));
         if (cpp)
@@ -708,7 +719,7 @@ static int cross_command(const AbTarget *t, char *cmd, size_t n)
         k += (size_t)snprintf(cmd + k, n - k, " %s", target_get(t, "libs", v, sizeof(v)));
         if (cpp)
             k += (size_t)snprintf(cmd + k, n - k, " %s", target_get(t, "cxxlibs", v, sizeof(v)));
-        snprintf(cmd + k, n - k, " -o \"%s\\%s\"", g_dir, g_output);
+        snprintf(cmd + k, n - k, " -o \"%s" AB_SEP "%s\"", g_dir, g_output);
     }
     return k < n ? 0 : -1;
 }
@@ -724,9 +735,9 @@ void build_platforms(void)
     if (g_proc || !ab_project)
         return;
     g_nq = g_iq = g_qfailed = 0;
-    snprintf(g_queue[g_nq++], sizeof(g_queue[0]), "windows-x64");
+    snprintf(g_queue[g_nq++], sizeof(g_queue[0]), "%s", AB_NATIVE_NAME);
     for (int i = 0; i < ab_project->ntargets && g_nq < 17; i++)
-        if (_stricmp(ab_project->targets[i], "windows-x64"))
+        if (_stricmp(ab_project->targets[i], AB_NATIVE_NAME))
             snprintf(g_queue[g_nq++], sizeof(g_queue[0]), "%s", ab_project->targets[i]);
     ab_trace("platforms: %d", g_nq);
     start(target_find(g_queue[g_iq++]), 0);
@@ -762,7 +773,7 @@ static void start(const AbTarget *t, int then_run)
     }
     const char *flags = "-O1 -Wall";
     int gui = 1, cpp = project_is_cpp(ab_project);
-    snprintf(cc, sizeof(cc), "%s\\bin\\%s", build_sdk(), cpp ? "aesxcl-c++.cmd" : "aesxcl-cc.cmd");
+    snprintf(cc, sizeof(cc), "%s" AB_SEP "bin" AB_SEP "%s", build_sdk(), cpp ? "aesxcl-c++" AB_CMD : "aesxcl-cc" AB_CMD);
     if (!exists(cc)) {
         add("No AESXCL SDK: set AESXCL_SDK to its folder (with bin\\aesxcl-cc.cmd).", NULL, 0, 0, -1);
         ab_trace("build: no SDK");
@@ -773,14 +784,19 @@ static void start(const AbTarget *t, int then_run)
             return;
         goto start;
     }
-    size_t k = (size_t)snprintf(cmd, sizeof(cmd), "cmd.exe /d /s /c \"\"%s\" -fno-color-diagnostics", cc);
+    size_t k = (size_t)snprintf(cmd, sizeof(cmd), AB_SH_BEGIN "\"%s\" -fno-color-diagnostics", cc);
     int nsrc = 0;
     if (ab_project) {
         snprintf(g_dir, sizeof(g_dir), "%s", ab_project->dir);
         snprintf(g_output, sizeof(g_output), "%s", ab_project->output);
+#ifndef _WIN32
+        char *dx = strrchr(g_output, '.');  /* (a project made on Windows: Hello.exe is Hello here) */
+        if (dx && !_stricmp(dx, ".exe"))
+            *dx = 0;
+#endif
         flags = ab_project->cflags;
         gui = ab_project->gui;
-        k += (size_t)snprintf(cmd + k, sizeof(cmd) - k, " %s%s%s%s", flags, gui ? " -mwindows" : " -mconsole",
+        k += (size_t)snprintf(cmd + k, sizeof(cmd) - k, " %s%s%s%s", flags, AB_NATIVE_GUI(gui),
                               ab_debug_config() ? " -O0 -g" : "",      /* (Debug: after the project's, so it wins) */
                               cpp ? " -Wno-unknown-pragmas" : "");     /* (C++Builder's #pragma hdrstop, package...) */
         int nf = cpp ? 0 : gen_forms(cmd, &k, sizeof(cmd));    /* (C++: LoadForm reads the forms at run time) */
@@ -807,10 +823,10 @@ static void start(const AbTarget *t, int then_run)
             char *n = (char *)path_name(g_dir);
             snprintf(g_output, sizeof(g_output), "%s", n);
             char *dot = strrchr(g_output, '.');
-            snprintf(dot, sizeof(g_output) - (size_t)(dot - g_output), ".exe");
+            snprintf(dot, sizeof(g_output) - (size_t)(dot - g_output), "%s", AB_EXE);
             if (n > g_dir)
                 n[-1] = 0;
-            k += (size_t)snprintf(cmd + k, sizeof(cmd) - k, " %s -mwindows \"%s\"", flags, editor_path(c));
+            k += (size_t)snprintf(cmd + k, sizeof(cmd) - k, " %s%s \"%s\"", flags, AB_NATIVE_GUI(1), editor_path(c));
             nsrc++;
         }
     }
@@ -819,7 +835,7 @@ static void start(const AbTarget *t, int then_run)
         ab_trace("build: nothing");
         return;
     }
-    snprintf(cmd + k, sizeof(cmd) - k, " -o \"%s\"\"", g_output);
+    snprintf(cmd + k, sizeof(cmd) - k, " -o \"%s\"" AB_SH_END, g_output);
 start:;
     char msg[600];
     if (g_check)

@@ -2,6 +2,7 @@
  * never blocking: the IDE's timer asks), or the built program on its own.
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
+#ifdef _WIN32
 #include <windows.h>
 #include <stdlib.h>
 #include <string.h>
@@ -219,3 +220,5 @@ void proc_free(AbProc *p)
     CloseHandle(p->proc);
     free(p);
 }
+
+#endif

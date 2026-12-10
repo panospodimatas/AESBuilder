@@ -5,7 +5,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
+#ifdef _WIN32
 #include <process.h>
+#endif
 #include "ab.h"
 #include "lsp.h"
 
@@ -68,7 +70,7 @@ void lsp_respond(Lsp *l, int id, const char *result)
 char *lsp_uri(const char *path)
 {
     JBuf b = { 0 };
-    jb_add(&b, "file:///");
+    jb_add(&b, path[0] == '/' ? "file://" : "file:///");     /* (/home/...; C:\\...) */
     for (const unsigned char *p = (const unsigned char *)path; *p; p++) {
         if (*p == '\\')
             jb_add(&b, "/");
@@ -94,7 +96,7 @@ char *lsp_path(const char *uri)
             *w++ = (char)strtol(h, NULL, 16);
             p += 2;
         } else {
-            *w++ = *p == '/' ? '\\' : *p;
+            *w++ = *p == '/' ? AB_SEPC : *p;
         }
     }
     *w = 0;

@@ -28,7 +28,11 @@
 #include <string.h>
 #include <ctype.h>
 #include <sys/stat.h>
+#ifdef _WIN32
 #include <io.h>
+#else
+#include <dirent.h>
+#endif
 #include "ab.h"
 
 #define MAXT 32
@@ -67,7 +71,7 @@ const char *target_dir(void)
         if (e && *e)
             snprintf(g_dir, sizeof(g_dir), "%s", e);
         else
-            snprintf(g_dir, sizeof(g_dir), "%s\\targets", proc_exe_dir());
+            snprintf(g_dir, sizeof(g_dir), "%s" AB_SEP "targets", proc_exe_dir());
     }
     return g_dir;
 }
@@ -110,7 +114,7 @@ static void load_one(const char *file, const char *name)
     load_keys(x, f);
     fclose(f);
     char remote[AB_PATH];                   /* (the machine to run on, this PC's own: B9f) */
-    snprintf(remote, sizeof(remote), "%s\\%s.remote", target_dir(), name);
+    snprintf(remote, sizeof(remote), "%s" AB_SEP "%s.remote", target_dir(), name);
     if ((f = fopen(remote, "rb")) != NULL) {
         load_keys(x, f);
         fclose(f);
@@ -125,15 +129,16 @@ static void load(void)
     nt = 0;
     struct target *w = &T[nt++];
     memset(w, 0, sizeof(*w));
-    snprintf(w->t.name, sizeof(w->t.name), "windows-x64");
-    snprintf(w->t.title, sizeof(w->t.title), "Windows 64-bit");
+    snprintf(w->t.name, sizeof(w->t.name), "%s", AB_NATIVE_NAME);
+    snprintf(w->t.title, sizeof(w->t.title), "%s", AB_NATIVE_TITLE);
     snprintf(w->t.kind, sizeof(w->t.kind), "windows");
     char pat[AB_PATH];
-    snprintf(pat, sizeof(pat), "%s\\*.ini", target_dir());
-    struct _finddata_t fd;
-    intptr_t h = _findfirst(pat, &fd);
+    snprintf(pat, sizeof(pat), "%s" AB_SEP "*.ini", target_dir());
     char names[MAXT][64];
     int n = 0;
+#ifdef _WIN32
+    struct _finddata_t fd;
+    intptr_t h = _findfirst(pat, &fd);
     for (int ok = h != -1; ok && n < MAXT; ok = !_findnext(h, &fd)) {
         snprintf(names[n], sizeof(names[n]), "%s", fd.name);
         *strrchr(names[n], '.') = 0;
@@ -141,10 +146,22 @@ static void load(void)
     }
     if (h != -1)
         _findclose(h);
+#else
+    DIR *d = opendir(target_dir());
+    for (struct dirent *e; d && (e = readdir(d)) != NULL && n < MAXT;) {
+        const char *dot = strrchr(e->d_name, '.');
+        if (!dot || _stricmp(dot, ".ini") || dot - e->d_name >= (int)sizeof(names[0]))
+            continue;
+        snprintf(names[n], sizeof(names[n]), "%.*s", (int)(dot - e->d_name), e->d_name);
+        n++;
+    }
+    if (d)
+        closedir(d);
+#endif
     qsort(names, (size_t)n, sizeof(names[0]), (int (*)(const void *, const void *))_stricmp);
     for (int i = 0; i < n; i++) {
         char file[AB_PATH];
-        snprintf(file, sizeof(file), "%s\\%s.ini", target_dir(), names[i]);
+        snprintf(file, sizeof(file), "%s" AB_SEP "%s.ini", target_dir(), names[i]);
         load_one(file, names[i]);
     }
 }
@@ -195,7 +212,7 @@ static void expand(const struct target *x, const char *in, char *out, size_t n, 
             if (r && depth < 8)
                 expand(x, r, v, sizeof(v), depth + 1);
             else if (!strcmp(name, "here"))
-                snprintf(v, sizeof(v), "%s\\%s", target_dir(), x->t.name);
+                snprintf(v, sizeof(v), "%s" AB_SEP "%s", target_dir(), x->t.name);
             else if (!strcmp(name, "targets"))
                 snprintf(v, sizeof(v), "%s", target_dir());
             else if (!strcmp(name, "llvm"))
@@ -209,9 +226,9 @@ static void expand(const struct target *x, const char *in, char *out, size_t n, 
                 snprintf(v, sizeof(v), "%s", sr ? sr : "C:\\Windows");
             }
             else if (!strcmp(name, "python")) {
-                snprintf(v, sizeof(v), "%s\\python\\python.exe", proc_exe_dir());
+                snprintf(v, sizeof(v), "%s" AB_SEP "python" AB_SEP "python.exe", proc_exe_dir());
                 if (!exists(v))
-                    snprintf(v, sizeof(v), "py");
+                    snprintf(v, sizeof(v), "%s", AB_SEPC == '/' ? "python3" : "py");
             }
             k += (size_t)snprintf(out + k, n - k, "%s", v);
             p = e + 1;

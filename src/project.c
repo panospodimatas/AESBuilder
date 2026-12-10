@@ -11,7 +11,9 @@
 #include <string.h>
 #include <ctype.h>
 #include <sys/stat.h>
+#ifdef _WIN32
 #include <direct.h>
+#endif
 #include "ab.h"
 
 #ifdef _WIN32
@@ -40,23 +42,23 @@ void path_full(const char *path, char *out, size_t n)
         char cwd[AB_PATH];
         if (!_getcwd(cwd, sizeof(cwd)))
             cwd[0] = 0;
-        snprintf(tmp, sizeof(tmp), "%s\\%s", cwd, path);
+        snprintf(tmp, sizeof(tmp), "%s" AB_SEP "%s", cwd, path);
     } else {
         snprintf(tmp, sizeof(tmp), "%s", path);
     }
     for (char *p = tmp; *p; p++)
-        if (*p == '/')
-            *p = '\\';
+        if (*p == '/' || *p == '\\')
+            *p = AB_SEPC;
     /* the parts, "." and ".." resolved */
     char *parts[128];
     int np = 0;
-    char *save = NULL, *first = strtok_r(tmp, "\\", &save);
+    char *save = NULL, *first = strtok_r(tmp, AB_SEP, &save);
     char drive[8] = "";
-    if (first && first[1] == ':')
+    if (first && first[1] == ':' && AB_SEPC == '\\')
         snprintf(drive, sizeof(drive), "%s", first);
     else if (first)
         parts[np++] = first;
-    for (char *s = strtok_r(NULL, "\\", &save); s && np < 128; s = strtok_r(NULL, "\\", &save)) {
+    for (char *s = strtok_r(NULL, AB_SEP, &save); s && np < 128; s = strtok_r(NULL, AB_SEP, &save)) {
         if (!strcmp(s, "."))
             continue;
         if (!strcmp(s, "..")) {
@@ -68,9 +70,9 @@ void path_full(const char *path, char *out, size_t n)
     }
     size_t k = (size_t)snprintf(out, n, "%s", drive);
     for (int i = 0; i < np && k < n; i++)
-        k += (size_t)snprintf(out + k, n - k, "\\%s", parts[i]);
+        k += (size_t)snprintf(out + k, n - k, AB_SEP "%s", parts[i]);
     if (!np && k < n)
-        snprintf(out + k, n - k, "\\");
+        snprintf(out + k, n - k, AB_SEP);
 }
 
 int path_same(const char *a, const char *b)
@@ -111,7 +113,7 @@ AbProject *project_load(const char *path)
     char *dot = strrchr(p->name, '.');
     if (dot)
         *dot = 0;
-    snprintf(p->output, sizeof(p->output), "%s.exe", p->name);
+    snprintf(p->output, sizeof(p->output), "%s" AB_EXE, p->name);
     snprintf(p->cflags, sizeof(p->cflags), "-O1 -Wall");
     p->gui = 1;
     char line[2048];
@@ -186,7 +188,7 @@ const char *project_file(const AbProject *p, int i, char *out, size_t n)
     if (is_abs(p->files[i]))
         snprintf(t, sizeof(t), "%s", p->files[i]);
     else
-        snprintf(t, sizeof(t), "%s\\%s", p->dir, p->files[i]);
+        snprintf(t, sizeof(t), "%s" AB_SEP "%s", p->dir, p->files[i]);
     path_full(t, out, n);
     return out;
 }
@@ -198,7 +200,7 @@ int project_add(AbProject *p, const char *path)
         path_full(path, full, sizeof(full));
     else {
         char t[AB_PATH];
-        snprintf(t, sizeof(t), "%s\\%s", p->dir, path);
+        snprintf(t, sizeof(t), "%s" AB_SEP "%s", p->dir, path);
         path_full(t, full, sizeof(full));
     }
     for (int i = 0; i < p->nfiles; i++)
@@ -207,7 +209,7 @@ int project_add(AbProject *p, const char *path)
     /* inside the folder: relative */
     size_t dn = strlen(p->dir);
     const char *rel = full;
-    if (!_strnicmp(full, p->dir, dn) && full[dn] == '\\')
+    if (!_strnicmp(full, p->dir, dn) && full[dn] == AB_SEPC)
         rel = full + dn + 1;
     p->files = realloc(p->files, (size_t)(p->nfiles + 1) * sizeof(char *));
     p->files[p->nfiles] = _strdup(rel);
@@ -281,7 +283,7 @@ static int write_new(const char *dir, const char *file, const char *fmt, const c
 {
     char path[AB_PATH];
     struct stat st;
-    snprintf(path, sizeof(path), "%s\\%s", dir, file);
+    snprintf(path, sizeof(path), "%s" AB_SEP "%s", dir, file);
     if (!stat(path, &st))
         return 0;                           /* (one there already is kept) */
     FILE *f = fopen(path, "wb");
@@ -294,11 +296,11 @@ static void mkdirs(const char *dir)
 {
     char t[AB_PATH];
     snprintf(t, sizeof(t), "%s", dir);
-    for (char *p = t + 3; *p; p++)
-        if (*p == '\\') {
+    for (char *p = t + (AB_SEPC == '/' ? 1 : 3); *p; p++)     /* (after C:\\ or /) */
+        if (*p == AB_SEPC) {
             *p = 0;
             _mkdir(t);
-            *p = '\\';
+            *p = AB_SEPC;
         }
     _mkdir(t);
 }
@@ -312,10 +314,10 @@ AbProject *project_create_empty(const char *dir, const char *name)
     if (stat(full, &st) || !(st.st_mode & S_IFDIR))
         return NULL;
     AbProject *p = calloc(1, sizeof(*p));
-    snprintf(p->path, sizeof(p->path), "%s\\%s.axproj", full, name);
+    snprintf(p->path, sizeof(p->path), "%s" AB_SEP "%s.axproj", full, name);
     set_dir(p);
     snprintf(p->name, sizeof(p->name), "%s", name);
-    snprintf(p->output, sizeof(p->output), "%s.exe", name);
+    snprintf(p->output, sizeof(p->output), "%s" AB_EXE, name);
     snprintf(p->cflags, sizeof(p->cflags), "-O1 -Wall");
     p->gui = 1;
     return p;
