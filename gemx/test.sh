@@ -1,7 +1,7 @@
 #!/bin/sh
 # AESBuilder's tests on GemX (B10): each a script (AESB_SCRIPT) run under GEM (GEM.PRG /X, ended with AESBuilder),
 # its trace checked for the lines it must have.  Run in the folder of AESBuilder.prg:  sh test.sh [WORKDIR]
-# (AESB_PRG=/Applications/AESBuilder.gbx/AESBuilder.prg: the installed one; B10d's cases then check it is)
+# (AESB_PRG=/Applications/AESBuilder.axf/AESBuilder.prg: the installed one; B10d's cases then check it is)
 # SPDX-License-Identifier: GPL-2.0-or-later
 cd "$(dirname "$0")" || exit 1
 ab="${AESB_PRG:-$PWD/AESBuilder.prg}"

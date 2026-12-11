@@ -169,7 +169,7 @@ when the sysroots are fetched. Windows's other CPUs (x86, arm64) would cost litt
 | Step | What | Done when |
 |------|------|-----------|
 | B9a | **Targets in a project.** `.axproj` lines `target = gemx-x64` ... and `active = ...`; the Projects tree's Target Platforms node (add, remove, activate, as C++Builder's); the tool bar's platform list; outputs in `<platform>\<cpu>\<Debug or Release>\` (C++Builder's `Win64\Debug`); Build builds the active target, Project > Build All Platforms each. | a project has several targets and builds the one chosen |
-| B9b | **Toolchains.** `targets\<platform>-<cpu>.ini` beside `aesbuilder.exe` (triple, compiler, sysroot, AESXCL's folder, flags, the program's form: `.exe`, GemX's `.PRG` or `.gbx` bundle, an ELF, a web page); a target whose parts are missing shows "not installed" and what is missing. Every path relative to AESBuilder's folder. First with what exists: Windows x64, GemX x64, the web. | a forms program in C, C++, Basic and Pascal builds for GemX x64 and as a web page from AESBuilder |
+| B9b | **Toolchains.** `targets\<platform>-<cpu>.ini` beside `aesbuilder.exe` (triple, compiler, sysroot, AESXCL's folder, flags, the program's form: `.exe`, GemX's `.PRG` or `.axf` bundle, an ELF, a web page); a target whose parts are missing shows "not installed" and what is missing. Every path relative to AESBuilder's folder. First with what exists: Windows x64, GemX x64, the web. | a forms program in C, C++, Basic and Pascal builds for GemX x64 and as a web page from AESBuilder |
 | B9c | **Sysroots.** `tools\sysroot.py`: Debian 12's packages for amd64, i386, arm64, armhf (glibc, cairo, freetype, fribidi, fontconfig, X11, Xext and what they need, resolved from Debian's `Packages` lists, checked by sha256) and FreeBSD 14's `base.txz` and `pkg` packages for the four CPUs, unpacked into `sysroots\<platform>-<cpu>`; links made relative. | a plain C program and a cairo + X11 one link for all eight |
 | B9d | **Code help per target.** clangd gets the active target's triple and sysroot (its errors are the target's); gxPascal's `{$IFDEF}` symbols per target (`LINUX`, `FREEBSD`, `GEMX`, `CPUARM`, `CPU32` ...). | switching the target changes what clangd reports |
 | B9e | **Each platform as AES-X delivers it**: GemX x32, arm64, arm32; Linux's four; FreeBSD's four; the generated code and the build per target checked by tests (the program's ELF machine and loader read back). | every target in the table builds the test forms program |
@@ -352,7 +352,7 @@ goes to \Applications." It starts when B9 is done (B9e's GemX CPUs and B9i, NetB
 names); its tools come with the **Developer component** (`tools\devkit.py`, the `dev0` disk): clang 23.1.4, lld, the
 LLVM tools, make, `aesxcl-cc`/`aesxcl-c++` in `/System/bin`, the SDK's headers in `/System/include` and
 `/System/GEM/include`, `libaesxcl.so` in `/System/GEM/lib`; built for x86-64, arm64 and arm32. The component is part
-of the system image: nothing is installed into `/System` afterwards. `/Applications` holds `.gbx` bundles only
+of the system image: nothing is installed into `/System` afterwards. `/Applications` holds `.axf` bundles only
 (`NAME.prg`, `NAME.inf`, `RESOURCE/`, `lang/`; installed signed, by `appinst`); a bundle with a `rights` line runs
 in a sandbox that forbids `ptrace`. `~/Developer` (and `~/Developer/Exact`, exact names) is each person's folder for
 their own programs. GemX has ssh and scp, pseudo-terminals and `posix_spawn`; it has no clangd, lldb, lldb-dap,
@@ -363,7 +363,7 @@ them):
 
 | Folder | What | Made by |
 |--------|------|---------|
-| `/Applications/AESBuilder.gbx` | `AESBuilder.prg`, `AESBuilder.inf` (no `rights`: its debugger traces programs), `RESOURCE/` (its icon), `lang/` (its strings), the New Project templates | AESBuilder (a signed bundle, installed by `appinst`) |
+| `/Applications/AESBuilder.axf` | `AESBuilder.prg`, `AESBuilder.inf` (no `rights`: its debugger traces programs), `RESOURCE/` (its icon), `lang/` (its strings), the New Project templates | AESBuilder (a signed bundle, installed by `appinst`) |
 | `/System/bin` | there now: `clang`, `clang++`, `ld.lld`, the LLVM tools, `make`, `aesxcl-cc`, `aesxcl-c++`, `ssh`, `scp`. New: `clangd`, `lldb`, `lldb-dap`; lld's `lld-link` (Windows) and `wasm-ld` (the web); `gxpascal`, `gxbasic` (AES-X's, built for GemX) | GemX (LLVM with `clang;clang-tools-extra;lld;lldb` and every target: X86, AArch64, ARM, WebAssembly); AES-X (gx compilers) |
 | `/System/lib` | `liblldb.so`; clang's own folder `/System/lib/clang/23` with compiler-rt's builtins for every target (Linux, FreeBSD, NetBSD, Windows, the web) | GemX |
 | `/System/include`, `/System/GEM/include`, `/System/GEM/lib` | GemX's SDK and AESXCL for GemX itself: there now (`axcode.h` with A6g) | GemX |
@@ -385,7 +385,7 @@ change only with a system update; if GemX wants them apart (installable kits on 
 | B10a | **AESBuilder portable.** `proc_posix.c` (pipes, `posix_spawn`, a process group in place of Windows's job), one path helper (`/` or `\`), commands as argument lists, not `cmd.exe` lines; `strcasecmp`; target files per host system; the tests' script steps run by a shell runner on GemX (its own key injector) | AESBuilder builds with GemX's `aesxcl-cc` for x86-64 and its script tests pass in the GemX VM (a `dev0` disk, the user's yes first) |
 | B10b | **Done 2026-12-11** (see below). **The code editor on GemX** (AES-X's A6g): AX_CODEEDIT over GemX's Scintilla on AESXCL (Notepad's), with the completion list and call tips it lacks | AESBuilder's editor tests pass on GemX |
 | B10c | **GemX's Developer component** (GemX's work): clangd, lldb, lldb-dap, every LLVM target, compiler-rt for each, gxPascal and gxBasic, the kits' folder | `clangd`, `lldb-dap` answer on GemX; clang links for each target |
-| B10d | **Begun 2026-12-11** (see below: the bundle, installed; the debugger and code help wait for B10c). **AESBuilder.gbx**: the bundle, signed, installed by `appinst`; the kits found in `/System/share/aesxcl/targets`; projects in `~/Developer`; Run on GemX itself (no QEMU), the debugger and code help as on Windows | in the GemX VM: a forms program designed, built, run, stopped at a breakpoint; completion works |
+| B10d | **Begun 2026-12-11** (see below: the bundle, installed; the debugger and code help wait for B10c). **AESBuilder.axf**: the bundle, signed, installed by `appinst`; the kits found in `/System/share/aesxcl/targets`; projects in `~/Developer`; Run on GemX itself (no QEMU), the debugger and code help as on Windows | in the GemX VM: a forms program designed, built, run, stopped at a breakpoint; completion works |
 | B10e | **Begun 2026-12-11: Windows x64 done** (see below). **Cross from GemX**: GemX's other CPUs, Linux, FreeBSD, NetBSD (four CPUs each), Windows x64; Run over SSH | every kit's test programs build on GemX, each ELF's or PE's CPU read back |
 | B10f | **The web from GemX**, once GemX has Python and Node | the web test page builds on GemX |
 | B10g | **AESBuilder for GemX arm64 and arm32**, once AESXCL is built for them (GemX has no x32 on x86-64: `IA32_EMULATION` off) | as B10d, on GemX's arm machines |
@@ -407,7 +407,7 @@ B9's "AESBuilder itself stays a Windows x64 program" holds for B9; B10 adds GemX
   compiled into AESBuilder, read with `git show`.
 
 How it is built:
-- `tools\build-gemx.ps1` cross-builds `out-gemx\AESBuilder.gbx\AESBuilder.prg` on Windows, with llvm-mingw's clang,
+- `tools\build-gemx.ps1` cross-builds `out-gemx\AESBuilder.axf\AESBuilder.prg` on Windows, with llvm-mingw's clang,
   GemX's sysroot and its libaesxcl.
 - `-Src` also writes `out-gemx\src`. In it, `gemx\build.sh` builds AESBuilder on GemX itself with `aesxcl-cc`, in 7 s
   with no warnings.
@@ -444,11 +444,11 @@ seen drawn on GEM's screen.
 
 **B10d, begun 2026-12-11.** AESBuilder is a GemX application bundle, installed by `appinst`:
 - **The bundle** (`tools\build-gemx.ps1`; `gemx\build.sh` on GemX itself makes the same, unsigned):
-  `AESBuilder.gbx/AESBuilder.prg`, `AESBuilder.inf` (`gemx\AESBuilder.inf`: id `org.aesx.aesbuilder`, `types =
+  `AESBuilder.axf/AESBuilder.prg`, `AESBuilder.inf` (`gemx\AESBuilder.inf`: id `org.aesx.aesbuilder`, `types =
   *.axproj` -- a project double-clicked opens in it; no `rights` line, its debugger needs `ptrace`), and
   `RESOURCE/AESBUILDER.ICO`. The icon is the space bee drawn for the Desktop's 32x32 sixteen pens as text maps
   (`gemx\aesbuilder.txt`, the bee; `aesbuilder16.txt`, its head), made an `.ICO` by GemX's `tools\mkicons.py`.
-  `-Key KEY.pem` signs it with GemX's `tools\mkgbx.py`; `-GateKey` with the gates' key, for the VM's tests only.
+  `-Key KEY.pem` signs it with GemX's `tools\mkaxf.py`; `-GateKey` with the gates' key, for the VM's tests only.
   The empty `targets/` folder the bundle had is gone.
 - **The kits are the system's.** `target_dir()` on GemX: `AESB_TARGETS`, else `targets/` beside the program when there
   is one (a build not installed), else `/System/share/aesxcl/targets` (B10c's Developer component).
@@ -457,7 +457,10 @@ seen drawn on GEM's screen.
 - The trace has `targets: DIR, remotes DIR`; the script step `target:NAME:KEY` traces a target's value, and
   `ctl:NAME` one of AESBuilder's own controls (where, shown: the panes' splitters, which AESXCL now draws with a grip).
 
-`gemx\test.sh` (18 cases): `AESB_PRG=/Applications/AESBuilder.gbx/AESBuilder.prg` runs every case on the installed
+(2026-12-12: GemX's D51 renamed a bundle from `NAME.gbx` to `NAME.axf`, the App (AES) eXecutable Folder, and
+`tools\mkgbx.py` to `tools\mkaxf.py`; AESBuilder's side follows: `out-gemx\AESBuilder.axf`, `gemx/build.sh`'s `axf/`.)
+
+`gemx\test.sh` (18 cases): `AESB_PRG=/Applications/AESBuilder.axf/AESBuilder.prg` runs every case on the installed
 AESBuilder, and two more: `installed` (the system's kits folder, `~/Developer/Targets`) and `remote` (a `.remote` in
 `~/Developer/Targets` over the target's `host`). In the GemX VM (`dev0` of GemX's `ffcd131`): the signed bundle
 installed by `appinst -A gate` (the gates' key in `~/.config/gemx/keys`), then 18 of 18 on the installed one; the
@@ -482,7 +485,7 @@ clang with every back end, llvm-mingw's Windows compiler-rt builtins in `/System
 - `gemx\test.sh`, where the kit is: a C and a C++ forms project built for Windows x64, each a PE for x86-64
   (`llvm-objdump -f`) with the font beside it.
 
-In the GemX VM (AES-X's `dev0x` disk: `devkit-cross` with the windows-x64 kit) with AESBuilder.gbx installed by
+In the GemX VM (AES-X's `dev0x` disk: `devkit-cross` with the windows-x64 kit) with AESBuilder.axf installed by
 `appinst`: 23 of 23. The C program, copied back, ran on Windows (its form shown).
 
 **The 12 Unix kits (2026-12-11):** `tools\gemx-ini.py` makes `gemx\targets\NAME.ini` for Linux, FreeBSD and NetBSD

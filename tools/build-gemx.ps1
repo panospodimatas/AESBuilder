@@ -1,4 +1,4 @@
-# build-gemx.ps1: AESBuilder for GemX (B10a), cross-built on Windows: out-gemx\AESBuilder.gbx\AESBuilder.prg, against
+# build-gemx.ps1: AESBuilder for GemX (B10a), cross-built on Windows: out-gemx\AESBuilder.axf\AESBuilder.prg, against
 # the AESXCL GemX's system has (GemX's out\gemx\aesxcl: libaesxcl, and libaxcode -- TCodeEdit, Scintilla drawn by
 # AESXCL: B10b), with llvm-mingw's clang and GemX's sysroot.  Nothing of GemX's is written: its headers are read where
 # they are.
@@ -7,7 +7,7 @@
 # own aesxcl-cc (gemx\build.sh).
 # The bundle (B10d) is GemX's application bundle: AESBuilder.prg, AESBuilder.inf (gemx\), RESOURCE\AESBUILDER.ICO (the
 # space bee, from gemx\aesbuilder.txt and aesbuilder16.txt by GemX's tools\mkicons.py), installed with
-# "appinst AESBuilder.gbx" into /Applications.  -Key signs it (SIGN\, GemX's tools\mkgbx.py) with that key;
+# "appinst AESBuilder.axf" into /Applications.  -Key signs it (SIGN\, GemX's tools\mkaxf.py) with that key;
 # -GateKey with GemX's gates' key, which only the gates' disks trust: for the VM's tests, never to ship.
 param(
     [string]$Gemx = 'D:\claudelocal\gemx',                          # GemX's build: out\gemx\aesxcl, out\gemx\gem, sysroot
@@ -35,7 +35,9 @@ $flags = @('--target=x86_64-linux-musl', "--sysroot=$sys", "-resource-dir=$sys\u
     '-O1', '-g', '-Wall', '-Wno-unused-function', "-I$axl\include\aesxcl", "-I$hsci") + $gem +
     @("-I$GemxRepo\lib\tos\include", "-I$sys\usr\include\cairo", "-I$sys\usr\include\freetype2")
 $cfiles = @(Get-ChildItem "$root\src\*.c" | Where-Object Name -ne 'proc_win.c' | ForEach-Object { $_.FullName })
-$bundle = Join-Path $out 'AESBuilder.gbx'
+$bundle = Join-Path $out 'AESBuilder.axf'
+$old = Join-Path $out 'AESBuilder.gbx'    # (before GemX's D51 a bundle was NAME.gbx: an old one goes)
+if (Test-Path $old) { Remove-Item $old -Recurse -Force }
 New-Item -ItemType Directory -Force $bundle | Out-Null
 foreach ($d in 'SIGN', 'targets') {         # (an old signature no longer matches; the kits are the system's: B10d)
     if (Test-Path "$bundle\$d") { Remove-Item "$bundle\$d" -Recurse -Force }
@@ -57,7 +59,7 @@ if ($LASTEXITCODE -or -not (Test-Path "$bundle\RESOURCE\AESBUILDER.ICO")) { thro
 Write-Host "built $bundle\AESBuilder.prg (GemX's libaesxcl and libaxcode)"
 if ($Key -or $GateKey) {                    # signed last: any change after makes it not match
     $how = if ($Key) { @('--key', $Key) } else { @() }
-    & py -I -B "$GemxRepo\tools\mkgbx.py" sign $bundle @how
+    & py -I -B "$GemxRepo\tools\mkaxf.py" sign $bundle @how
     if ($LASTEXITCODE) { throw 'signing failed' }
 }
 
@@ -68,7 +70,7 @@ if ($Src) {     # the sources, to build on GemX with its aesxcl-cc (gemx\build.s
     Copy-Item "$root\src\*.c", "$root\src\*.h", "$root\gemx\build.sh" $s
     Remove-Item "$s\proc_win.c"
     Copy-Item "$hsci\*" "$s\sci"     # (Scintilla's headers; GemX's own are the system's /System/GEM/include)
-    New-Item -ItemType Directory -Force "$s\gbx" | Out-Null      # (the bundle's other files: build.sh puts them beside the program)
-    Copy-Item "$bundle\AESBuilder.inf", "$bundle\RESOURCE" "$s\gbx" -Recurse
+    New-Item -ItemType Directory -Force "$s\axf" | Out-Null      # (the bundle's other files: build.sh puts them beside the program)
+    Copy-Item "$bundle\AESBuilder.inf", "$bundle\RESOURCE" "$s\axf" -Recurse
     Write-Host "sources in $s"
 }

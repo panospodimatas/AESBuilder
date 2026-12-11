@@ -1,7 +1,7 @@
 # stage-gemx-kits.ps1: the cross kits for AESBuilder on GemX (B10e), staged on Windows for GemX's Developer component:
 # one folder holding, for each target, NAME.ini (AESBuilder's target file, GemX's edition: gemx\targets\NAME.ini) and
 # NAME\ (its kit).  GemX's mkdisk takes that folder through AESXCL_KITS (tools\devkit.py kits()): NAME.ini and NAME\
-# into /System/share/aesxcl/targets, which an installed AESBuilder.gbx reads (B10d).
+# into /System/share/aesxcl/targets, which an installed AESBuilder.axf reads (B10d).
 #   .\tools\stage-gemx-kits.ps1 [-Dest <folder>] [-LLVM <llvm-mingw>] [-Sdk <AES-X's Windows SDK>] [-Targets NAME, ...]
 # (default: all 13; the Unix ones' NAME.ini made by tools\gemx-ini.py from targets\NAME.ini)
 #

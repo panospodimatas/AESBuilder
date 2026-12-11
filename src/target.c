@@ -73,7 +73,7 @@ const char *target_dir(void)
         else
             snprintf(g_dir, sizeof(g_dir), "%s" AB_SEP "targets", proc_exe_dir());
 #ifndef _WIN32
-        if (!(e && *e) && !exists(g_dir))   /* (an installed AESBuilder.gbx: the system's kits, B10d) */
+        if (!(e && *e) && !exists(g_dir))   /* (an installed AESBuilder.axf: the system's kits, B10d) */
             snprintf(g_dir, sizeof(g_dir), "%s", AB_SYS_TARGETS);
 #endif
     }

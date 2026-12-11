@@ -235,7 +235,7 @@ void proc_free(AbProc *p)
     free(p);
 }
 
-void proc_app_icon(void)                    /* (GemX: the .gbx bundle's icon, the Desktop's) */
+void proc_app_icon(void)                    /* (GemX: the .axf bundle's icon, the Desktop's) */
 {
 }
 
