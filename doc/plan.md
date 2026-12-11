@@ -496,8 +496,13 @@ the user's GemX VM, line for line. `tools\stage-gemx-kits.ps1` stages all 13 by 
 `out\targets\NAME` as make-dist.ps1 bundles it (the sysroot's compiler and linker folders, include, lib, fonts,
 extra). Names clashing by case are one file on Windows already; GemX's `devkit.kits()` keeps the others exact.
 
-Left for B10e: the Unix kits' checks on GemX (AES-X: dev0's Linux and BSD checks, a lane disk from the staged
-folder), GemX's other CPUs, Run over SSH from GemX to a Windows machine; gxBasic and gxPascal on GemX (B10c) for a
+Checked on GemX (AES-X, 2026-12-12, GemX main 9d93b57): a disk with the 13 kits staged (`dev0u`) built hello.c,
+hello.cc and an AESXCL form with linux-x64's, linux-arm32's, freebsd-x64's and netbsd-arm64's target files (and
+windows-x64's): dev0 16 of 16 (each program's machine, loader, libaesxcl.so needed, OS note). The programs ran in
+Debian x64 and arm64 (arm32's), FreeBSD x64 and NetBSD arm64 (the form there with the sysroot's X and pkgsrc
+libraries sent, that VM having no pkgsrc). The sysroots as staged were enough.
+
+Left for B10e: GemX's other CPUs, Run over SSH from GemX to a Windows machine; gxBasic and gxPascal on GemX (B10c) for a
 Basic or Pascal project.
 
 ## B11: Basic and Pascal for every target (2026-12-11)
