@@ -69,10 +69,19 @@ static int unit_has_form(int i)
     return 0;
 }
 
-/* the Projects pane: the project (its program), its build configuration, its target platform, its files -- a
- * form's unit with its header and form under it, as C++Builder shows Unit1.cpp with Unit1.h and Unit1.dfm */
+/* the Projects pane: the project (its program), its build configurations, its target platforms, its files -- a
+ * form's unit with its header and form under it, as C++Builder shows Unit1.cpp with Unit1.h and Unit1.dfm.  As
+ * C++Builder's, every configuration and every platform is listed (the active one named), a double click makes one
+ * active.  A node's data: a file's index + 1; a configuration's -(100 + its index), a platform's -(1 + its index) */
+#define NODE_CONFIG(k) (-(100 + (k)))
+#define NODE_TARGET(i) (-(1 + (i)))
+static AxNode g_cfg_node = -1, g_tgt_node = -1;
+
 static void list_files(void)
 {
+    int cfg_open = g_cfg_node >= 0 && ax_node_expanded(Projects, g_cfg_node);    /* (kept open as it was) */
+    int tgt_open = g_tgt_node >= 0 && ax_node_expanded(Projects, g_tgt_node);
+    g_cfg_node = g_tgt_node = -1;
     ax_nodes_clear(Projects);
     if (!ab_project) {
         dock_set_title("Projects", " Projects");
@@ -83,19 +92,27 @@ static void list_files(void)
     dock_set_title("Projects", t);
     AxNode root = ax_node_add(Projects, -1, ab_project->output);
     ax_set_item_image(Projects, root, IC_PROJECT);
-    snprintf(t, sizeof(t), "Build Configurations (%s)", ax_item_index(Config) == 1 ? "Release" : "Debug");
-    ax_set_item_image(Projects, ax_node_add(Projects, root, t), IC_GEAR);
-    const AbTarget *at = ab_target();       /* (B9: the active one named, each one added under it) */
+    int release = ax_item_index(Config) == 1;
+    snprintf(t, sizeof(t), "Build Configurations (%s)", release ? "Release" : "Debug");
+    AxNode cn = ax_node_add(Projects, root, t);
+    ax_set_item_image(Projects, cn, IC_GEAR);
+    for (int k = 0; k < 2; k++) {
+        snprintf(t, sizeof(t), "%s%s", k ? "Release" : "Debug", k == release ? " (active)" : "");
+        AxNode n = ax_node_add(Projects, cn, t);
+        ax_set_item_image(Projects, n, IC_GEAR);
+        ax_node_set_data(Projects, n, NODE_CONFIG(k));
+    }
+    const AbTarget *at = ab_target();
     snprintf(t, sizeof(t), "Target Platforms (%s)", at->title);
     AxNode tn = ax_node_add(Projects, root, t);
     ax_set_item_image(Projects, tn, IC_TARGET);
-    for (int i = -1; i < ab_project->ntargets; i++) {
-        const AbTarget *x = i < 0 ? target_at(0) : target_find(ab_project->targets[i]);
-        if (!x || (i >= 0 && !strcmp(x->name, AB_NATIVE_NAME)))
-            continue;
+    for (int i = 0; i < target_count(); i++) {
+        const AbTarget *x = target_at(i);
         snprintf(t, sizeof(t), "%s%s%s", x->title, x == at ? " (active)" : "",
                  target_installed(x, NULL, 0) ? "" : " (not installed)");
-        ax_set_item_image(Projects, ax_node_add(Projects, tn, t), IC_TARGET);
+        AxNode n = ax_node_add(Projects, tn, t);
+        ax_set_item_image(Projects, n, IC_TARGET);
+        ax_node_set_data(Projects, n, NODE_TARGET(i));
     }
     for (int i = 0; i < ab_project->nfiles; i++) {
         const char *f = ab_project->files[i], *e = strrchr(path_name(f), '.');
@@ -125,6 +142,9 @@ static void list_files(void)
                 }
     }
     ax_node_expand(Projects, root, 1);
+    ax_node_expand(Projects, cn, cfg_open);
+    ax_node_expand(Projects, tn, tgt_open);
+    g_cfg_node = cn, g_tgt_node = tn;
 }
 
 /* the Projects tree's chosen file: its index in the project, -1 none */
@@ -794,6 +814,19 @@ static void tool(const char *name, int image)
 static void ProjectDblClick(AxControl *s, void *d)
 {
     (void)s, (void)d;
+    AxNode sel = ax_selected_node(Projects);
+    intptr_t v = sel >= 0 ? ax_node_data(Projects, sel) : 0;
+    if (ab_project && v <= NODE_CONFIG(0) && v >= NODE_CONFIG(1)) {     /* a configuration made active */
+        ax_set_item_index(Config, (int)(NODE_CONFIG(0) - v));
+        ab_trace("configuration: %s", ax_text(Config));
+        list_files();
+        ab_update();
+        return;
+    }
+    if (ab_project && v < 0 && v >= NODE_TARGET(target_count() - 1)) { /* a platform made active */
+        ab_set_platform(target_at((int)(NODE_TARGET(0) - v))->name);
+        return;
+    }
     int i = chosen_file();
     char f[AB_PATH];
     if (i >= 0)
