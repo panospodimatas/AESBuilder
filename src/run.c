@@ -189,7 +189,7 @@ int run_remote(const AbTarget *t, const char *local, int gui, const char *send)
     if (!host[0]) {
         char m[AB_PATH * 2];
         snprintf(m, sizeof(m), "%s has no machine to run on: say which in %s" AB_SEP "%s.remote (host = ..., user = ..., "
-                 "key = ...). The program is %s", t->title, target_dir(), t->name, local);
+                 "key = ...). The program is %s", t->title, remote_dir(), t->name, local);
         build_message(m);
         ab_trace("run: no machine for %s", t->name);
         return -1;

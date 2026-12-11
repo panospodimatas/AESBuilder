@@ -385,7 +385,7 @@ change only with a system update; if GemX wants them apart (installable kits on 
 | B10a | **AESBuilder portable.** `proc_posix.c` (pipes, `posix_spawn`, a process group in place of Windows's job), one path helper (`/` or `\`), commands as argument lists, not `cmd.exe` lines; `strcasecmp`; target files per host system; the tests' script steps run by a shell runner on GemX (its own key injector) | AESBuilder builds with GemX's `aesxcl-cc` for x86-64 and its script tests pass in the GemX VM (a `dev0` disk, the user's yes first) |
 | B10b | **Done 2026-12-11** (see below). **The code editor on GemX** (AES-X's A6g): AX_CODEEDIT over GemX's Scintilla on AESXCL (Notepad's), with the completion list and call tips it lacks | AESBuilder's editor tests pass on GemX |
 | B10c | **GemX's Developer component** (GemX's work): clangd, lldb, lldb-dap, every LLVM target, compiler-rt for each, gxPascal and gxBasic, the kits' folder | `clangd`, `lldb-dap` answer on GemX; clang links for each target |
-| B10d | **AESBuilder.gbx**: the bundle, signed, installed by `appinst`; the kits found in `/System/share/aesxcl/targets`; projects in `~/Developer`; Run on GemX itself (no QEMU), the debugger and code help as on Windows | in the GemX VM: a forms program designed, built, run, stopped at a breakpoint; completion works |
+| B10d | **Begun 2026-12-11** (see below: the bundle, installed; the debugger and code help wait for B10c). **AESBuilder.gbx**: the bundle, signed, installed by `appinst`; the kits found in `/System/share/aesxcl/targets`; projects in `~/Developer`; Run on GemX itself (no QEMU), the debugger and code help as on Windows | in the GemX VM: a forms program designed, built, run, stopped at a breakpoint; completion works |
 | B10e | **Cross from GemX**: GemX's other CPUs, Linux, FreeBSD, NetBSD (four CPUs each), Windows x64; Run over SSH | every kit's test programs build on GemX, each ELF's or PE's CPU read back |
 | B10f | **The web from GemX**, once GemX has Python and Node | the web test page builds on GemX |
 | B10g | **AESBuilder for GemX arm64 and arm32**, once AESXCL is built for them (GemX has no x32 on x86-64: `IA32_EMULATION` off) | as B10d, on GemX's arm machines |
@@ -442,11 +442,31 @@ made again): 16 of 16 for the cross-built AESBuilder; the one built on GemX itse
 same results as it on the cases there before the completion one.  The list and the tip were
 seen drawn on GEM's screen.
 
-Left for B10c/d:
-- a key injector for GemX's script runner (the editor's keys typed, not sent as Scintilla commands);
-- the target files' GemX edition and the kits' folder (`target_dir()` is `targets/` beside the program, empty on GemX:
-  only the native target);
-- the `.inf`, the icon and `appinst`.
+**B10d, begun 2026-12-11.** AESBuilder is a GemX application bundle, installed by `appinst`:
+- **The bundle** (`tools\build-gemx.ps1`; `gemx\build.sh` on GemX itself makes the same, unsigned):
+  `AESBuilder.gbx/AESBuilder.prg`, `AESBuilder.inf` (`gemx\AESBuilder.inf`: id `org.aesx.aesbuilder`, `types =
+  *.axproj` -- a project double-clicked opens in it; no `rights` line, its debugger needs `ptrace`), and
+  `RESOURCE/AESBUILDER.ICO`. The icon is the space bee drawn for the Desktop's 32x32 sixteen pens as text maps
+  (`gemx\aesbuilder.txt`, the bee; `aesbuilder16.txt`, its head), made an `.ICO` by GemX's `tools\mkicons.py`.
+  `-Key KEY.pem` signs it with GemX's `tools\mkgbx.py`; `-GateKey` with the gates' key, for the VM's tests only.
+  The empty `targets/` folder the bundle had is gone.
+- **The kits are the system's.** `target_dir()` on GemX: `AESB_TARGETS`, else `targets/` beside the program when there
+  is one (a build not installed), else `/System/share/aesxcl/targets` (B10c's Developer component).
+- **A person's machines** for Run, `NAME.remote`, are read from `~/Developer/Targets` after the target folder's (which
+  is read-only on GemX); Windows keeps them beside the target files. The "no machine" message names that folder.
+- The trace has `targets: DIR, remotes DIR`; the script step `target:NAME:KEY` traces a target's value, and
+  `ctl:NAME` one of AESBuilder's own controls (where, shown: the panes' splitters, which AESXCL now draws with a grip).
+
+`gemx\test.sh` (18 cases): `AESB_PRG=/Applications/AESBuilder.gbx/AESBuilder.prg` runs every case on the installed
+AESBuilder, and two more: `installed` (the system's kits folder, `~/Developer/Targets`) and `remote` (a `.remote` in
+`~/Developer/Targets` over the target's `host`). In the GemX VM (`dev0` of GemX's `ffcd131`): the signed bundle
+installed by `appinst -A gate` (the gates' key in `~/.config/gemx/keys`), then 18 of 18 on the installed one; the
+bundle built on GemX by `build.sh` has the `.inf` and the icon too.
+
+Left for B10d, with B10c: the debugger (`lldb-dap`) and code help (`clangd`) on GemX; the target files' GemX edition in
+`/System/share/aesxcl/targets` (B10e: the cross kits); a key injector for GemX's script runner (the editor's keys
+typed, not sent as Scintilla commands); the bundle's `lang/` once AESBuilder's words are translated; signing with the
+user's own key for shipping.
 
 ## B11: Basic and Pascal for every target (2026-12-11)
 

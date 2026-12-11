@@ -807,7 +807,7 @@ static void command_held(const char *n)
     else if (!strcmp(n, "ViewLocals") || !strcmp(n, "ViewStack") || !strcmp(n, "ViewBreaks"))
         debug_show(n[4] == 'L' ? 0 : n[4] == 'S' ? 1 : 2);
     else if (!strcmp(n, "About"))
-        form_alert(1, "[1][AESBuilder|An IDE for AESXCL programs:|the VCL's components on the AES,|"
+        form_alert(1, "[1][AESBuilder|An IDE for AESXCL programs:|VCL-style components on the AES,|"
                       "in each system's own look.][  OK  ]");
     ab_update();
 }
@@ -1104,6 +1104,7 @@ int main(int argc, char **argv)
     if (!getenv("AESXCL_LLVM") && *ab_llvm())
         _putenv_s("AESXCL_LLVM", ab_llvm());
     ab_trace("ready: build SDK %s, llvm %s", build_sdk(), ab_llvm());
+    ab_trace("targets: %s, remotes %s", target_dir(), remote_dir());
     ab_update();
     script_init();
     ax_run();

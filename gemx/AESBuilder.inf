@@ -1,0 +1,8 @@
+# AESBuilder on GemX (B10d): the bundle's description (GemX's doc/developer/09-applications-and-bundles.md).
+# No rights line: a sandbox forbids ptrace, which its debugger needs.
+id = org.aesx.aesbuilder
+name = AESBuilder
+version = 0.10
+icon = AESBUILDER.ICO
+types = *.axproj
+kind = gem

@@ -1,9 +1,10 @@
 #!/bin/sh
 # AESBuilder's tests on GemX (B10): each a script (AESB_SCRIPT) run under GEM (GEM.PRG /X, ended with AESBuilder),
 # its trace checked for the lines it must have.  Run in the folder of AESBuilder.prg:  sh test.sh [WORKDIR]
+# (AESB_PRG=/Applications/AESBuilder.gbx/AESBuilder.prg: the installed one; B10d's cases then check it is)
 # SPDX-License-Identifier: GPL-2.0-or-later
 cd "$(dirname "$0")" || exit 1
-ab="$PWD/AESBuilder.prg"
+ab="${AESB_PRG:-$PWD/AESBuilder.prg}"
 t=${1:-/tmp/abtest}
 rm -rf "$t" && mkdir -p "$t" || exit 1
 gem=/System/GEM/libexec/GEM.PRG
@@ -115,6 +116,22 @@ case_ cpp-project "newproject:$t/c1|Hello|c++;cmd:Build;waitbuild;quit" \
 
 # Run: built, then started (a GUI program, its own window), stopped when AESBuilder ends
 case_ run "open:$t/p1/Hello.axproj;cmd:Run;waitbuild;wait:3000;quit" '~build: ok' 'run: no debugger' 'run: Hello' 'ended'
+
+# B10d: the installed bundle -- the system's kits (no targets folder beside it) and the person's machines in
+# ~/Developer/Targets (a NAME.remote read over the target's .ini: here the kits' folder given by AESB_TARGETS)
+case "$ab" in
+/Applications/*)
+    case_ installed "quit" 'targets: /System/share/aesxcl/targets, remotes '"$HOME"'/Developer/Targets' 'ended'
+    mkdir -p "$t/kits" "$HOME/Developer/Targets"
+    printf 'title = Linux x64\nkind = elf\nhost = ini.example\n' > "$t/kits/linux-x64.ini"
+    printf 'host = remote.example\nuser = gate\n' > "$HOME/Developer/Targets/linux-x64.remote"
+    export AESB_TARGETS="$t/kits"
+    case_ remote "target:linux-x64:host;target:linux-x64:user;target:linux-x64:title;quit" \
+        'target: linux-x64 host = remote.example' 'target: linux-x64 user = gate' 'target: linux-x64 title = Linux x64' 'ended'
+    unset AESB_TARGETS
+    rm -f "$HOME/Developer/Targets/linux-x64.remote"
+    ;;
+esac
 
 echo "PASS: $passed"
 [ "$failed" = 0 ] && echo 'all passed' || echo "FAILED: $failed"

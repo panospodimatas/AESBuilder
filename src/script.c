@@ -140,7 +140,20 @@ static void step_held(void)
         }
     } else if (!strncmp(step, "platform:", 9))     /* the tool bar's target platform chosen (B9) */
         ab_set_platform(step + 9);
-    else if (!strncmp(step, "msg:", 4))
+    else if (!strncmp(step, "ctl:", 4)) {          /* ctl:NAME -- one of AESBuilder's own controls: where, shown, its kind */
+        AxControl *k = ax_find(ab_form, step + 4);
+        if (k)
+            ab_trace("ctl: %s at %d,%d size %dx%d, visible %d, in %s", step + 4, ax_left(k), ax_top(k), ax_width(k),
+                     ax_height(k), ax_visible(k), ax_parent(k) ? ax_name(ax_parent(k)) : "-");
+        else
+            ab_trace("ctl: no %s", step + 4);
+    } else if (!strncmp(step, "target:", 7)) {       /* target:NAME:KEY -- a target's value (its .ini's, a .remote's over it) */
+        char name[64], v[1024];
+        const char *k = strchr(step + 7, ':');
+        snprintf(name, sizeof(name), "%.*s", k ? (int)(k - step - 7) : 0, step + 7);
+        const AbTarget *t = k ? target_find(name) : NULL;
+        ab_trace("target: %s %s = %s", name, k ? k + 1 : "?", t ? target_get(t, k + 1, v, sizeof(v)) : "(none)");
+    } else if (!strncmp(step, "msg:", 4))
         build_open_message(atoi(step + 4));
     else if (!strcmp(step, "state"))
         state();

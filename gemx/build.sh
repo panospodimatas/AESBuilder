@@ -10,4 +10,5 @@ echo '#define AESB_SDK "/System"' > sdkpath.h
 src=$(ls *.c | grep -v '^proc_win\.c$')
 aesxcl-cc -std=gnu11 -D_GNU_SOURCE -D__GEMX__ -O1 -g -Wall -Wno-unused-function -I. -Isci -I/System/GEM/include \
     -include port.h -include sdkpath.h $src -laxcode -lm -o "$out/AESBuilder.prg" || exit 1
+cp -R gbx/. "$out/" 2>/dev/null     # (AESBuilder.inf, RESOURCE/: the bundle's, B10d)
 echo "built $out/AESBuilder.prg"

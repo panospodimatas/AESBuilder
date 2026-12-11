@@ -72,8 +72,28 @@ const char *target_dir(void)
             snprintf(g_dir, sizeof(g_dir), "%s", e);
         else
             snprintf(g_dir, sizeof(g_dir), "%s" AB_SEP "targets", proc_exe_dir());
+#ifndef _WIN32
+        if (!(e && *e) && !exists(g_dir))   /* (an installed AESBuilder.gbx: the system's kits, B10d) */
+            snprintf(g_dir, sizeof(g_dir), "%s", AB_SYS_TARGETS);
+#endif
     }
     return g_dir;
+}
+
+/* where a person's machines to run on are, NAME.remote: beside the target files on Windows; on GemX, where the target
+ * files are the system's (read-only), the person's ~/Developer/Targets (read after the targets folder's) */
+const char *remote_dir(void)
+{
+#ifdef _WIN32
+    return target_dir();
+#else
+    static char d[AB_PATH];
+    if (!d[0]) {
+        const char *h = getenv(AB_HOME);
+        snprintf(d, sizeof(d), "%s" AB_SEP AB_PROJECTS AB_SEP "Targets", h && *h ? h : "/tmp");
+    }
+    return d;
+#endif
 }
 
 static void load_keys(struct target *x, FILE *f)
@@ -118,6 +138,13 @@ static void load_one(const char *file, const char *name)
     if ((f = fopen(remote, "rb")) != NULL) {
         load_keys(x, f);
         fclose(f);
+    }
+    if (strcmp(remote_dir(), target_dir())) {   /* (GemX: the person's own, after) */
+        snprintf(remote, sizeof(remote), "%s" AB_SEP "%s.remote", remote_dir(), name);
+        if ((f = fopen(remote, "rb")) != NULL) {
+            load_keys(x, f);
+            fclose(f);
+        }
     }
 }
 

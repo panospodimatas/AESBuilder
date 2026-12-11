@@ -1,8 +1,8 @@
 # AESBuilder
 
 An IDE in the manner of C++Builder and NappBuilder (code editor, form designer, Object Inspector,
-build, run, debug) for AESXCL programs: the VCL's components on the AES and VDI, in each operating
-system's own look, from one source (AES-X).
+build, run, debug) for AESXCL programs: components modelled on the VCL's, on the AES and VDI, in each
+operating system's own look, from one source (AES-X).
 
 AESBuilder is itself an AESXCL program in C. Forms are `.xfm` files in Delphi's text form format (Delphi's
 text `.dfm` files open too); C comes first, then C++ (C++Builder's model), Pascal (Delphi's) and Basic (VB6's).
@@ -38,5 +38,10 @@ cflags = -O1 -Wall
 gui = 1
 file = main.c
 ```
+
+C++Builder and Delphi are trademarks of Embarcadero Technologies, Inc., and VCL is the name of their component
+library; Visual Basic is a trademark of Microsoft Corporation. AESBuilder is not affiliated with or endorsed by
+either company. Their names are used here only to say what AESBuilder works like and what it is compatible with;
+it contains none of their code.
 
 Licence: GPL-2.0-or-later.

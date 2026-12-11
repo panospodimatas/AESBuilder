@@ -42,6 +42,7 @@
 #define AB_CMD ""                                       /* (the system's aesxcl-cc, a shell script) */
 #define AB_SH_BEGIN ""                                  /* (proc_posix.c: /bin/sh -c already) */
 #define AB_SH_END ""
+#define AB_SYS_TARGETS "/System/share/aesxcl/targets"    /* (GemX's kits: its Developer component, B10c/d) */
 #define _getcwd getcwd
 #define _stricmp strcasecmp
 #define _strnicmp strncasecmp
