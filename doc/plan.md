@@ -485,8 +485,17 @@ clang with every back end, llvm-mingw's Windows compiler-rt builtins in `/System
 In the GemX VM (AES-X's `dev0x` disk: `devkit-cross` with the windows-x64 kit) with AESBuilder.gbx installed by
 `appinst`: 23 of 23. The C program, copied back, ran on Windows (its form shown).
 
-Left for B10e: the Linux, FreeBSD and NetBSD kits (their sysroots exact-named), GemX's other CPUs, Run over SSH from
-GemX to a Windows machine; gxBasic and gxPascal on GemX (B10c) for a Basic or Pascal project.
+**The 12 Unix kits (2026-12-11):** `tools\gemx-ini.py` makes `gemx\targets\NAME.ini` for Linux, FreeBSD and NetBSD
+(x64, x32, arm64, arm32) from `targets\NAME.ini` -- / paths, no `.exe`, `\$ORIGIN` (the shell runs the command); for
+Linux `--rtlib=libgcc --unwindlib=libgcc` and `-stdlib=libstdc++` (GemX's clang defaults to compiler-rt, libunwind
+and libc++; the Linux sysroots have GCC's), the BSDs' drivers choosing their own: AES-X's devvm.py recipe, checked in
+the user's GemX VM, line for line. `tools\stage-gemx-kits.ps1` stages all 13 by default: each Unix kit from
+`out\targets\NAME` as make-dist.ps1 bundles it (the sysroot's compiler and linker folders, include, lib, fonts,
+extra). Names clashing by case are one file on Windows already; GemX's `devkit.kits()` keeps the others exact.
+
+Left for B10e: the Unix kits' checks on GemX (AES-X: dev0's Linux and BSD checks, a lane disk from the staged
+folder), GemX's other CPUs, Run over SSH from GemX to a Windows machine; gxBasic and gxPascal on GemX (B10c) for a
+Basic or Pascal project.
 
 ## B11: Basic and Pascal for every target (2026-12-11)
 
