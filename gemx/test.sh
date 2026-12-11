@@ -53,7 +53,7 @@ check designer-file grep -q "Caption = '&OK'" "$t/Form1.xfm"
 
 # ---- B10b: the code editor (TCodeEdit: the system's libaxcode, Scintilla drawn by AESXCL in the control) ----
 project() {                             # project DIR [broken]: Hello.axproj and its main.c, 12 lines and a last newline
-    # (0, not NULL: musl's stdint.h has no NULL, MinGW's has; aesxcl.h includes only stdint.h)
+    # (0, not NULL: a disk's aesxcl.h before AES-X's of 2026-12-11 has no <stddef.h>, and musl's stdint.h no NULL)
     rm -rf "$1" && mkdir -p "$1" || return 1
     printf '; AESBuilder project\nname = Hello\noutput = Hello.exe\ncflags = -O1 -Wall\ngui = 1\nfile = main.c\n' > "$1/Hello.axproj"
     run='    ax_run();'
@@ -71,6 +71,13 @@ case_ edit "open:$t/e1/main.c;line;style;goto:11,5;style;goto:8,24;style;goto:5,
     'line: 5 [    /* x */if (ax_init(argc, argv))]' '~shown main.c 5:12 *, modified 1' 'line: 5 [    if (ax_init(argc, argv))]' \
     'saved: main.c' 'ended'
 check edit-file grep -qF '    /* x */if (ax_init(argc, argv))' "$t/e1/main.c"
+
+# completion (B10b: Scintilla's list and call tip drawn by AESXCL on GemX): a list shown, two rows down (SCI_LINEDOWN,
+# as Down sends it), completed; a call tip shown, then cancelled (SCI_CANCEL: Escape's)
+project "$t/e3"
+case_ complete "open:$t/e3/main.c;goto:10,5;complist:ax_done,ax_init,ax_run;autoc;sci:2300;sci:2300;autoc;autocomplete;autoc;line;calltip:ax_run(void);autoc;sci:2325;autoc;cmd:Save;quit" \
+    'autoc: list 1, row 0, tip 0' 'autoc: list 1, row 2, tip 0' 'autoc: list 0, row -1, tip 0' 'line: 10 [    ax_runax_done();]' \
+    'autoc: list 0, row -1, tip 1' 'autoc: list 0, row -1, tip 0' 'saved: main.c' 'ended'
 
 # an error: the build fails, the editor shows its line; the text fixed, built again
 project "$t/e2" broken

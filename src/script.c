@@ -151,6 +151,25 @@ static void step_held(void)
             ax_code_send(c, SCI_AUTOCCOMPLETE, 0, 0);
         else
             ab_trace("autocomplete: no list");
+    } else if (!strncmp(step, "complist:", 9)) {   /* the completion list shown, its words a,b,c (as intel.c shows it) */
+        if (c) {
+            ax_code_send(c, SCI_AUTOCSETSEPARATOR, ',', 0);
+            ax_code_send(c, SCI_AUTOCSETMAXHEIGHT, 12, 0);
+            ax_code_send(c, SCI_AUTOCSHOW, 0, (intptr_t)(step + 9));
+        }
+    } else if (!strncmp(step, "calltip:", 8)) {    /* a call tip at the caret, its first word lit */
+        if (c) {
+            intptr_t pos = ax_code_send(c, SCI_GETCURRENTPOS, 0, 0);
+            ax_code_send(c, SCI_CALLTIPSHOW, (uintptr_t)pos, (intptr_t)(step + 8));
+            ax_code_send(c, SCI_CALLTIPSETHLT, 0, (intptr_t)strcspn(step + 8, " ("));
+        }
+    } else if (!strncmp(step, "sci:", 4)) {        /* a Scintilla command (SCI_LINEDOWN 2300 ...), as its key sends it */
+        if (c)
+            ax_code_send(c, (unsigned)atoi(step + 4), 0, 0);
+    } else if (!strcmp(step, "autoc")) {           /* the completion list's and the call tip's state */
+        if (c)
+            ab_trace("autoc: list %d, row %d, tip %d", (int)ax_code_send(c, SCI_AUTOCACTIVE, 0, 0),
+                     (int)ax_code_send(c, SCI_AUTOCGETCURRENT, 0, 0), (int)ax_code_send(c, SCI_CALLTIPACTIVE, 0, 0));
     } else if (!strcmp(step, "style")) {           /* the colouring's style at the caret (the language's lexer) */
         if (c) {
             ax_code_send(c, SCI_COLOURISE, 0, -1);

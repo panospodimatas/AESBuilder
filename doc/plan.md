@@ -383,7 +383,7 @@ change only with a system update; if GemX wants them apart (installable kits on 
 | Step | What | Done when |
 |------|------|-----------|
 | B10a | **AESBuilder portable.** `proc_posix.c` (pipes, `posix_spawn`, a process group in place of Windows's job), one path helper (`/` or `\`), commands as argument lists, not `cmd.exe` lines; `strcasecmp`; target files per host system; the tests' script steps run by a shell runner on GemX (its own key injector) | AESBuilder builds with GemX's `aesxcl-cc` for x86-64 and its script tests pass in the GemX VM (a `dev0` disk, the user's yes first) |
-| B10b | **The code editor on GemX** (AES-X's A6g): AX_CODEEDIT over GemX's Scintilla on AESXCL (Notepad's), with the completion list and call tips it lacks | AESBuilder's editor tests pass on GemX |
+| B10b | **Done 2026-12-11** (see below). **The code editor on GemX** (AES-X's A6g): AX_CODEEDIT over GemX's Scintilla on AESXCL (Notepad's), with the completion list and call tips it lacks | AESBuilder's editor tests pass on GemX |
 | B10c | **GemX's Developer component** (GemX's work): clangd, lldb, lldb-dap, every LLVM target, compiler-rt for each, gxPascal and gxBasic, the kits' folder | `clangd`, `lldb-dap` answer on GemX; clang links for each target |
 | B10d | **AESBuilder.gbx**: the bundle, signed, installed by `appinst`; the kits found in `/System/share/aesxcl/targets`; projects in `~/Developer`; Run on GemX itself (no QEMU), the debugger and code help as on Windows | in the GemX VM: a forms program designed, built, run, stopped at a breakpoint; completion works |
 | B10e | **Cross from GemX**: GemX's other CPUs, Linux, FreeBSD, NetBSD (four CPUs each), Windows x64; Run over SSH | every kit's test programs build on GemX, each ELF's or PE's CPU read back |
@@ -421,9 +421,29 @@ How it is built:
 All 8 passed in the GemX VM, the `dev0` disk of 2026-12-09, booted read-only by `targets\gemx-vm.py` on port 2240. They
 passed for both the cross-built and the self-built AESBuilder. The Windows suite passes unchanged.
 
-Left for B10b/d:
-- the editor's tests (they need A6g);
-- a key injector for GemX's script runner;
+**B10b, done 2026-12-11.** The code editor on GemX is the system's `libaxcode.so.0`: AES-X's A7c (TCodeEdit with
+Scintilla drawn by AESXCL in the control, GemX having no system window for it), then AES-X's `a9904bd` (the
+autocompletion list and the call tip drawn as pop-ups over the editor; controls freed under the mouse forgotten by
+the look's hints -- the crash after Alt+F12 back to the form; `aesxcl.h` with `<stddef.h>`). GemX's branch
+`aesxcl-code` pins it (`0bd4cde`).
+- `gemx\axc_none.c` (the no-editor stand-in) is gone, and AES-X's `ax_code.c` is no longer compiled into AESBuilder:
+  `tools\build-gemx.ps1` links `-laxcode` and copies Scintilla's headers (their `SCI_` messages) to `out-gemx\sci`;
+  `-Src` puts them beside the sources for `gemx\build.sh`.
+- `build.c` takes a compiler's `/absolute/path:line:col` as it is: on GemX the error's line was never shown.
+- The script's steps for the editor: `style` (the lexer's style at the caret), `complist:a,b,c` and `calltip:TEXT`
+  (Scintilla's list and tip shown as `intel.c` shows them -- no clangd on GemX before B10c), `sci:N` (a Scintilla
+  command, as its key sends it: 2300 Down, 2325 Escape) and `autoc` (the list's and the tip's state).
+
+`gemx\test.sh` has 16 cases, the 8 of B10a and the editor's: a file's colours (preprocessor, keyword, string),
+typing, undo, redo, save; the completion list moved and completed, a call tip shown and cancelled; a build error
+shown at its line, fixed, built again; the form as text and back; C and C++ handler stubs with the caret in their
+body.  In the GemX VM (the `dev0` disk, its libraries from GemX's `0bd4cde` by `LD_LIBRARY_PATH` until the disks are
+made again): 16 of 16 for the cross-built AESBuilder; the one built on GemX itself (`gemx\build.sh`, 4 s) gave the
+same results as it on the cases there before the completion one.  The list and the tip were
+seen drawn on GEM's screen.
+
+Left for B10c/d:
+- a key injector for GemX's script runner (the editor's keys typed, not sent as Scintilla commands);
 - the target files' GemX edition and the kits' folder (`target_dir()` is `targets/` beside the program, empty on GemX:
   only the native target);
 - the `.inf`, the icon and `appinst`.
