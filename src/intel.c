@@ -530,11 +530,12 @@ static void target_args(JBuf *b, int *first, const AbTarget *t, const char *key)
     }
 }
 
-/* the project's active target if clangd should read its code as that target's (B9d): an ELF one, installed */
+/* the project's active target if clangd should read its code as that target's (B9d): a cross one -- an ELF, or a PE
+ * built from GemX (B10e) -- installed */
 static const AbTarget *code_target(const AbProject *p)
 {
     const AbTarget *t = p->active[0] ? target_find(p->active) : NULL;
-    if (!t || strcmp(t->kind, "elf") || !target_installed(t, NULL, 0))
+    if (!t || (strcmp(t->kind, "elf") && strcmp(t->kind, "pe")) || !target_installed(t, NULL, 0))
         return NULL;
     return t;
 }

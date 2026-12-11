@@ -1,0 +1,48 @@
+# stage-gemx-kits.ps1: the cross kits for AESBuilder on GemX (B10e), staged on Windows for GemX's Developer component:
+# one folder holding, for each target, NAME.ini (AESBuilder's target file, GemX's edition: gemx\targets\NAME.ini) and
+# NAME\ (its kit).  GemX's mkdisk takes that folder through AESXCL_KITS (tools\devkit.py kits()): NAME.ini and NAME\
+# into /System/share/aesxcl/targets, which an installed AESBuilder.gbx reads (B10d).
+#   .\tools\stage-gemx-kits.ps1 [-Dest <folder>] [-LLVM <llvm-mingw>] [-Sdk <AES-X's Windows SDK>] [-Targets windows-x64]
+#
+# windows-x64\:  sysroot\include, sysroot\x86_64-w64-mingw32\lib and \bin   llvm-mingw's (as make-dist.ps1 trims it)
+#                include\, lib\                                             AES-X's Windows SDK (AESXCL, gx's run times)
+#                fonts\UNIFONT.OTF                                           the SDK's (beside a forms program)
+param(
+    [string]$Dest = 'D:\claudelocal\aesxcl-kits-gemx',
+    [string]$LLVM = 'D:\claudelocal\llvm-mingw\llvm-mingw-20261020-ucrt-x86_64',
+    [string]$Sdk = 'D:\claudelocal\wt\AES-X\spike\out\sdk',
+    [string[]]$Targets = @('windows-x64')
+)
+$ErrorActionPreference = 'Stop'
+$Root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
+
+function Copy-Mirror([string] $from, [string] $to, [string[]] $more = @()) {
+    $null = & robocopy $from $to /MIR /NFL /NDL /NJH /NJS /NP /R:1 /W:1 @more
+    if ($LASTEXITCODE -ge 8) { throw "robocopy $from -> $to failed ($LASTEXITCODE)" }
+}
+
+# (llvm-mingw for x64 Windows only, as make-dist.ps1's llvm\)
+$xfiles = @('*aarch64*', '*armv7*', '*arm64ec*', '*arm64*', '*i686*', '*i386*', '*uwp*', 'libomp.dll', 'libclang_rt.asan*')
+
+New-Item -ItemType Directory -Force $Dest | Out-Null
+foreach ($t in $Targets) {
+    $ini = Join-Path $Root "gemx\targets\$t.ini"
+    if (-not (Test-Path $ini)) { throw "no GemX target file $ini" }
+    $k = Join-Path $Dest $t
+    switch ($t) {
+        'windows-x64' {
+            Copy-Mirror "$LLVM\include" "$k\sysroot\include" (@('/XF') + $xfiles)
+            foreach ($d in 'lib', 'bin') {
+                Copy-Mirror "$LLVM\x86_64-w64-mingw32\$d" "$k\sysroot\x86_64-w64-mingw32\$d" (@('/XF') + $xfiles)
+            }
+            Copy-Mirror "$Sdk\include" "$k\include"
+            Copy-Mirror "$Sdk\lib" "$k\lib"
+            New-Item -ItemType Directory -Force "$k\fonts" | Out-Null
+            Copy-Item "$Sdk\fonts\UNIFONT.OTF" "$k\fonts\UNIFONT.OTF" -Force
+        }
+        default { throw "no kit recipe for $t yet (B10e: Linux, FreeBSD, NetBSD follow)" }
+    }
+    Copy-Item $ini (Join-Path $Dest "$t.ini") -Force
+    $mb = [int]((Get-ChildItem $k -Recurse -File | Measure-Object Length -Sum).Sum / 1MB)
+    Write-Host "${t}: $mb MB, $Dest\$t.ini"
+}

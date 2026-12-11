@@ -117,6 +117,19 @@ case_ cpp-project "newproject:$t/c1|Hello|c++;cmd:Build;waitbuild;quit" \
 # Run: built, then started (a GUI program, its own window), stopped when AESBuilder ends
 case_ run "open:$t/p1/Hello.axproj;cmd:Run;waitbuild;wait:3000;quit" '~build: ok' 'run: no debugger' 'run: Hello' 'ended'
 
+# B10e: Windows x64 cross-built on GemX (the system's windows-x64 kit, tools\stage-gemx-kits.ps1's): a C and a C++
+# forms project, each a static PE for x86-64 (llvm-objdump -f) with the AES's font beside it; only where the kit is
+kits=${AESB_TARGETS:-/System/share/aesxcl/targets}
+if [ -f "$kits/windows-x64.ini" ]; then
+    case_ win-c "newproject:$t/w1|Hello;platform:windows-x64;cmd:Build;waitbuild;quit" \
+        'platform: windows-x64' 'build: started windows-x64/Debug/Hello.exe' 'build: ok, 0 warnings' 'ended'
+    check win-c-pe sh -c "llvm-objdump -f '$t/w1/windows-x64/Debug/Hello.exe' | grep -q coff-x86-64"
+    check win-c-font test -f "$t/w1/windows-x64/Debug/fonts/UNIFONT.OTF"
+    case_ win-cpp "newproject:$t/w2|Hello|c++;platform:windows-x64;cmd:Build;waitbuild;quit" \
+        'platform: windows-x64' 'build: ok, 0 warnings' 'ended'
+    check win-cpp-pe sh -c "llvm-objdump -f '$t/w2/windows-x64/Debug/Hello.exe' | grep -q coff-x86-64"
+fi
+
 # B10d: the installed bundle -- the system's kits (no targets folder beside it) and the person's machines in
 # ~/Developer/Targets (a NAME.remote read over the target's .ini: here the kits' folder given by AESB_TARGETS)
 case "$ab" in
