@@ -159,7 +159,7 @@ static void scroll_set(void)
         g_top = max;
     if (g_top < 0)
         g_top = 0;
-    ax_set_max(Scroll, max);
+    ax_set_max(Scroll, max > 0 ? nr - 1 : 0);   /* (the VCL's range: the last position is Max - PageSize + 1) */
     ax_set_page_size(Scroll, vis > 0 ? vis : 1);
     ax_set_position(Scroll, g_top);
     ax_set_enabled(Scroll, max > 0);
@@ -198,9 +198,11 @@ static void apply(const char *v)
         res = designer_set_prop(g_dz, r.name, raw, err, sizeof(err));
         free(raw);
     }
-    if (res) {
+    if (res) {                              /* (C++Builder's: said in an alert, the value put back) */
         ab_status(err);
         ab_trace("inspector: %s", err);
+        dlg_error("%s.", err);
+        place_editors();
     }
 }
 
@@ -352,6 +354,19 @@ static void ScrollChange(AxControl *s, void *d)
     g_top = ax_position(s);
     place_editors();
     ax_repaint(Grid);
+}
+
+/* the mouse wheel over the grid: three rows a notch */
+static void GridWheel(AxControl *s, unsigned shift, int lines, int x, int y, int *handled, void *d)
+{
+    (void)s, (void)x, (void)y, (void)d;
+    if (shift & AX_SSHWHEEL)
+        return;
+    g_top += lines * 3;
+    scroll_set();
+    place_editors();
+    ax_repaint(Grid);
+    *handled = 1;
 }
 
 static void GridResize(AxControl *s, void *d)
@@ -527,7 +542,7 @@ void inspector_init(AxControl *client)
     ax_set_sb_kind(Scroll, AX_SBVERTICAL);
     ax_set_bounds(Scroll, 1000, 0, 17, 100);
     ax_set_align(Scroll, AX_ALRIGHT);
-    ax_on_change(Scroll, ScrollChange, NULL);
+    ax_on_scroll(Scroll, ScrollChange, NULL);         /* (OnScroll: the user's moves) */
     Grid = ax_create(AX_PAINTBOX, GridPanel, "InspGrid");
     ax_set_align(Grid, AX_ALCLIENT);
     ax_on_paint(Grid, GridPaint, NULL);
@@ -535,6 +550,7 @@ void inspector_init(AxControl *client)
     ax_on_mouse_move(Grid, GridMove, NULL);
     ax_on_mouse_up(Grid, GridUp, NULL);
     ax_on_dbl_click(Grid, GridDbl, NULL);
+    ax_on_mouse_wheel(GridPanel, GridWheel, NULL);     /* (the editors over the grid pass it to their parent) */
     ax_on_resize(GridPanel, GridResize, NULL);
     /* the editors, over the grid (made after it: on top) */
     EdText = ax_create(AX_EDIT, GridPanel, "InspEdit");
