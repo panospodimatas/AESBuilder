@@ -105,6 +105,7 @@ int proc_done(AbProc *p, int *code);                /* 1 ended (and all read) */
 void proc_kill(AbProc *p);                         /* a captured one ended, with what it started */
 void proc_free(AbProc *p);
 const char *proc_exe_dir(void);
+void proc_app_icon(void);                   /* AESBuilder's windows given its icon (the space bee): on Windows */
 typedef struct AbProcIo AbProcIo;
 AbProcIo *proc_start_io(const char *cmdline, const char *dir);  /* its input written, its output read */
 int proc_io_write(AbProcIo *p, const char *buf, size_t n);

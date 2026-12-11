@@ -167,6 +167,7 @@ static void enable(const char *name, int on)
 
 void ab_update(void)
 {
+    proc_app_icon();                        /* (the first time its window is there) */
     AxControl *c = editor_current();
     Designer *dz = editor_designer();
     const char *page = editor_page_path();

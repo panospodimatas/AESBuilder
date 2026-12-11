@@ -16,7 +16,11 @@ $src = Get-ChildItem "$here\src\*.c" | ForEach-Object { $_.FullName }
 Set-Content "$out\sdkpath.h" ('#define AESB_SDK "' + $Sdk.Replace('\', '\\') + '"') -Encoding ascii
 $sdkDef = '-include'
 $sdkInc = "$out\sdkpath.h"
-$args = @('-O1', '-g', '-Wall', '-Wno-unused-function', $sdkDef, $sdkInc) + $src + @('-o', "$out\aesbuilder.exe")
+# its icon (src\aesbuilder.ico: the space bee, tools\mkicon.py's) as resource 1, by llvm-mingw's windres
+$llvm = if ($env:AESXCL_LLVM) { $env:AESXCL_LLVM } else { 'D:\claudelocal\llvm-mingw\llvm-mingw-20261020-ucrt-x86_64' }
+& "$llvm\bin\llvm-windres.exe" --target=pe-x86-64 -I "$here\src" "$here\src\aesbuilder.rc" -O coff -o "$out\aesbuilder-res.o"
+if ($LASTEXITCODE) { throw 'the icon resource failed' }
+$args = @('-O1', '-g', '-Wall', '-Wno-unused-function', $sdkDef, $sdkInc) + $src + @("$out\aesbuilder-res.o", '-o', "$out\aesbuilder.exe")
 if (-not $Console) { $args = @('-mwindows') + $args }
 $ErrorActionPreference = 'Continue'
 $log = & $cc @args 2>&1 | Out-String

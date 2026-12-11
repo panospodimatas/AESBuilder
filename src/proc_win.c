@@ -221,4 +221,39 @@ void proc_free(AbProc *p)
     free(p);
 }
 
+/* AESBuilder's icon (src\aesbuilder.ico, the space bee of GemX's boot screen; resource 1 of the exe) on its windows:
+ * the AES's window class has none (Windows' plain one on the title bar and the taskbar), so the class is given it
+ * once one of its windows is there -- every window of it, then and after, has it. */
+static BOOL CALLBACK icon_window(HWND hw, LPARAM lp)
+{
+    wchar_t cls[64];
+    if (!GetClassNameW(hw, cls, 64) || wcscmp(cls, L"AESXCLWindow"))
+        return TRUE;
+    *(HWND *)lp = hw;
+    return FALSE;
+}
+
+void proc_app_icon(void)
+{
+    static int done;
+    if (done)
+        return;
+    HWND hw = NULL;
+    EnumThreadWindows(GetCurrentThreadId(), icon_window, (LPARAM)&hw);
+    if (!hw)
+        return;                             /* (not yet: asked again at the next ab_update) */
+    done = 1;
+    HINSTANCE me = GetModuleHandleW(NULL);
+    HICON big = LoadImageW(me, MAKEINTRESOURCEW(1), IMAGE_ICON, GetSystemMetrics(SM_CXICON),
+                           GetSystemMetrics(SM_CYICON), LR_DEFAULTCOLOR);
+    HICON small = LoadImageW(me, MAKEINTRESOURCEW(1), IMAGE_ICON, GetSystemMetrics(SM_CXSMICON),
+                             GetSystemMetrics(SM_CYSMICON), LR_DEFAULTCOLOR);
+    if (!big)
+        return;
+    SetClassLongPtrW(hw, GCLP_HICON, (LONG_PTR)big);
+    SetClassLongPtrW(hw, GCLP_HICONSM, (LONG_PTR)(small ? small : big));
+    SendMessageW(hw, WM_SETICON, ICON_BIG, (LPARAM)big);
+    SendMessageW(hw, WM_SETICON, ICON_SMALL, (LPARAM)(small ? small : big));
+}
+
 #endif
