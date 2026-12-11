@@ -18,7 +18,7 @@ AbProject *ab_project;
 AxControl *ab_form;
 
 static AxControl *MainMenu1, *ToolBar, *LeftPanel, *RightPanel, *Projects, *Pages, *Messages, *StatusBar1,
-                 *Platform, *Config;
+                 *Os, *Arch, *Config;
 static char g_find[256];
 static int g_find_flags = AX_FIND_WRAP;
 
@@ -223,24 +223,138 @@ void ab_update(void)
 
 /* ---- the target platforms (B9) ------------------------------------------------------------------------------- */
 
+/* The tool bar's three lists (the user's: one list of 21 was hard to use): the operating system, its CPUs, then
+   Debug or Release.  A target's name is os-arch (windows-x64, linux-arm32), the web's has no arch. */
+static int g_plat;                          /* the target chosen: its index */
+static int g_os_n, g_os_t[64];              /* the systems: a target of each (the first) */
+static int g_arch_n, g_arch_t[16];          /* the chosen system's targets, x64 first */
+static int g_quiet;                         /* (the lists set from here: no change reported back) */
+
 const AbTarget *ab_target(void)
 {
-    const AbTarget *t = target_at(ax_item_index(Platform));
+    const AbTarget *t = target_at(g_plat);
     return t ? t : target_at(0);
 }
 
-/* the tool bar's list: each target, "(not installed)" after one whose parts are missing */
-static void platform_list(void)
+static void t_os(const AbTarget *t, char *out, size_t n)    /* "linux" */
 {
-    char items[4096] = "";
+    snprintf(out, n, "%s", t->name);
+    char *d = strchr(out, '-');
+    if (d)
+        *d = 0;
+}
+
+static const char *t_arch(const AbTarget *t)                /* "arm32"; "" none (the web) */
+{
+    const char *d = strchr(t->name, '-');
+    return d ? d + 1 : "";
+}
+
+static void os_title(const AbTarget *t, char *out, size_t n)  /* "Linux", "Windows", "Web (WebAssembly)" */
+{
+    const char *a = t_arch(t);
+    snprintf(out, n, "%s", t->title);
+    size_t lt = strlen(out), la = strlen(a);
+    if (!*a)
+        return;
+    if (lt > la + 1 && out[lt - la - 1] == ' ' && !_stricmp(out + lt - la, a))
+        out[lt - la - 1] = 0;               /* "GemX x64": its system's name */
+    else {
+        char *sp = strchr(out, ' ');        /* "Windows 64-bit": its first word */
+        if (sp)
+            *sp = 0;
+    }
+}
+
+static int same_os(const AbTarget *x, const AbTarget *y)
+{
+    char a[64], b[64];
+    t_os(x, a, sizeof(a));
+    t_os(y, b, sizeof(b));
+    return !_stricmp(a, b);
+}
+
+static int arch_rank(const char *a)
+{
+    static const char *order[] = { "x64", "x32", "arm64", "arm32" };
+    for (int i = 0; i < 4; i++)
+        if (!_stricmp(a, order[i]))
+            return i;
+    return 4;
+}
+
+static int os_of(int ti)                    /* the systems' list: which one target ti is */
+{
+    for (int i = 0; i < g_os_n; i++)
+        if (same_os(target_at(g_os_t[i]), target_at(ti)))
+            return i;
+    return 0;
+}
+
+static void platform_list(void)             /* the systems: Windows (AESBuilder's own) first, then by name */
+{
+    char items[2048] = "";
     size_t k = 0;
-    for (int i = 0; i < target_count(); i++) {
-        const AbTarget *t = target_at(i);
-        k += (size_t)snprintf(items + k, sizeof(items) - k, "%s%s%s", i ? "\n" : "", t->title,
+    g_os_n = 0;
+    for (int i = 0; i < target_count() && g_os_n < 64; i++) {
+        int seen = 0, inst = 0;
+        for (int j = 0; j < g_os_n; j++)
+            seen |= same_os(target_at(g_os_t[j]), target_at(i));
+        if (seen)
+            continue;
+        for (int j = i; j < target_count(); j++)
+            if (same_os(target_at(j), target_at(i)) && target_installed(target_at(j), NULL, 0))
+                inst = 1;
+        char title[64];
+        os_title(target_at(i), title, sizeof(title));
+        k += (size_t)snprintf(items + k, sizeof(items) - k, "%s%s%s", g_os_n ? "\n" : "", title,
+                              inst ? "" : " (not installed)");
+        g_os_t[g_os_n++] = i;
+    }
+    g_quiet++;
+    ax_set_items_text(Os, items);
+    ax_set_drop_down_count(Os, g_os_n);
+    g_quiet--;
+}
+
+static void arch_list(int os)               /* that system's CPUs: x64, x32, arm64, arm32 */
+{
+    g_arch_n = 0;
+    for (int i = 0; i < target_count() && g_arch_n < 16; i++)
+        if (same_os(target_at(i), target_at(g_os_t[os]))) {
+            int r = arch_rank(t_arch(target_at(i))), at = g_arch_n;
+            while (at > 0 && arch_rank(t_arch(target_at(g_arch_t[at - 1]))) > r) {
+                g_arch_t[at] = g_arch_t[at - 1];
+                at--;
+            }
+            g_arch_t[at] = i;
+            g_arch_n++;
+        }
+    char items[1024] = "";
+    size_t k = 0;
+    for (int i = 0; i < g_arch_n; i++) {
+        const AbTarget *t = target_at(g_arch_t[i]);
+        k += (size_t)snprintf(items + k, sizeof(items) - k, "%s%s%s", i ? "\n" : "",
+                              *t_arch(t) ? t_arch(t) : "wasm32",
                               target_installed(t, NULL, 0) ? "" : " (not installed)");
     }
-    ax_set_items_text(Platform, items);
-    ax_set_drop_down_count(Platform, target_count());  /* (all of them at once: the list's 8 hid Linux, NetBSD, the web) */
+    g_quiet++;
+    ax_set_items_text(Arch, items);
+    ax_set_drop_down_count(Arch, g_arch_n);
+    g_quiet--;
+}
+
+static void platform_show(int ti)           /* the lists showing target ti */
+{
+    g_plat = ti;
+    int os = os_of(ti);
+    arch_list(os);
+    g_quiet++;
+    ax_set_item_index(Os, os);
+    for (int i = 0; i < g_arch_n; i++)
+        if (g_arch_t[i] == ti)
+            ax_set_item_index(Arch, i);
+    g_quiet--;
 }
 
 static void platform_from_project(void)
@@ -249,7 +363,7 @@ static void platform_from_project(void)
     for (int i = 0; ab_project && ab_project->active[0] && i < target_count(); i++)
         if (!_stricmp(target_at(i)->name, ab_project->active))
             at = i;
-    ax_set_item_index(Platform, at);
+    platform_show(at);
 }
 
 /* a target chosen: the project's active one (added to it, the project saved) */
@@ -259,7 +373,7 @@ int ab_set_platform(const char *name)
         const AbTarget *t = target_at(i);
         if (_stricmp(t->name, name))
             continue;
-        ax_set_item_index(Platform, i);
+        platform_show(i);
         if (ab_project) {
             if (i)
                 project_add_target(ab_project, t->name);
@@ -280,15 +394,43 @@ int ab_set_platform(const char *name)
     return -1;
 }
 
-static void PlatformChange(AxControl *s, void *d)
+/* a system chosen: its target with the CPU chosen before, else its first installed one, else its first */
+static void OsChange(AxControl *s, void *d)
 {
     (void)s, (void)d;
-    static int busy;                        /* (in case setting the index reports a change too) */
-    if (busy)
+    if (g_quiet)
         return;
-    busy = 1;
-    ab_set_platform(ab_target()->name);
-    busy = 0;
+    int os = ax_item_index(Os);
+    if (os < 0 || os >= g_os_n)
+        return;
+    const char *was = t_arch(ab_target());
+    int pick = -1, inst = -1;
+    for (int i = 0; i < target_count(); i++) {
+        if (!same_os(target_at(i), target_at(g_os_t[os])))
+            continue;
+        if (!_stricmp(t_arch(target_at(i)), was))
+            pick = i;
+        if (target_installed(target_at(i), NULL, 0) && (inst < 0 ||
+            arch_rank(t_arch(target_at(i))) < arch_rank(t_arch(target_at(inst)))))
+            inst = i;
+    }
+    if (pick < 0 || (!target_installed(target_at(pick), NULL, 0) && inst >= 0))
+        pick = inst;
+    if (pick < 0) {
+        arch_list(os);
+        pick = g_arch_t[0];
+    }
+    ab_set_platform(target_at(pick)->name);
+}
+
+static void ArchChange(AxControl *s, void *d)
+{
+    (void)s, (void)d;
+    if (g_quiet)
+        return;
+    int a = ax_item_index(Arch);
+    if (a >= 0 && a < g_arch_n)
+        ab_set_platform(target_at(g_arch_t[a])->name);
 }
 
 int ab_close_project(void)
@@ -883,19 +1025,24 @@ int main(int argc, char **argv)
     tool("TraceInto", IC_STEPIN);
     tool("RunUntilReturn", IC_STEPOUT);
     tool("TSep3", -1);
-    Platform = ax_create(AX_COMBOBOX, ToolBar, "Platform");
-    ax_set_style(Platform, AX_CSDROPDOWNLIST);
-    ax_set_width(Platform, 230);
+    Os = ax_create(AX_COMBOBOX, ToolBar, "Os");              /* the operating system */
+    ax_set_style(Os, AX_CSDROPDOWNLIST);
+    ax_set_width(Os, 170);
     platform_list();
-    ax_set_item_index(Platform, 0);
-    ax_on_change(Platform, PlatformChange, NULL);
+    Arch = ax_create(AX_COMBOBOX, ToolBar, "Arch");          /* its CPU */
+    ax_set_style(Arch, AX_CSDROPDOWNLIST);
+    ax_set_width(Arch, 150);
+    platform_show(0);
+    ax_on_change(Os, OsChange, NULL);
+    ax_on_change(Arch, ArchChange, NULL);
     Config = ax_create(AX_COMBOBOX, ToolBar, "Config");
     ax_set_style(Config, AX_CSDROPDOWNLIST);
     ax_set_width(Config, 100);
     ax_set_items_text(Config, "Debug\nRelease");
     ax_set_item_index(Config, 0);
     ax_on_change(Config, ConfigChange, NULL);
-    ax_set_tab_stop(Platform, 0);           /* (not the focus at the start: C++Builder's are not either) */
+    ax_set_tab_stop(Os, 0);
+    ax_set_tab_stop(Arch, 0);           /* (not the focus at the start: C++Builder's are not either) */
     ax_set_tab_stop(Config, 0);
 
 
