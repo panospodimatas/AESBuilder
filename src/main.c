@@ -524,9 +524,16 @@ int ab_new_project(const char *dir, const char *name, int lang)
 
 static void new_project(int lang)
 {
-    char dir[AB_PATH], name[128] = "Project1";
+    char dir[AB_PATH], name[128], probe[AB_PATH];
     const char *home = getenv(AB_HOME);
-    snprintf(dir, sizeof(dir), "%s" AB_SEP AB_PROJECTS AB_SEP "Project1", home ? home : ".");
+    snprintf(dir, sizeof(dir), "%s" AB_SEP AB_PROJECTS, home ? home : ".");
+    struct stat st;
+    for (int i = 1;; i++) {                 /* the first ProjectN not there yet (C++Builder's) */
+        snprintf(name, sizeof(name), "Project%d", i);
+        snprintf(probe, sizeof(probe), "%s" AB_SEP "%s", dir, name);
+        if (stat(probe, &st) || i >= 999)
+            break;
+    }
     if (!dlg_new_project(dir, sizeof(dir), name, sizeof(name)))
         return;
     if (ab_new_project(dir, name, lang))

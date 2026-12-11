@@ -99,12 +99,29 @@ int dlg_goto(int *line)
     return ok && *line > 0;
 }
 
+/* the folder follows the name (base/NAME) until the folder is edited by hand */
+static struct { AxControl *name, *folder; char base[AB_PATH], last[AB_PATH]; } np;
+
+static void ProjectNameChange(AxControl *c, void *data)
+{
+    (void)c, (void)data;
+    if (strcmp(ax_text(np.folder), np.last))    /* (one typed by hand: left as it is) */
+        return;
+    snprintf(np.last, sizeof(np.last), "%s" AB_SEP "%s", np.base, ax_text(np.name));
+    ax_set_text(np.folder, np.last);
+}
+
+/* dir: in, the folder projects go in (the new one's is dir/name); out, the project's folder */
 int dlg_new_project(char *dir, size_t ndir, char *name, size_t nname)
 {
     struct dlg d;
     dlg_begin(&d, "New Project");
+    snprintf(np.base, sizeof(np.base), "%s", dir);
+    snprintf(np.last, sizeof(np.last), "%s" AB_SEP "%s", dir, name);
     AxControl *n = dlg_edit(&d, "ProjectName", "Project &name:", name);
-    AxControl *f = dlg_edit(&d, "ProjectFolder", "&Folder:", dir);
+    AxControl *f = dlg_edit(&d, "ProjectFolder", "&Folder:", np.last);
+    np.name = n, np.folder = f;
+    ax_on_change(n, ProjectNameChange, NULL);
     AxControl *note = ax_create(AX_LABEL, d.form, "Note");
     ax_set_caption(note, "The folder is made if it is not there, with a first form.");
     ax_set_bounds(note, 16, d.y, 404, 20);
