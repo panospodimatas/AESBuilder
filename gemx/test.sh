@@ -51,6 +51,57 @@ case_ designer "open:$t/Form1.xfm;tool:TButton;dz:click:100,100;sel:Button1;prop
     'saved: Form1.xfm' 'ended'
 check designer-file grep -q "Caption = '&OK'" "$t/Form1.xfm"
 
+# ---- B10b: the code editor (TCodeEdit: the system's libaxcode, Scintilla drawn by AESXCL in the control) ----
+project() {                             # project DIR [broken]: Hello.axproj and its main.c, 12 lines and a last newline
+    # (0, not NULL: musl's stdint.h has no NULL, MinGW's has; aesxcl.h includes only stdint.h)
+    rm -rf "$1" && mkdir -p "$1" || return 1
+    printf '; AESBuilder project\nname = Hello\noutput = Hello.exe\ncflags = -O1 -Wall\ngui = 1\nfile = main.c\n' > "$1/Hello.axproj"
+    run='    ax_run();'
+    [ -n "$2" ] && run='    ax_run(f, undefined_name);'
+    printf '%s\n' '#include "aesxcl.h"' '' 'int main(int argc, char **argv)' '{' '    if (ax_init(argc, argv))' \
+        '        return 1;' '    AxControl *f = ax_create(AX_FORM, 0, "Form1");' '    ax_set_caption(f, "Hello");' "$run" \
+        '    ax_done();' '    return 0;' '}' > "$1/main.c"
+}
+
+# a file opened, its colours (C's lexer: a preprocessor line 9, a keyword 5, a string 6), typed into, undone, redone,
+# saved
+project "$t/e1"
+case_ edit "open:$t/e1/main.c;line;style;goto:11,5;style;goto:8,24;style;goto:5,5;type:/* x */;line;state;cmd:Undo;line;cmd:Redo;cmd:Save;quit" \
+    'open: main.c, 13 lines' 'line: 1 [#include "aesxcl.h"]' 'style: 9' 'style: 5' 'style: 6' \
+    'line: 5 [    /* x */if (ax_init(argc, argv))]' '~shown main.c 5:12 *, modified 1' 'line: 5 [    if (ax_init(argc, argv))]' \
+    'saved: main.c' 'ended'
+check edit-file grep -qF '    /* x */if (ax_init(argc, argv))' "$t/e1/main.c"
+
+# an error: the build fails, the editor shows its line; the text fixed, built again
+project "$t/e2" broken
+case_ errors "open:$t/e2/Hello.axproj;cmd:Build;waitbuild;state;replace:f, undefined_name|;state;cmd:Build;waitbuild;quit" \
+    'build: failed, 1 errors, 0 warnings' 'goto: main.c 9:15' \
+    'state: project Hello, 1 files, 1 pages, shown main.c 9:15, modified 0' 'replaced: 1' \
+    '~shown main.c 9:12 *, modified 1' 'saved: main.c' 'build: ok, 0 warnings' 'ended'
+
+# Alt+F12: the form as its text (the .xfm's colours), changed there, back to the form
+mkdir -p "$t/f3"
+printf "object Form1: TForm1\r\n  Left = 0\r\n  Top = 0\r\n  Caption = 'Form1'\r\n  ClientHeight = 240\r\n  ClientWidth = 360\r\nend\r\n" > "$t/f3/Form1.xfm"
+case_ form-text "open:$t/f3/Form1.xfm;cmd:ToggleForm;state;replace:'Form1'|'Hello';cmd:ToggleForm;state;insp:Caption;quit" \
+    'view: Form1.xfm as text' 'state: project -, 0 files, 1 pages, shown Form1.xfm 1:1, modified 0' 'replaced: 1' \
+    'saved: Form1.xfm' 'view: Form1.xfm as form' 'insp: Caption = Hello' 'ended'
+
+# the designer names handlers: a double click makes a stub in Form1.c and shows its body, the Events share one; built
+case_ stubs "newproject:$t/p7|Hello;open:$t/p7/Form1.xfm;sel:Label1;dz:dbl;state;open:$t/p7/Form1.xfm;sel:Label1;prop:OnDblClick=Button1Click;state;cmd:Build;waitbuild;quit" \
+    'handler: Label1.OnClick = Label1Click' 'stub: Form1_Label1Click made in Form1.c, line 10' \
+    '~shown Form1.c 12:5 *' 'set: OnDblClick = Button1Click' 'stub: Form1_Button1Click there in Form1.c, line 5' \
+    'saved: Form1.c' 'saved: Form1.xfm' 'build: ok, 0 warnings' 'ended'
+
+# C++ handlers: TForm1::Label1Click's stub in Unit1.cpp (the caret in its body), a key press's parameters, the header
+# following (__published), the unit's page; built
+case_ cpp-stubs "newproject:$t/c2|Hello|c++;open:$t/c2/Unit1.xfm;sel:Label1;dz:dbl;line;open:$t/c2/Unit1.xfm;tool:TEdit;dz:click:24,50;prop:OnKeyPress=Edit1KeyPress;open:$t/c2/Unit1.xfm;sel:Button1;dz:dbl;state;open:$t/c2/Unit1.h;state;cmd:ToggleUnit;state;cmd:Build;waitbuild;quit" \
+    'header: Unit1.h, 2 handlers' 'stub: TForm1::Label1Click made in Unit1.cpp, line 22' 'goto: Unit1.cpp 24:5' \
+    'line: 24 [    ]' 'drop: Edit1 at 24,48 in Form1' 'stub: TForm1::Edit1KeyPress made in Unit1.cpp, line 27' \
+    'stub: TForm1::Button1Click there in Unit1.cpp, line 17' \
+    'state: project Hello, 4 files, 2 pages, shown Unit1.cpp 19:5 *, modified 2' 'open: Unit1.h, 26 lines' \
+    '~shown Unit1.h 1:1' 'toggle: Design' 'saved: Unit1.xfm' 'saved: Unit1.cpp' 'build: ok, 0 warnings' 'ended'
+check cpp-stubs-header grep -qF '    void __fastcall Edit1KeyPress(TObject *Sender, WideChar &Key);' "$t/c2/Unit1.h"
+
 # C++: a new project built with aesxcl-c++ (its header's __published section made from the form)
 case_ cpp-project "newproject:$t/c1|Hello|c++;cmd:Build;waitbuild;quit" \
     'header: Unit1.h, 1 handlers' 'project: Hello, 4 files' 'build: ok, 0 warnings' 'ended'

@@ -120,7 +120,7 @@ static void parse(const char *s)
         return;
     }
     char full[AB_PATH];
-    if (!(isalpha((unsigned char)file[0]) && file[1] == ':')) {
+    if (file[0] != '/' && !(isalpha((unsigned char)file[0]) && file[1] == ':')) {  /* (POSIX's /...: as it is) */
         char t[AB_PATH];
         snprintf(t, sizeof(t), "%s" AB_SEP "%s", g_dir, file);
         path_full(t, full, sizeof(full));

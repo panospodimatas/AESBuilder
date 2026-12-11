@@ -151,6 +151,12 @@ static void step_held(void)
             ax_code_send(c, SCI_AUTOCCOMPLETE, 0, 0);
         else
             ab_trace("autocomplete: no list");
+    } else if (!strcmp(step, "style")) {           /* the colouring's style at the caret (the language's lexer) */
+        if (c) {
+            ax_code_send(c, SCI_COLOURISE, 0, -1);
+            ab_trace("style: %d", (int)ax_code_send(c, SCI_GETSTYLEAT,
+                     (uintptr_t)ax_code_send(c, SCI_GETCURRENTPOS, 0, 0), 0));
+        }
     } else if (!strcmp(step, "line")) {
         if (c) {
             intptr_t line = ax_code_send(c, SCI_LINEFROMPOSITION, (uintptr_t)ax_code_send(c, SCI_GETCURRENTPOS, 0, 0), 0);
