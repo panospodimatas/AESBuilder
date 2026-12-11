@@ -39,6 +39,13 @@ Copy-Lib "$AesxclGemx\lib\libaesxcl.so*" "$g\lib"
 Copy-Lib "$AesxclGemx\gem\libaes.so*" "$g\lib"           # (the AES libaesxcl was linked against)
 Copy-Lib "$GemxOut\gem\libvdi.so*" "$g\lib"
 Copy-Lib "$GemxOut\tos\libtos.so*" "$g\lib"
+# gx's run times (B11; GemX's tools\aesxcl.py gx, AES-X A11 G3): lib\libgx*.a ..., include\gxrt, nprt, osapp, ncomp
+Copy-Lib "$AesxclGemx\lib\lib*.a" "$g\lib"
+foreach ($sub in 'gxrt', 'nprt', 'osapp', 'ncomp') {
+    if (Test-Path "$g\include\$sub") { Remove-Item "$g\include\$sub" -Recurse -Force }
+    if (Test-Path "$AesxclGemx\include\$sub") { Copy-Item "$AesxclGemx\include\$sub" "$g\include\$sub" -Recurse }
+}
+if (Test-Path "$AesxclGemx\include\graphics.h") { Copy-Item "$AesxclGemx\include\graphics.h" "$g\include" -Force }
 Set-Junction "$g\sysroot" "$GemxSysroot\x86_64"
 Write-Host "gemx-x64: $((Get-ChildItem "$g\lib").Count) libraries, sysroot -> $GemxSysroot\x86_64"
 

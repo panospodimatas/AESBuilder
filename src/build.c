@@ -11,6 +11,9 @@
 #include <time.h>
 #ifdef _WIN32
 #include <direct.h>
+#include <io.h>
+#else
+#include <dirent.h>
 #endif
 #include "ab.h"
 #include "xfmgen.h"
@@ -30,13 +33,16 @@ static struct where *W;
 static int nw, capw;
 static AbProc *g_proc;
 static int g_then_run, g_errors, g_warnings, g_first_error;
-static int g_check;                         /* a Pascal program checked for a target, not built (B9d: no run time) */
 static int uses_aesxcl(void);
 static int is_form_file(const char *p);
 static const AbTarget *g_target;            /* the build's target (B9); Windows 64-bit's kind is "windows" */
 static char g_queue[17][64];                /* Build All Platforms: the targets still to build */
 static int g_nq, g_iq, g_qfailed;
 static void start(const AbTarget *t, int then_run);
+static int launch(const char *cmd, const char *msg, int first);
+static int lang_link(char *cmd, size_t n);
+static int g_lang;                          /* B11 (lang_cross): 1 gxbasic or gxpascal running, 2 the target's compiler */
+static char g_gen[AB_PATH];                 /* its C's folder */
 static char g_dir[AB_PATH], g_output[AB_PATH], g_part[4096];
 static char g_send[AB_PATH * 8];            /* what Run sends with a forms program (beside()): quoted paths */
 static size_t g_npart;
@@ -230,13 +236,15 @@ static void finished(int code)
     double secs = (double)(clock() - g_t0) / CLOCKS_PER_SEC;
     char t[512];
     int cross = g_target && strcmp(g_target->kind, "windows");
-    if (code == 0 && !g_errors && g_check) {
-        snprintf(t, sizeof(t), "Pascal for %s: no errors with its {$IFDEF} names (%d warnings, %.1f s). No program yet: "
-                 "gxPascal's run time for %s is AES-X's to make.", g_target->title, g_warnings, secs, g_target->title);
-        add(t, NULL, 0, 0, -1);
-        ab_trace("build: Pascal checked for %s, %d warnings", g_target->name, g_warnings);
-        ab_status("Checked");
-    } else if (code == 0 && !g_errors) {
+    if (g_lang == 1 && code == 0 && !g_errors) {   /* (B11: gx's C made; now the target's compiler on it) */
+        static char cmd[16384];
+        snprintf(t, sizeof(t), "Compiling its C for %s ...", g_target->title);
+        if (!lang_link(cmd, sizeof(cmd)) && !launch(cmd, t, 0))
+            return;
+        code = 1;
+    }
+    g_lang = 0;
+    if (code == 0 && !g_errors) {
         snprintf(t, sizeof(t), "Build succeeded: %s (%d warnings, %.1f s)", g_output, g_warnings, secs);
         add(t, NULL, 0, 0, -1);
         ab_trace("build: ok, %d warnings", g_warnings);
@@ -559,56 +567,166 @@ static void target_env(const AbTarget *t)
     }
 }
 
-/* a Pascal program for a target other than Windows 64-bit (B9d): gxPascal's run time is Windows's alone yet (AES-X's
- * to make for the others), so the program is only read as the target's -- its {$IFDEF}s with the target's names
- * (targets\NAME.ini's pascal: LINUX UNIX ... CPUARM64 ...; Windows 64-bit's undefined: the SDK's wrapper and
- * gxpascal's -T x64 have them), its C in NAME\Debug\gen, its errors at their .pas lines.  -1 it cannot */
-static const char WIN64_PASCAL[] = "WINDOWS MSWINDOWS WIN32 WIN64 CPUX64 CPUAMD64 CPUX86_64 CPU64 CPU64BITS";
+/* B11: a Basic or Pascal program for a target other than Windows 64-bit, in two steps.  First the SDK's gxbasic or
+ * gxpascal with -T NAME (the target's #If and {$IFDEF} names, its sizes) writes its C into NAME\Debug\gen (or
+ * Release); then, when that has no errors (finished(), lang_link), the target's compiler builds that C with gx's run
+ * times made for the target: its kit's lib\libgx*.a, libnprt.a, libbgi.a and include\gxrt ... (AES-X's
+ * linux\cross.py; gxneeds in targets\NAME.ini), the web's through aesxcl-cc.py --gx (web\build.py gx).  Errors of
+ * either step are at their .frm, .bas or .pas lines */
+static size_t gen_files(char *out, size_t n, int del);
+static void clear_gen(void);
 
-static int pascal_check(const AbTarget *t, char *cmd, size_t n)
+static int lang_cross(const AbTarget *t, char *cmd, size_t n)
 {
-    char names[1024], file[AB_PATH], tool[AB_PATH];
+    char tool[AB_PATH], file[AB_PATH], missing[AB_PATH], v[AB_PATH * 2];
     const char *sdk = build_sdk();
-    snprintf(tool, sizeof(tool), "%s" AB_SEP "bin" AB_SEP "gxpascal" AB_EXE, sdk);
+    int pascal = project_is_pascal(ab_project), web = !strcmp(t->kind, "web");
+    snprintf(tool, sizeof(tool), "%s" AB_SEP "bin" AB_SEP "%s", sdk, pascal ? "gxpascal" AB_EXE : "gxbasic" AB_EXE);
     if (!exists(tool)) {
-        add("No gxPascal: the SDK has no bin\\gxpascal.exe.", NULL, 0, 0, -1);
-        ab_trace("build: no gxPascal");
+        add(pascal ? "No gxPascal: the SDK has no bin\\gxpascal.exe." : "No gxBasic: the SDK has no bin\\gxbasic.exe.",
+            NULL, 0, 0, -1);
+        ab_trace("build: no %s", pascal ? "gxPascal" : "gxBasic");
         return -1;
     }
-    if (!*target_get(t, "pascal", names, sizeof(names))) {
-        snprintf(file, sizeof(file), "%s has no Pascal names (targets" AB_SEP "%s.ini's pascal).", t->title, t->name);
-        add(file, NULL, 0, 0, -1);
-        ab_trace("build: no Pascal names for %s", t->name);
+    if (!target_has(t, "gxneeds", missing, sizeof(missing))) {
+        snprintf(v, sizeof(v), "gx%s's run time is not there for %s yet (%s).", pascal ? "Pascal" : "Basic", t->title,
+                 missing);
+        add(v, NULL, 0, 0, -1);
+        ab_trace("build: no gx run time for %s", t->name);
         return -1;
     }
+    if (uses_aesxcl() && !web && !target_has(t, "guineeds", missing, sizeof(missing))) {
+        snprintf(v, sizeof(v), "AESXCL is not there for %s yet (%s): only console programs are built for it.",
+                 t->title, missing);
+        add(v, NULL, 0, 0, -1);
+        ab_trace("build: no AESXCL for %s", t->name);
+        return -1;
+    }
+    const char *config = ab_debug_config() ? "Debug" : "Release";
+    char stem[256];
+    snprintf(stem, sizeof(stem), "%s", ab_project->output);
+    char *dot = strrchr(stem, '.');
+    if (dot && !_stricmp(dot, ".exe"))
+        *dot = 0;
     snprintf(g_dir, sizeof(g_dir), "%s", ab_project->dir);
-    snprintf(g_output, sizeof(g_output), "%s" AB_SEP "%s" AB_SEP "gen", t->name, ab_debug_config() ? "Debug" : "Release");
-    snprintf(file, sizeof(file), "%s" AB_SEP "%s", g_dir, g_output);
-    mkdirs(file);
-    size_t k = (size_t)snprintf(cmd, n, "\"%s\" -o \"%s\" -T x64", tool, file);
-    char w[sizeof(WIN64_PASCAL)], *save = NULL;
-    snprintf(w, sizeof(w), "%s", WIN64_PASCAL);
-    for (char *s = strtok_s(w, " ", &save); s && k < n; s = strtok_s(NULL, " ", &save))
-        k += (size_t)snprintf(cmd + k, n - k, " -U %s", s);
-    for (char *s = strtok_s(names, " ", &save); s && k < n; s = strtok_s(NULL, " ", &save))
-        k += (size_t)snprintf(cmd + k, n - k, " -D %s", s);
-    k += (size_t)snprintf(cmd + k, n - k, " -I \"%s" AB_SEP "pascal" AB_SEP "rtl\" -F \"%s" AB_SEP "pascal" AB_SEP "fpc" AB_SEP "objects\" -F \"%s" AB_SEP "pascal" AB_SEP "fpc" AB_SEP "fv\""
-                          " -I \"%s" AB_SEP "pascal" AB_SEP "fpc" AB_SEP "rtl-console\"", sdk, sdk, sdk, sdk);
+    if (web)
+        snprintf(g_output, sizeof(g_output), "%s" AB_SEP "%s" AB_SEP "index.html", t->name, config);
+    else
+        snprintf(g_output, sizeof(g_output), "%s" AB_SEP "%s" AB_SEP "%s%s", t->name, config, stem,
+                 target_get(t, "suffix", v, sizeof(v)));
+    snprintf(g_gen, sizeof(g_gen), "%s" AB_SEP "%s" AB_SEP "%s" AB_SEP "gen", ab_project->dir, t->name, config);
+    mkdirs(g_gen);
+    clear_gen();
+    size_t k = (size_t)snprintf(cmd, n, "\"%s\" -o \"%s\" -T %s", tool, g_gen, t->name);
+    if (pascal)
+        k += (size_t)snprintf(cmd + k, n - k, " -I \"%s" AB_SEP "pascal" AB_SEP "rtl\" -F \"%s" AB_SEP "pascal" AB_SEP "fpc"
+                              AB_SEP "objects\" -F \"%s" AB_SEP "pascal" AB_SEP "fpc" AB_SEP "fv\" -I \"%s" AB_SEP "pascal"
+                              AB_SEP "fpc" AB_SEP "rtl-console\"", sdk, sdk, sdk, sdk);
     int nsrc = 0;
-    for (int i = 0; i < ab_project->nfiles && !nsrc; i++) {
+    for (int i = 0; i < ab_project->nfiles && k < n; i++) {
         project_file(ab_project, i, file, sizeof(file));
         const char *e = strrchr(path_name(file), '.');
-        if (e && !_stricmp(e, ".dpr")) {
+        int take = e && (pascal ? !_stricmp(e, ".dpr") && !nsrc
+                                : !_stricmp(e, ".frm") || !_stricmp(e, ".bas") || !_stricmp(e, ".cls"));
+        if (take) {
             k += (size_t)snprintf(cmd + k, n - k, " \"%s\"", file);
             nsrc++;
         }
     }
     if (!nsrc) {
-        add("Nothing to build: the project has no program (.dpr).", NULL, 0, 0, -1);
+        add(pascal ? "Nothing to build: the project has no program (.dpr)." :
+                     "Nothing to build: the project has no Basic code (.frm, .bas).", NULL, 0, 0, -1);
         ab_trace("build: nothing");
         return -1;
     }
-    g_check = 1;
+    target_env(t);
+    g_lang = 1;
+    return k < n ? 0 : -1;
+}
+
+/* the gen folder's .c files, each " \"path\"" (or, with del, its .c and .h files deleted: a build's C anew) */
+static size_t gen_files(char *out, size_t n, int del)
+{
+    size_t k = 0;
+    if (n)
+        out[0] = 0;
+#ifdef _WIN32
+    char pat[AB_PATH], f[AB_PATH];
+    snprintf(pat, sizeof(pat), "%s" AB_SEP "*", g_gen);
+    struct _finddata_t fd;
+    intptr_t h = _findfirst(pat, &fd);
+    for (int ok = h != -1; ok; ok = !_findnext(h, &fd)) {
+        const char *name = fd.name;
+#else
+    char f[AB_PATH];
+    DIR *d = opendir(g_gen);
+    for (struct dirent *e; d && (e = readdir(d)) != NULL;) {
+        const char *name = e->d_name;
+#endif
+        const char *dot = strrchr(name, '.');
+        if (!dot || (_stricmp(dot, ".c") && (!del || _stricmp(dot, ".h"))))
+            continue;
+        snprintf(f, sizeof(f), "%s" AB_SEP "%s", g_gen, name);
+        if (del)
+            remove(f);
+        else if (k < n)
+            k += (size_t)snprintf(out + k, n - k, " \"%s\"", f);
+    }
+#ifdef _WIN32
+    if (h != -1)
+        _findclose(h);
+#else
+    if (d)
+        closedir(d);
+#endif
+    return k;
+}
+
+static void clear_gen(void)
+{
+    gen_files(NULL, 0, 1);
+}
+
+/* the second step: the target's compiler on gen's C (the web: aesxcl-cc.py, gen the page's sources) */
+static int lang_link(char *cmd, size_t n)
+{
+    const AbTarget *t = g_target;
+    int pascal = project_is_pascal(ab_project), gui = uses_aesxcl();
+    char v[AB_PATH * 4], w[AB_PATH * 4], files[12288];
+    g_lang = 2;
+    if (!strcmp(t->kind, "web")) {
+        char out[AB_PATH], stem[256];
+        snprintf(out, sizeof(out), "%s" AB_SEP "%s", g_dir, g_output);
+        *(char *)path_name(out) = 0;
+        out[strlen(out) - 1] = 0;           /* (the page's folder) */
+        snprintf(stem, sizeof(stem), "%s", ab_project->output);
+        char *dot = strrchr(stem, '.');
+        if (dot && !_stricmp(dot, ".exe"))
+            *dot = 0;
+        return (size_t)snprintf(cmd, n, "%s -o \"%s\" -n \"%s\" --gx %s \"%s\"", target_get(t, "run", v, sizeof(v)),
+                                out, stem, pascal ? "pascal" : "basic", g_gen) < n ? 0 : -1;
+    }
+    if (!gen_files(files, sizeof(files), 0)) {
+        add("Build failed: no C was made", NULL, 0, 0, -1);
+        return -1;
+    }
+    /* (as the SDK's gxbasic.cmd and gxpascal.cmd compile it: gnu11, wrapping integers, no warnings of the made C's;
+     * no fused a*b+c either -- ARM64's -- so reals and the BGI's pictures come out as on x64) */
+    size_t k = (size_t)snprintf(cmd, n, "%s -fno-color-diagnostics %s -std=gnu11 -fwrapv -ffp-contract=off -w %s",
+                                target_get(t, "cc", v, sizeof(v)), target_get(t, "cflags", w, sizeof(w)),
+                                ab_debug_config() ? "-O0 -g" : "-O1");
+    if (gui)
+        k += (size_t)snprintf(cmd + k, n - k, " %s", target_get(t, "guicflags", v, sizeof(v)));
+    k += (size_t)snprintf(cmd + k, n - k, " %s -I\"%s\"%s %s", target_get(t, "gxflags", v, sizeof(v)), g_gen, files,
+                          target_get(t, "ldflags", w, sizeof(w)));
+    k += (size_t)snprintf(cmd + k, n - k, " %s", gui ? (pascal ? "-lgxpgui -lgxbasic -lgx -lnprt -lgxrt -lbgi"
+                                                               : "-lgxbasic -lgx -lgxrt")
+                                                     : (pascal ? "-lnprt -lgxrt -lbgi" : "-lgxrt"));
+    k += (size_t)snprintf(cmd + k, n - k, " %s", target_get(t, "gxlibs", v, sizeof(v)));   /* (GemX's: its AES, VDI, TOS) */
+    if (gui)
+        k += (size_t)snprintf(cmd + k, n - k, " %s", target_get(t, "guilibs", v, sizeof(v)));
+    k += (size_t)snprintf(cmd + k, n - k, " %s -o \"%s" AB_SEP "%s\"", target_get(t, "libs", v, sizeof(v)), g_dir,
+                          g_output);
     return k < n ? 0 : -1;
 }
 
@@ -631,16 +749,8 @@ static int cross_command(const AbTarget *t, char *cmd, size_t n)
         return -1;
     }
     int cpp = project_is_cpp(ab_project), web = !strcmp(t->kind, "web");
-    if (project_is_pascal(ab_project))
-        return pascal_check(t, cmd, n);
-    if (project_is_basic(ab_project)) {
-        snprintf(v, sizeof(v), "%s projects are built only for Windows 64-bit yet: %s needs gx%s's run time for it.",
-                 project_is_basic(ab_project) ? "Basic" : "Pascal", t->title,
-                 project_is_basic(ab_project) ? "Basic" : "Pascal");
-        add(v, NULL, 0, 0, -1);
-        ab_trace("build: %s not for %s yet", project_is_basic(ab_project) ? "Basic" : "Pascal", t->name);
-        return -1;
-    }
+    if (project_is_pascal(ab_project) || project_is_basic(ab_project))
+        return lang_cross(t, cmd, n);
     int gui = uses_aesxcl();                /* (a forms program: AESXCL for the target, guineeds; a console one: the
                                              * target's compiler and sysroot alone) */
     if (gui && !web && !target_has(t, "guineeds", missing, sizeof(missing))) {
@@ -758,7 +868,7 @@ static void start(const AbTarget *t, int then_run)
     g_first_error = -1;
     g_then_run = then_run;
     g_target = t;
-    g_check = 0;
+    g_lang = 0;
     g_send[0] = 0;
     char cmd[16384], file[AB_PATH], cc[AB_PATH];
     if (!t) {
@@ -838,28 +948,36 @@ static void start(const AbTarget *t, int then_run)
     snprintf(cmd + k, sizeof(cmd) - k, " -o \"%s\"" AB_SH_END, g_output);
 start:;
     char msg[600];
-    if (g_check)
-        snprintf(msg, sizeof(msg), "Reading the Pascal program as %s's ...", t->title);
-    else if (strcmp(t->kind, "windows"))
+    if (strcmp(t->kind, "windows"))
         snprintf(msg, sizeof(msg), "Building %s for %s ...", g_output, t->title);
     else
         snprintf(msg, sizeof(msg), "Building %s ...", g_output);
+    launch(cmd, msg, 1);
+}
+
+/* the compiler started on cmd, its messages coming (first: a build's first step, its time counted from here).
+ * -1 it could not be (said) */
+static int launch(const char *cmd, const char *msg, int first)
+{
     add(msg, NULL, 0, 0, -1);
     if (getenv("AESB_TRACE_CMD"))           /* (the command, for a target's tests) */
         ab_trace("command: %s", cmd);
-    g_t0 = clock();
+    if (first)
+        g_t0 = clock();
     g_npart = 0;
     g_proc = proc_start(cmd, g_dir, 1);
     if (!g_proc) {
         add("The compiler could not be started.", NULL, 0, 0, -1);
         ab_trace("build: could not start");
-        return;
+        g_lang = 0;
+        return -1;
     }
     ab_trace("build: started %s", g_output);
     dock_show("Messages", 1);               /* (C++Builder's: the messages come up with a build) */
     ab_status("Building");
     ax_set_enabled(g_timer, 1);
     ab_update();
+    return 0;
 }
 
 void build_run(int debug)

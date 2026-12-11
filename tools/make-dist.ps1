@@ -133,7 +133,8 @@ if ($Targets -eq 'all') {
     $w = "$Dest\targets\web"
     Copy-Mirror "$tg\web\aesx\web" "$w\aesx\web" @('/XD', '__pycache__')
     Copy-Mirror "$tg\web\aesx\aesxcl" "$w\aesx\aesxcl" @('/XD', '__pycache__')
-    foreach ($d in 'out\lib', 'out\src', 'out\sysfonts', 'deps\usr') { Copy-Mirror "$tg\web\top\$d" "$w\top\$d" }
+    # (out\gxinc: gx's headers, B11's Basic and Pascal pages; its libraries in out\lib)
+    foreach ($d in 'out\lib', 'out\gxinc', 'out\src', 'out\sysfonts', 'deps\usr') { Copy-Mirror "$tg\web\top\$d" "$w\top\$d" }
     # (no cache\sanity.txt: it names the folder Emscripten last ran from; the web target's EM_FROZEN_CACHE=1 skips it)
     Copy-Mirror "$tg\web\emsdk" "$w\emsdk" @('/XD', 'downloads', '.git', '__pycache__', '/XF', 'sanity.txt')
     Remove-Item "$w\emsdk\upstream\emscripten\cache\sanity.txt" -Force -ErrorAction SilentlyContinue  # (/MIR keeps what /XF names)

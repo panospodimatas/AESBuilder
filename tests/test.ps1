@@ -492,14 +492,21 @@ if (Test-Path "$tg\gemx-x64\lib\libaesxcl.so") {
         'platforms: done, 1 of 3 failed', 'ended')
     $e = Get-Elf "$t\p1\gemx-x64\Debug\Hello.PRG"
     if ($e -eq 'x86-64 /System/lib/ld-musl-x86_64.so.1') { Write-Host 'PASS gemx-elf' } else { Write-Host "FAIL gemx-elf: $e"; $failed++ }
-    # a C++Builder project for GemX x64; a Basic one (its run time is Windows's alone yet)
+    # a C++Builder project for GemX x64; a Basic one (gx's run times for GemX are GemX's tools\aesxcl.py's to make: AES-X A11 G3)
     Remove-Item "$t\p2", "$t\p3" -Recurse -Force -ErrorAction SilentlyContinue
     Invoke-Case 'gemx-cpp' "newproject:$t\p2|Hello|c++;platform:gemx-x64;cmd:Build;waitbuild;quit" @(
         'platform: gemx-x64', 'build: started gemx-x64\Debug\Hello.PRG', 'build: ok, 0 warnings', 'ended')
     $e = Get-Elf "$t\p2\gemx-x64\Debug\Hello.PRG"
     if ($e -eq 'x86-64 /System/lib/ld-musl-x86_64.so.1') { Write-Host 'PASS gemx-cpp-elf' } else { Write-Host "FAIL gemx-cpp-elf: $e"; $failed++ }
-    Invoke-Case 'gemx-basic' "newproject:$t\p3|Hello|basic;platform:gemx-x64;cmd:Build;quit" @(
-        'build: Basic not for gemx-x64 yet', 'ended')
+    if (Test-Path "$tg\gemx-x64\lib\libgxrt.a") {
+        Invoke-Case 'gemx-basic' "newproject:$t\p3|Hello|basic;platform:gemx-x64;cmd:Build;waitbuild;wait:500;waitbuild;quit" @(
+            'build: started gemx-x64\Debug\Hello.PRG', 'build: ok, 0 warnings', 'ended') -timeout 180000
+        $e = Get-Elf "$t\p3\gemx-x64\Debug\Hello.PRG"
+        if ($e -eq 'x86-64 /System/lib/ld-musl-x86_64.so.1') { Write-Host 'PASS gemx-basic-elf' } else { Write-Host "FAIL gemx-basic-elf: $e"; $failed++ }
+    } else {
+        Invoke-Case 'gemx-basic' "newproject:$t\p3|Hello|basic;platform:gemx-x64;cmd:Build;quit" @(
+            'build: no gx run time for gemx-x64', 'ended')
+    }
 } else { Write-Host 'SKIP gemx (no out\targets\gemx-x64: tools\stage-targets.ps1)' }
 
 # console programs (gui = 0: the target's compiler and sysroot alone) in C and C++ for Linux, FreeBSD and NetBSD on every
@@ -535,8 +542,8 @@ if (Test-Path "$tg\linux-x64\sysroot\usr\include\stdio.h") {
         'intel: clangd started, for windows-x64', '~diagnostics: main.c 0 errors', 'intel: clangd started, for linux-arm64',
         'diagnostics: main.c 1 errors, 1 warnings: 3:2 Linux on arm64', 'intel: clangd started, for freebsd-x32',
         'diagnostics: main.c 1 errors, 1 warnings: 5:2 Freebsd on x86', 'ended')
-    # gxPascal's {$IFDEF} names per target (B9d): a Pascal program read as the target's (its run time is Windows's
-    # alone yet); Linux arm64 and FreeBSD x32 each meet their own unknown name, Windows's names undefined for the others
+    # gxPascal's {$IFDEF} names per target (B9d; B11 -T NAME): a Pascal program built as the target's; Linux arm64 and
+    # FreeBSD x32 each meet their own unknown name, Windows's names undefined for the others
     Remove-Item "$t\b9-pas" -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory "$t\b9-pas" | Out-Null
     Set-Content "$t\b9-pas\Hello.axproj" "name = Hello`r`noutput = Hello.exe`r`ncflags = -O1 -Wall`r`ngui = 0`r`nfile = Hello.dpr`r`n" -NoNewline -Encoding ascii
     Set-Content "$t\b9-pas\Hello.dpr" ("program Hello;`r`n{`$APPTYPE CONSOLE}`r`nbegin`r`n{`$IFDEF LINUX}{`$IFDEF CPUARM64}`r`n  LinuxOnArm64;`r`n{`$ENDIF}{`$ENDIF}`r`n" +
@@ -544,7 +551,7 @@ if (Test-Path "$tg\linux-x64\sysroot\usr\include\stdio.h") {
         "  WriteLn('hello');`r`nend.`r`n") -NoNewline -Encoding ascii
     Invoke-Case 'pascal-target' ("open:$t\b9-pas\Hello.axproj;platform:linux-x64;cmd:Build;waitbuild;platform:linux-arm64;cmd:Build;waitbuild;" +
         "platform:freebsd-x32;cmd:Build;waitbuild;platform:windows-x64;cmd:Build;waitbuild;quit") @(
-        'build: Pascal checked for linux-x64, 0 warnings', 'build: failed, 1 errors, 0 warnings', 'goto: Hello.dpr 5:3',
+        'build: started linux-x64\Debug\Hello', 'build: ok, 0 warnings', 'build: failed, 1 errors, 0 warnings', 'goto: Hello.dpr 5:3',
         'build: failed, 1 errors, 0 warnings', 'goto: Hello.dpr 8:3', 'build: started Hello.exe', 'build: ok, 0 warnings', 'ended')
     # forms programs (B9e): AESXCL for each target (AES-X's, A8 L7) -- a C one and a C++Builder one (its forms read
     # at run time) built for all eight: its CPU and loader, libaesxcl.so needed and found by rpath $ORIGIN, and
@@ -568,6 +575,52 @@ if (Test-Path "$tg\linux-x64\sysroot\usr\include\stdio.h") {
             if (-not $bad) { Write-Host "PASS forms-$p-elf" } else { Write-Host "FAIL forms-$p-elf: $($bad -join ', ')"; $failed++ }
         }
     }
+    # Basic and Pascal for every target (B11): gxbasic or gxpascal -T NAME (its C in NAME\Debug\gen), then the target's
+    # compiler with gx's run times for it (AES-X's, A11: the kit's lib\libgx*.a) -- a console program of each and a forms
+    # one of each, for all twelve: its CPU and loader; a forms one with libaesxcl.so and fonts\ beside it; then the
+    # forms ones as web pages (aesxcl-cc.py --gx)
+    if (Test-Path "$tg\linux-x64\lib\libgxrt.a") {
+        foreach ($k in 'b11-bas', 'b11-pas') { Remove-Item "$t\$k" -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory "$t\$k" | Out-Null }
+        Set-Content "$t\b11-bas\Hello.axproj" "name = Hello`r`noutput = Hello.exe`r`ncflags = -O1 -Wall`r`ngui = 0`r`nfile = Module1.bas`r`n" -NoNewline -Encoding ascii
+        Set-Content "$t\b11-bas\Module1.bas" ("Attribute VB_Name = `"Module1`"`r`nSub Main()`r`n#If Unix Then`r`n    Debug.Print `"hello, Unix`"; Sqr(16)`r`n" +
+            "#Else`r`n    Debug.Print `"hello`"`r`n#End If`r`nEnd Sub`r`n") -NoNewline -Encoding ascii
+        Set-Content "$t\b11-pas\Hello.axproj" "name = Hello`r`noutput = Hello.exe`r`ncflags = -O1 -Wall`r`ngui = 0`r`nfile = Hello.dpr`r`n" -NoNewline -Encoding ascii
+        Set-Content "$t\b11-pas\Hello.dpr" ("program Hello;`r`n{`$APPTYPE CONSOLE}`r`nuses SysUtils;`r`nbegin`r`n  WriteLn('hello, ', {`$IFDEF UNIX}'Unix'{`$ELSE}'?'{`$ENDIF}, ' ', " +
+            "SizeOf(Pointer) * 8, ' ', Format('%.1f', [Sqrt(2.0)]));`r`nend.`r`n") -NoNewline -Encoding ascii
+        foreach ($k in 'b11-bas', 'b11-pas') {
+            $s = "open:$t\$k\Hello.axproj"; $want = @()
+            foreach ($n in $elf.Keys) { $s += ";platform:$n;cmd:Build;waitbuild;wait:300;waitbuild"; $want += "build: started $n\Debug\Hello"; $want += 'build: ok, 0 warnings' }
+            Invoke-Case "console-$k" "$s;quit" ($want + 'ended') -timeout 600000
+            $bad = @(foreach ($n in $elf.Keys) {
+                $e = Get-Elf "$t\$k\$n\Debug\Hello"; if ($e -ne $elf[$n]) { "${n}: $e" }
+                if (-not (Get-ChildItem "$t\$k\$n\Debug\gen\*.c" -ErrorAction SilentlyContinue)) { "${n}: no gen\*.c" } })
+            if (-not $bad) { Write-Host "PASS console-$k-elf" } else { Write-Host "FAIL console-$k-elf: $($bad -join ', ')"; $failed++ }
+        }
+        if ($formsOk) {
+            foreach ($k in @(@('b11-forms-bas', 'basic'), @('b11-forms-pas', 'pascal'))) {
+                $p = $k[0]
+                Remove-Item "$t\$p" -Recurse -Force -ErrorAction SilentlyContinue
+                $s = "newproject:$t\$p|Hello|$($k[1])"; $want = @()
+                foreach ($n in $elf.Keys) { $s += ";platform:$n;cmd:Build;waitbuild;wait:300;waitbuild"; $want += "build: started $n\Debug\Hello"; $want += 'build: ok, 0 warnings' }
+                Invoke-Case "forms-$p" "$s;quit" ($want + '~beside the program' + 'ended') -timeout 900000
+                $bad = @(foreach ($n in $elf.Keys) {
+                    $d = "$t\$p\$n\Debug"; $e = Get-Elf "$d\Hello"
+                    if ($e -ne $elf[$n]) { "${n}: $e" }
+                    if (-not (Test-Path "$d\libaesxcl.so") -or -not (Test-Path "$d\fonts\NOTOSANS.TTF")) { "${n}: nothing beside it" } })
+                if (-not $bad) { Write-Host "PASS forms-$p-elf" } else { Write-Host "FAIL forms-$p-elf: $($bad -join ', ')"; $failed++ }
+            }
+            if (Test-Path "$tg\web\top\out\lib\libgxrt.a") {
+                foreach ($p in 'b11-forms-bas', 'b11-forms-pas') {
+                    Invoke-Case "web-$p" "open:$t\$p\Hello.axproj;platform:web;cmd:Build;waitbuild;wait:300;waitbuild;quit" @(
+                        'build: started web\Debug\index.html', 'build: ok, 0 warnings', 'ended') -timeout 600000
+                    $d = "$t\$p\web\Debug"
+                    if ((Test-Path "$d\index.html") -and (Test-Path "$d\index.wasm")) {
+                        Write-Host "PASS web-$p-page" } else { Write-Host "FAIL web-$p-page: $(@(Get-ChildItem $d -Name) -join ', ')"; $failed++ }
+                }
+            }
+        }
+    } else { Write-Host 'SKIP basic, pascal for the targets (no gx run times in out\targets\linux-x64\lib: AES-X linux\cross.py, tools\stage-targets.ps1)' }
+
     # Run on the target (B9f): a machine in targets\NAME.remote; ssh and scp here stand-ins that log what they are
     # asked (a test folder of targets: AESB_TARGETS); the program's output in the Messages, its exit code; Program
     # Reset ends a program still running (with what its ssh started); a target with no machine says how to name one
@@ -634,11 +687,18 @@ if (Test-Path "$tg\gemx-x64.remote") {
         "    ax_on_timer(t, Quit, NULL);`r`n    ax_run();`r`n    printf(`"ended: %s`\n`", ax_text(Form1.Edit1));`r`n    ax_done();`r`n    return 0;`r`n}`r`n") -NoNewline -Encoding utf8
     $env:GEMX_VM_HEADLESS = '1'
     $greek = [string]::new([char[]](922, 945, 955, 951, 956, 941, 961, 945))
+    # (B11: B11's Basic and Pascal console programs too, built with GemX's gx run times)
+    $lang = ''; $langWant = @()
+    if ((Test-Path "$tg\gemx-x64\lib\libgxrt.a") -and (Test-Path "$t\b11-bas\Hello.axproj")) {
+        $lang = "open:$t\b11-bas\Hello.axproj;platform:gemx-x64;cmd:RunNoDebug;waitbuild;wait:500;waitbuild;wait:500;waitrun;" +
+            "open:$t\b11-pas\Hello.axproj;platform:gemx-x64;cmd:RunNoDebug;waitbuild;wait:500;waitbuild;wait:500;waitrun;"
+        $langWant = @('~remote: hello, Unix 4', '~remote: hello, Unix 64 1.4')
+    }
     Invoke-Case 'gemx-qemu' ("open:$t\b9-gemx-run\Hello.axproj;platform:gemx-x64;cmd:RunNoDebug;waitbuild;wait:500;waitrun;" +
-        "open:$t\b9-gemx-form\Hello.axproj;platform:gemx-x64;cmd:RunNoDebug;waitbuild;wait:500;waitrun;quit") @(
+        "open:$t\b9-gemx-form\Hello.axproj;platform:gemx-x64;cmd:RunNoDebug;waitbuild;wait:500;waitrun;" + $lang + "quit") (@(
         'run: Hello.PRG on gemx-x64, gate@127.0.0.1', '~remote: gemx-vm: up at 127.0.0.1:2240', 'remote: hello from Linux x86_64',
         'run: ended, 3', '~remote: GEM: the AES''s server on /run/gem/socket', "~remote: shown: Made from a form, It's #1, ",
-        'remote: GEM: ended', 'run: ended, 0', 'run: machine stopped', 'ended') -timeout 400000
+        'remote: GEM: ended', 'run: ended, 0', 'run: machine stopped', 'ended') + $langWant) -timeout 600000
     $env:GEMX_VM_HEADLESS = $null
     if ([IO.File]::ReadAllText("$t\gemx-qemu.out", [Text.Encoding]::UTF8).Contains("shown: Made from a form, It's #1, $greek")) {
         Write-Host 'PASS gemx-qemu-text' } else { Write-Host 'FAIL gemx-qemu-text (the form''s Greek text)'; $failed++ }

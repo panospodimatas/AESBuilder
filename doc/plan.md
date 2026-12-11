@@ -34,6 +34,7 @@ the web as AES-X's shells arrive (its phases A7 to A10).
 | B8 | The bundle: AESBuilder, the SDK and a trimmed llvm-mingw in one folder, as NappBuilder's `make-dist` | runs on a PC with no compiler |
 | B9 | Cross-compiling from Windows for GemX, Linux, FreeBSD, NetBSD and the web on every CPU they have (macOS later), Run on the target over SSH, and one zip with everything (see "B9" below) | the all-targets zip, unzipped anywhere, builds every target and runs each where there is a machine for it |
 | B10 | AESBuilder on GemX: an app in `/Applications`, its compilers and cross kits in GemX's Developer component, projects in `~/Developer` (see "B10" below); after B9 | AESBuilder on GemX designs, builds, runs and debugs a forms program and cross-builds for every target B9 has |
+| B11 | Basic and Pascal for every target (see "B11" below; AES-X's A11 makes their run times for each) | a Basic and a Pascal project, console and forms, build for every installed target |
 
 ## Progress
 
@@ -426,6 +427,29 @@ Left for B10b/d:
 - the target files' GemX edition and the kits' folder (`target_dir()` is `targets/` beside the program, empty on GemX:
   only the native target);
 - the `.inf`, the icon and `appinst`.
+
+## B11: Basic and Pascal for every target (2026-12-11)
+
+The user, 2026-12-11: "Make gxPascal and gxBasic available in all supported platforms and also AESBuilder can cross
+compile them for all platforms".  AES-X's A11 (`doc\a11-plan.md` there) makes gx's run times -- `libgxrt.a`,
+`libnprt.a`, `libbgi.a`, `libgx.a`, `libgxbasic.a`, `libgxpgui.a` and their headers -- for each target: in its kit
+(`linux\cross.py` for Linux, FreeBSD and NetBSD; GemX's `tools\aesxcl.py gx`; `web\build.py gx`), each target's
+test programs run on its VM.
+
+AESBuilder builds a Basic or Pascal project for a target in two steps (`build.c`'s `lang_cross`, `lang_link`): the
+SDK's `gxbasic` or `gxpascal` with `-T NAME` (the target's `#If` and `{$IFDEF}` names, its sizes) writes the C into
+the project's `NAME\Debug\gen` (or `Release`); when it has no errors, the target's compiler builds that C with the
+kit's gx libraries (`gxflags`, and `gxneeds` to say they are there, in `targets\NAME.ini`; GemX's `gxlibs` adds its libaes, libvdi,
+libtos, which gx's run times call even in a console program) -- the forms ones with
+AESXCL, `libaesxcl.so` and `fonts\` beside the program as for C.  The web: `aesxcl-cc.py --gx basic|pascal` on the
+gen folder.  Errors of either step are at their `.frm`, `.bas` or `.pas` lines.  This replaces B9d's Pascal check
+(a program only read as the target's) and the refusal of Basic; the target files' `pascal =` names went with it
+(gxpascal `-T` has them).  `netbsd-x32.ini` gained `-march=i686` (the run time's 64-bit atomics).
+
+Tests (`tests\test.ps1`): `pascal-target` (B9d's, now built); `console-b11-bas`, `console-b11-pas` (a console
+program each, all twelve Unix targets: CPU and loader read back, its C in `gen`); `forms-b11-forms-bas`,
+`forms-b11-forms-pas` (a new forms project each, all twelve, `libaesxcl.so` and fonts beside it); `web-b11-forms-*`
+(the two as pages); `gemx-basic` (GemX x64, once its kit has the run times); `gemx-qemu` runs the console two on GemX.
 
 ## Where things are
 
