@@ -15,6 +15,7 @@
 #     targets\NAME.ini              every target's file (a machine's NAME.remote is this PC's own: never bundled)
 #     targets\gemx-x64\             AESXCL's headers and libraries for GemX x64; sysroot\ (GemX's, headers and libraries)
 #     targets\linux-*, freebsd-*\   sysroot\: B9c's, only what a compiler reads (include, lib; usr\local's for FreeBSD)
+#     targets\netbsd-*\            sysroot\: B9i's, the same (include, lib; usr\pkg's and usr\X11R7's)
 #                                   include\aesxcl, lib\, fonts\, extra\: AESXCL for it (AES-X's, A8 L7)
 #     targets\web\                  aesx\ (AES-X's web\ and aesxcl\), top\ (its web libraries, sources, fonts and deps),
 #                                   emsdk\ (Emscripten with its own Node and Python: its .emscripten uses $CFGDIR)
@@ -80,8 +81,13 @@ if ($Targets -eq 'all') {
     foreach ($n in 'freebsd-x64', 'freebsd-x32', 'freebsd-arm64', 'freebsd-arm32') {
         Copy-Sysroot "$tg\$n\sysroot" "$Dest\targets\$n\sysroot" @('lib', 'usr\include', 'usr\lib', 'usr\local\include', 'usr\local\lib')
     }
-    # AESXCL for each (A8 L7): include\aesxcl, lib\libaesxcl.so, fonts\, extra\ (the sysroot-extra it was built with)
-    foreach ($n in 'linux-x64', 'linux-x32', 'linux-arm64', 'linux-arm32', 'freebsd-x64', 'freebsd-x32', 'freebsd-arm64', 'freebsd-arm32') {
+    foreach ($n in 'netbsd-x64', 'netbsd-x32', 'netbsd-arm64', 'netbsd-arm32') {
+        Copy-Sysroot "$tg\$n\sysroot" "$Dest\targets\$n\sysroot" @('lib', 'usr\include', 'usr\lib', 'usr\pkg\include', 'usr\pkg\lib',
+            'usr\X11R7\include', 'usr\X11R7\lib')
+    }
+    # AESXCL for each (A8 L7, L8): include\aesxcl, lib\libaesxcl.so, fonts\, extra\ (the sysroot-extra it was built with)
+    foreach ($n in 'linux-x64', 'linux-x32', 'linux-arm64', 'linux-arm32', 'freebsd-x64', 'freebsd-x32', 'freebsd-arm64', 'freebsd-arm32',
+                'netbsd-x64', 'netbsd-x32', 'netbsd-arm64', 'netbsd-arm32') {
         foreach ($sub in 'include', 'lib', 'fonts', 'extra') {
             if (Test-Path "$tg\$n\$sub") { Copy-Mirror "$tg\$n\$sub" "$Dest\targets\$n\$sub" }
             elseif (Test-Path "$Dest\targets\$n\$sub") { Remove-Item "$Dest\targets\$n\$sub" -Recurse -Force }
@@ -155,10 +161,11 @@ if ($Targets -eq 'all') {
     Add-Content "$Dest\README.txt" -Encoding ascii @(
         '',
         'Other platforms (the tool bar''s platform list; Project > Build All Platforms): targets\NAME.ini and',
-        'targets\NAME\ -- GemX x64, Linux and FreeBSD on x64, x32, arm64 and arm32 (their system''s headers and',
-        'libraries: Debian 12''s and FreeBSD 14.5''s packages, each under its own licences), the web (Emscripten in',
-        'targets\web\emsdk, MIT and others; python\ is its Python, PSF).  Run on a target''s machine: a file',
-        'targets\NAME.remote (host = ..., user = ..., key = ..., dir = ...; ssh and scp: Windows''s OpenSSH).')
+        'targets\NAME\ -- GemX x64, Linux, FreeBSD and NetBSD on x64, x32, arm64 and arm32 (their system''s headers',
+        'and libraries: Debian 12''s and FreeBSD 14.5''s packages, NetBSD 11.1''s sets and pkgsrc''s packages, each',
+        'under its own licences), the web (Emscripten in targets\web\emsdk, MIT and others; python\ is its',
+        'Python, PSF).  Run on a target''s machine: a file targets\NAME.remote (host = ..., user = ..., key = ...,',
+        'dir = ...; ssh and scp: Windows''s OpenSSH).')
 }
 
 $size = (Get-ChildItem $Dest -Recurse -File | Measure-Object Length -Sum).Sum

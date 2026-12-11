@@ -175,7 +175,7 @@ when the sysroots are fetched. Windows's other CPUs (x86, arm64) would cost litt
 | B9f | **Run on the target.** Connection profiles (host, port, user, key, remote folder), one a target; Run copies the program with its fonts and language packs over SSH (Windows's OpenSSH `scp`, `ssh`), starts it there, its output in the Messages; Program Reset ends it. Machines: the Debian 12 VM (x64) and VMs for the others (QEMU; Debian's i386, arm64, armhf; FreeBSD), GemX in QEMU (`gxrun`), real ones where the user has them (Pi, Mac mini). The web: a local server and the browser. | the test program runs on each target that has a machine |
 | B9g | **The all-targets zip.** `tools\make-dist.ps1 -Targets all -Zip`: AESBuilder, the SDK with every target's AESXCL, llvm-mingw (no target trimmed that a target needs), Emscripten with its own Node and Python, every sysroot, the target files, OpenSSH's tools if Windows lacks them; no path of the machine it was made on anywhere (the scripts find their folders from where they are). `tests\dist.ps1 -Targets all`: unzipped into a fresh folder whose path has spaces, PATH only Windows's, no `AESXCL_*` or `EMSDK`: `test.ps1` passes and every target builds. | the zip works from any folder on a PC with nothing installed |
 | B9h | **macOS** (after A9): x64 and arm64, built on the user's Mac (Apple's SDK is licensed for Apple hardware only). | -- |
-| B9i | **NetBSD** (added 2026-12-10: AES-X supports it, its A8 L8): NetBSD 10.1 for x64, x32, arm64, arm32 -- `targets\netbsd-*.ini` over the sysroots AES-X's L8b makes in `D:\claudelocal\sysroots\netbsd-*` (NetBSD's sets and pkgsrc's packages, AESBuilder's layout) and its AESXCL for each (`aesxcl-sdk\targets\netbsd-*`); LLVM's NetBSD triples; gxPascal's names (`NETBSD BSD UNIX POSIX` and the CPU's); `stage-targets.ps1`, `make-dist.ps1 -Targets all`, the tests' ELF table (NetBSD's loader `/usr/libexec/ld.elf_so`); Run over SSH as FreeBSD's. Waits for AES-X's L8b. | every NetBSD target builds the console and forms test programs; the zip has them |
+| B9i | **NetBSD** (added 2026-12-10: AES-X supports it, its A8 L8; **done 2026-12-11**): NetBSD 11.1 for x64, x32, arm64, arm32 -- `targets\netbsd-*.ini` over the sysroots AES-X's L8b makes in `D:\claudelocal\sysroots\netbsd-*` (NetBSD's sets and pkgsrc's packages, AESBuilder's layout) and its AESXCL for each (`aesxcl-sdk\targets\netbsd-*`); LLVM's NetBSD triples; gxPascal's names (`NETBSD BSD UNIX POSIX` and the CPU's); `stage-targets.ps1`, `make-dist.ps1 -Targets all`, the tests' ELF table (NetBSD's loader `/libexec/ld.elf_so`, as LLVM writes it); Run over SSH as FreeBSD's. | every NetBSD target builds the console and forms test programs; the zip has them |
 
 **Progress.**
 - **B9a, B9b** (2026-12-09, branch `b9`): `src\target.c` reads `targets\*.ini` (beside `aesbuilder.exe`; `AESB_TARGETS`
@@ -300,6 +300,25 @@ when the sysroots are fetched. Windows's other CPUs (x86, arm64) would cost litt
   done: running them on real Linux and FreeBSD machines (AES-X's own tests ran its programs there, the same way:
   the library beside the program, `fonts\` in its working folder); linux-forms (no AESXCL: said so) runs only where
   AESXCL is not staged.
+- **B9i, NetBSD** (2026-12-11, the user: "add the NetBSD targets to AESBuilder", once AES-X's A8 L8 had made the
+  sysroots and AESXCL for all four).  NetBSD 11.1, not the planned 10.1: AES-X's L8 is built and tested on 11.1.
+  - `targets\netbsd-x64.ini`, `netbsd-x32.ini`, `netbsd-arm64.ini`, `netbsd-arm32.ini`: LLVM's NetBSD triples
+    (`*-unknown-netbsd11.1`, arm32's `-eabihf`) over `D:\claudelocal\sysroots\netbsd-*` (AES-X's `linux\netbsd-sysroot.py`: NetBSD's sets with
+    pkgsrc's cairo and fribidi in `usr\pkg`, X in `usr\X11R7`).  C++ is GCC's libstdc++ (`-stdlib=libstdc++`,
+    `-lgcc_s` for its unwinder).  `guilibs` links against `usr\pkg\lib` and `usr\X11R7\lib` (`-rpath-link`).  At run time
+    `libaesxcl.so` finds them itself, by its own rpath.  There is no `extra\`: the sysroot lacks nothing.
+  - Two CPU fixes, as AES-X's.  x32 gets `-mstack-alignment=16`: a 64-bit NetBSD's 32-bit libc uses SSE and needs it.
+    arm32 links with `-Wl,-m,armelf_linux_eabi`: lld lacks the emulation clang names for NetBSD.
+  - gxPascal's names are `NETBSD BSD UNIX POSIX` and the CPU's.
+  - `tools\stage-targets.ps1` and `make-dist.ps1 -Targets all` take the four as well.  The dist keeps the sysroot's
+    `lib`, `usr\include`, `usr\lib`, and `usr\pkg`'s and `usr\X11R7`'s `include` and `lib`.
+  - The tests' ELF table adds NetBSD's loader `/libexec/ld.elf_so`, which is what LLVM writes.  So console-b9-c,
+    console-b9-cpp and both forms cases now build for twelve targets.
+  - Run on NetBSD VMs (AES-X's, `D:\98.VMs\Qemu\x64\NetBSD` and `Aarch64\NetBSD`).  For each CPU, AESBuilder's
+    builds of a C and a C++ console program, and of a new C and a new C++Builder forms project, ran: the console
+    programs printed their answers, and the forms programs showed their form under Xvfb and ended, exit 0.  That
+    is all 16.  The 32-bit and arm64 runs used the sysroot's GUI libraries, as AES-X's `test.py` sends them.
+  - Run (B9f) needs nothing new: a `targets\netbsd-*.remote` names the machine, as FreeBSD's do.
 
 **macOS through fpcupdeluxe's packages (evaluated 2026-12-09, the user asked; nothing downloaded).** For a Windows
 host fpcupdeluxe fetches `Darwin_All_Clang_16.zip` (release `windows_crossbins_all`, 69 MB: Apple's ld64 ported to

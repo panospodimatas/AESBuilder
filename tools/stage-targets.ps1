@@ -11,7 +11,7 @@ param(
     [string]$Aesx = 'D:\claudelocal\wt\AES-X',                  # AES-X: web\ (its web tools, A10), aesxcl\ (headers)
     [string]$WebTop = 'D:\claudelocal\aesxcl-web',              # their output: out\lib, out\src
     [string]$Emsdk = 'D:\claudelocal\emsdk',
-    [string]$Sysroots = 'D:\claudelocal\sysroots',              # B9c's: linux-x64 ... freebsd-arm32 (tools\unpack-sysroot.py)
+    [string]$Sysroots = 'D:\claudelocal\sysroots',              # B9c's: linux-x64 ... freebsd-arm32 (tools\unpack-sysroot.py); B9i's netbsd-* (AES-X's linux\netbsd-sysroot.py)
     [string]$AesxclSdk = 'D:\claudelocal\aesxcl-sdk'            # AES-X's AESXCL for them (linux\cross.py): targets\NAME, sysroot-extra\NAME
 )
 $ErrorActionPreference = 'Stop'
@@ -50,8 +50,9 @@ Set-Junction "$w\top" $WebTop
 Set-Junction "$w\emsdk" $Emsdk
 Write-Host "web: aesx -> $Aesx, top -> $WebTop, emsdk -> $Emsdk"
 
-# Linux and FreeBSD (B9c's sysroots; AESXCL for them when AES-X has made it)
-foreach ($name in 'linux-x64', 'linux-x32', 'linux-arm64', 'linux-arm32', 'freebsd-x64', 'freebsd-x32', 'freebsd-arm64', 'freebsd-arm32') {
+# Linux, FreeBSD and NetBSD (B9c's and B9i's sysroots; AESXCL for them when AES-X has made it)
+foreach ($name in 'linux-x64', 'linux-x32', 'linux-arm64', 'linux-arm32', 'freebsd-x64', 'freebsd-x32', 'freebsd-arm64', 'freebsd-arm32',
+               'netbsd-x64', 'netbsd-x32', 'netbsd-arm64', 'netbsd-arm32') {
     $d = Join-Path $targets $name
     New-Item -ItemType Directory -Force $d | Out-Null
     Set-Junction "$d\sysroot" "$Sysroots\$name"
@@ -62,6 +63,7 @@ foreach ($name in 'linux-x64', 'linux-x32', 'linux-arm64', 'linux-arm32', 'freeb
         if (Test-Path "$d\$sub") { Remove-Item "$d\$sub" -Recurse -Force }
         if (Test-Path "$x\$sub") { Copy-Item "$x\$sub" "$d\$sub" -Recurse }
     }
-    Set-Junction "$d\extra" "$AesxclSdk\sysroot-extra\$name"
+    # (NetBSD's sysroot lacks nothing AESXCL needs: no extra\)
+    if ($name -notlike 'netbsd-*') { Set-Junction "$d\extra" "$AesxclSdk\sysroot-extra\$name" }
 }
-Write-Host "linux, freebsd: sysroot -> $Sysroots\NAME, AESXCL from $AesxclSdk\targets\NAME, extra -> $AesxclSdk\sysroot-extra\NAME"
+Write-Host "linux, freebsd, netbsd: sysroot -> $Sysroots\NAME, AESXCL from $AesxclSdk\targets\NAME, extra -> $AesxclSdk\sysroot-extra\NAME"

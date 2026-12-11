@@ -502,12 +502,15 @@ if (Test-Path "$tg\gemx-x64\lib\libaesxcl.so") {
         'build: Basic not for gemx-x64 yet', 'ended')
 } else { Write-Host 'SKIP gemx (no out\targets\gemx-x64: tools\stage-targets.ps1)' }
 
-# console programs (gui = 0: the target's compiler and sysroot alone) in C and C++ for Linux and FreeBSD on every CPU
+# console programs (gui = 0: the target's compiler and sysroot alone) in C and C++ for Linux, FreeBSD and NetBSD on every
+# CPU
 $elf = [ordered]@{
     'linux-x64' = 'x86-64 /lib64/ld-linux-x86-64.so.2'; 'linux-x32' = 'x86 /lib/ld-linux.so.2'
     'linux-arm64' = 'arm64 /lib/ld-linux-aarch64.so.1'; 'linux-arm32' = 'arm /lib/ld-linux-armhf.so.3'
     'freebsd-x64' = 'x86-64 /libexec/ld-elf.so.1'; 'freebsd-x32' = 'x86 /libexec/ld-elf.so.1'
-    'freebsd-arm64' = 'arm64 /libexec/ld-elf.so.1'; 'freebsd-arm32' = 'arm /libexec/ld-elf.so.1' }
+    'freebsd-arm64' = 'arm64 /libexec/ld-elf.so.1'; 'freebsd-arm32' = 'arm /libexec/ld-elf.so.1'
+    'netbsd-x64' = 'x86-64 /libexec/ld.elf_so'; 'netbsd-x32' = 'x86 /libexec/ld.elf_so'
+    'netbsd-arm64' = 'arm64 /libexec/ld.elf_so'; 'netbsd-arm32' = 'arm /libexec/ld.elf_so' }
 if (Test-Path "$tg\linux-x64\sysroot\usr\include\stdio.h") {
     foreach ($k in 'b9-c', 'b9-cpp') { Remove-Item "$t\$k" -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory "$t\$k" | Out-Null }
     Set-Content "$t\b9-c\Hello.axproj" "name = Hello`r`noutput = Hello.exe`r`ncflags = -O1 -Wall`r`ngui = 0`r`nfile = main.c`r`n" -NoNewline -Encoding ascii
