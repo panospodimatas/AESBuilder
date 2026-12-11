@@ -220,6 +220,7 @@ static void platform_list(void)
                               target_installed(t, NULL, 0) ? "" : " (not installed)");
     }
     ax_set_items_text(Platform, items);
+    ax_set_drop_down_count(Platform, target_count());  /* (all of them at once: the list's 8 hid Linux, NetBSD, the web) */
 }
 
 static void platform_from_project(void)
