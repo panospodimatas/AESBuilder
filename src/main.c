@@ -558,6 +558,7 @@ static void new_file(void)
     if (ab_project && project_add(ab_project, path) >= 0) {
         project_save(ab_project);
         list_files();
+        intel_files(ab_project);
     }
     editor_open(path);
 }
@@ -609,6 +610,7 @@ static void new_form(void)
         project_add(ab_project, unit);
         project_save(ab_project);
         list_files();
+        intel_files(ab_project);
     }
     editor_open(path);
 }
@@ -620,6 +622,7 @@ static void add_file(void){
     if (project_add(ab_project, path) >= 0) {
         project_save(ab_project);
         list_files();
+        intel_files(ab_project);
         ab_trace("added: %s", path_name(path));
     }
     editor_open(path);
@@ -634,6 +637,7 @@ static void remove_file(void)
     project_remove(ab_project, i);
     project_save(ab_project);
     list_files();
+    intel_files(ab_project);
     ab_update();
 }
 static void find(int again)

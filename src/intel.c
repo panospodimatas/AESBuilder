@@ -36,6 +36,7 @@ struct doc {
 };
 
 static Lsp *g_lsp;
+static int g_lang;                  /* the server's language: 0 C and C++ (clangd), 1 Pascal, 2 Basic (gxlsp) */
 static AxControl *g_timer;
 static struct doc *D;
 static int nd, capd;
@@ -71,20 +72,35 @@ static struct doc *doc_of_uri(const char *uri)
     return found;
 }
 
-static int is_c(const char *path)
+/* the server's name, for the status bar and the trace */
+static const char *server(void)
+{
+    return g_lang ? "gxlsp" : "clangd";
+}
+
+/* a file the server reads: the project's language's code */
+static int is_code(const char *path)
 {
     const char *e = strrchr(path_name(path), '.');
-    return e && (!_stricmp(e, ".c") || !_stricmp(e, ".h") || !_stricmp(e, ".cpp") || !_stricmp(e, ".hpp") ||
-                 !_stricmp(e, ".cc") || !_stricmp(e, ".cxx"));
+    if (!e)
+        return 0;
+    if (g_lang == 1)
+        return !_stricmp(e, ".pas") || !_stricmp(e, ".dpr") || !_stricmp(e, ".pp") || !_stricmp(e, ".inc");
+    if (g_lang == 2)
+        return !_stricmp(e, ".bas") || !_stricmp(e, ".frm") || !_stricmp(e, ".cls");
+    return !_stricmp(e, ".c") || !_stricmp(e, ".h") || !_stricmp(e, ".cpp") || !_stricmp(e, ".hpp") ||
+           !_stricmp(e, ".cc") || !_stricmp(e, ".cxx");
 }
 
 static const char *lang_id(const char *path)
 {
+    if (g_lang)
+        return g_lang == 1 ? "pascal" : "vb";
     const char *e = strrchr(path_name(path), '.');
     return e && (!_stricmp(e, ".c") || !_stricmp(e, ".h")) && !project_is_cpp(ab_project) ? "c" : "cpp";
 }
 
-/* ---- positions: UTF-8 bytes, as clangd was asked ------------------------------------------------------------- */
+/* ---- positions: UTF-8 bytes, as the server was asked ------------------------------------------------------------- */
 
 static void pos_json(JBuf *b, AxControl *c, intptr_t pos)
 {
@@ -119,7 +135,7 @@ static void send_change(struct doc *d)
     const char *text = ax_text(d->code);
     d->dirty = 0;
     if (d->sent && !strcmp(d->sent, text))
-        return;                             /* (the same text: clangd says nothing new about it) */
+        return;                             /* (the same text: the server says nothing new about it) */
     free(d->sent);
     d->sent = _strdup(text);
     JBuf b = { 0 };
@@ -148,6 +164,12 @@ static void CodeChange(AxControl *s, void *data)
 static int in_comment_or_string(AxControl *c, intptr_t pos)
 {
     int st = (int)S(c, SCI_GETSTYLEAT, pos > 0 ? pos - 1 : 0, 0) & 63;
+    if (g_lang == 1)                        /* (Lexilla's pascal lexer) */
+        return st == SCE_PAS_COMMENT || st == SCE_PAS_COMMENT2 || st == SCE_PAS_COMMENTLINE || st == SCE_PAS_STRING ||
+               st == SCE_PAS_STRINGEOL || st == SCE_PAS_CHARACTER;
+    if (g_lang == 2)                        /* (its vb lexer) */
+        return st == SCE_B_COMMENT || st == SCE_B_STRING || st == SCE_B_STRINGEOL || st == SCE_B_COMMENTBLOCK ||
+               st == SCE_B_DOCLINE || st == SCE_B_DOCBLOCK;
     return st == SCE_C_COMMENT || st == SCE_C_COMMENTLINE || st == SCE_C_COMMENTDOC || st == SCE_C_STRING ||
            st == SCE_C_CHARACTER || st == SCE_C_COMMENTLINEDOC || st == SCE_C_STRINGEOL;
 }
@@ -188,7 +210,7 @@ void intel_notify(AxControl *c, int code, intptr_t a, intptr_t b)
             intptr_t ws = S(c, SCI_WORDSTARTPOSITION, pos, 1);
             if (pos - ws >= 2 && !S(c, SCI_AUTOCACTIVE, 0, 0) && !(g_comp && g_comp_word == ws))
                 request_completion(d, ws);
-        } else if (ch == '.' || (ch == '>' && pos >= 2 && S(c, SCI_GETCHARAT, pos - 2, 0) == '-')) {
+        } else if (ch == '.' || (!g_lang && ch == '>' && pos >= 2 && S(c, SCI_GETCHARAT, pos - 2, 0) == '-')) {
             request_completion(d, pos);
         } else if (ch == '(' || (ch == ',' && S(c, SCI_CALLTIPACTIVE, 0, 0))) {
             request_signature(d);
@@ -217,7 +239,7 @@ static void indicators(AxControl *c)
 
 void intel_open(AxControl *code, const char *path)
 {
-    if (!g_lsp || !is_c(path) || doc_of(code))
+    if (!g_lsp || !is_code(path) || doc_of(code))
         return;
     if (nd == capd) {
         capd = capd ? capd * 2 : 8;
@@ -287,7 +309,7 @@ void intel_saved(AxControl *code)
     jb_free(&b);
 }
 
-/* ---- what clangd says ---------------------------------------------------------------------------------------- */
+/* ---- what the server says ------------------------------------------------------------------------------------ */
 
 static void on_diagnostics(const Json *params)
 {
@@ -470,7 +492,7 @@ static void Tick(AxControl *s, void *data)
         int id = (int)json_num(json_get(m, "id"), -1);
         if (method && !strcmp(method, "textDocument/publishDiagnostics")) {
             on_diagnostics(json_get(m, "params"));
-        } else if (method && id >= 0) {     /* a request of clangd's (none expected): answered, empty */
+        } else if (method && id >= 0) {     /* a request of the server's (none expected): answered, empty */
             lsp_respond(g_lsp, id, NULL);
         } else if (id >= 0 && id == g_comp) {
             g_comp = 0;
@@ -487,12 +509,12 @@ static void Tick(AxControl *s, void *data)
     static int was_ready;
     if (lsp_ready(g_lsp) && !was_ready) {
         was_ready = 1;
-        ab_trace("intel: clangd ready");
-        ab_status("clangd ready");
+        ab_trace("intel: %s ready", server());
+        ab_status(g_lang ? "gxlsp ready" : "clangd ready");
     }
     if (lsp_ended(g_lsp)) {
-        ab_trace("intel: clangd ended");
-        ab_status("clangd ended");
+        ab_trace("intel: %s ended", server());
+        ab_status(g_lang ? "gxlsp ended" : "clangd ended");
         lsp_stop(g_lsp);
         g_lsp = NULL;
         was_ready = 0;
@@ -632,6 +654,55 @@ static int write_commands(const AbProject *p)
     return ok ? 0 : -1;
 }
 
+/* Pascal's and Basic's server (2026-12-12): the SDK's gxlsp, on gxPascal's and gxBasic's own checker -- for Pascal
+ * the program (.dpr) with the paths gxpascal is given (its units are found beside it), for Basic the .frm, .bas and
+ * .cls files in build order (build.c's lang_command); each form's .xfm too (Form1.Button1 completed); -T NAME for a
+ * target other than this machine's own (its #If and {$IFDEF} names) */
+static void start_gxlsp(const AbProject *p)
+{
+    char tool[AB_PATH], file[AB_PATH];
+    const char *sdk = build_sdk();
+    snprintf(tool, sizeof(tool), "%s" AB_SEP "bin" AB_SEP "gxlsp" AB_EXE, sdk);
+    struct stat st;
+    if (stat(tool, &st)) {
+        ab_trace("intel: no gxlsp at %s", tool);
+        ab_status("No gxlsp: code completion is off");
+        return;
+    }
+    size_t n = AB_PATH * 16, k = 0;
+    char *cmd = malloc(n);
+    k += (size_t)snprintf(cmd + k, n - k, "\"%s\" %s", tool, g_lang == 1 ? "--pascal" : "--basic");
+    const AbTarget *t = p->active[0] ? target_find(p->active) : NULL;
+    if (t && strcmp(t->kind, "windows"))
+        k += (size_t)snprintf(cmd + k, n - k, " -T %s", t->name);
+    if (g_lang == 1)
+        k += (size_t)snprintf(cmd + k, n - k, " -I \"%s" AB_SEP "pascal" AB_SEP "rtl\" -F \"%s" AB_SEP "pascal" AB_SEP "fpc"
+                              AB_SEP "objects\" -F \"%s" AB_SEP "pascal" AB_SEP "fpc" AB_SEP "fv\" -I \"%s" AB_SEP "pascal"
+                              AB_SEP "fpc" AB_SEP "rtl-console\"", sdk, sdk, sdk, sdk);
+    int nsrc = 0;
+    for (int i = 0; i < p->nfiles && k < n; i++) {
+        project_file(p, i, file, sizeof(file));
+        const char *e = strrchr(path_name(file), '.');
+        int take = e && (g_lang == 1 ? !_stricmp(e, ".dpr") && !nsrc
+                                     : !_stricmp(e, ".frm") || !_stricmp(e, ".bas") || !_stricmp(e, ".cls"));
+        if (take)
+            nsrc++;
+        if (take || (e && !_stricmp(e, ".xfm")))
+            k += (size_t)snprintf(cmd + k, n - k, " \"%s\"", file);
+    }
+    if (!nsrc || k >= n) {
+        ab_trace("intel: gxlsp not started, %s", nsrc ? "too many files" : "no code in the project");
+        free(cmd);
+        return;
+    }
+    g_lsp = lsp_start(cmd, p->dir);
+    free(cmd);
+    if (g_lsp)
+        ab_trace("intel: gxlsp started, %s, for %s", g_lang == 1 ? "Pascal" : "Basic", t ? t->name : AB_NATIVE_NAME);
+    else
+        ab_trace("intel: gxlsp could not be started");
+}
+
 void intel_project(const AbProject *p)
 {
     if (g_lsp) {
@@ -643,10 +714,15 @@ void intel_project(const AbProject *p)
     }
     if (!p)
         return;
+    g_lang = project_is_pascal(p) ? 1 : project_is_basic(p) ? 2 : 0;
     if (!g_timer) {
         g_timer = ax_create(AX_TIMER, ab_form, "IntelTimer");
         ax_set_interval(g_timer, 30);
         ax_on_timer(g_timer, Tick, NULL);
+    }
+    if (g_lang) {                           /* Pascal or Basic: AES-X's gxlsp */
+        start_gxlsp(p);
+        return;
     }
     build_gen();                            /* the forms' headers, for clangd to read */
     if (write_commands(p)) {
@@ -671,7 +747,7 @@ void intel_project(const AbProject *p)
         ab_trace("intel: clangd could not be started");
 }
 
-/* another platform chosen (B9d): clangd again with that target's flags, the files open in it given back */
+/* another platform chosen (B9d): the server again with that target's flags, the files open in it given back */
 void intel_retarget(const AbProject *p)
 {
     if (!g_lsp || !p)
@@ -686,6 +762,13 @@ void intel_retarget(const AbProject *p)
     for (int i = 0; i < n; i++)
         intel_open(open[i].code, open[i].path);
     free(open);
+}
+
+/* the project's files changed: gxlsp, which was given them, again (clangd reads compile_commands.json's) */
+void intel_files(const AbProject *p)
+{
+    if (g_lsp && g_lang)
+        intel_retarget(p);
 }
 
 int intel_running(void) { return g_lsp != NULL; }

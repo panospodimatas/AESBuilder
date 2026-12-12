@@ -425,6 +425,30 @@ Invoke-Case 'pascal-debug' ("open:$d\Hello.axproj;open:$d\Unit1.pas;goto:$line;c
     "stack: Unit1__TForm1__FormCreate (Unit1.pas:$line)", '~, n = 21', "debug: at Unit1.pas:$($line + 1)", '~, n = 42',
     'output: n = 42', 'debug: exited 0', 'debug: ended', 'ended')
 
+# gxlsp on Pascal and Basic (2026-12-12): as clangd on C++ -- a component's member completed (the form's .xfm
+# read), written as declared; an error as typed; Find Declaration.  With no gxlsp in the SDK (AES-X lang/tools/gxlsp,
+# coming) the project opens saying so, and the rest waits.  (The cases' messages are settled when gxlsp is there.)
+Remove-Item "$t\q5", "$t\v5" -Recurse -Force -ErrorAction SilentlyContinue
+Invoke-Case 'pas-intel-new' "newproject:$t\q5|Hello|pascal;quit" @('project: Hello, 3 files', 'ended')
+if (Select-String -Path "$t\pas-intel-new.out" -SimpleMatch 'intel: no gxlsp at' -Quiet) {
+    Write-Host 'PASS pas-intel-nolsp'
+    Write-Host 'SKIP pas-intel, bas-intel (no gxlsp in the SDK)'
+} else {
+    Invoke-Case 'pas-intel' ("open:$t\q5\Hello.axproj;waitintel;open:$t\q5\Unit1.pas;waitintel;goto:29;type:  button1.capt;" +
+        "cmd:Complete;waitintel;wait:300;autocomplete;line;type: := Edit1;;wait:600;waitintel;goto:28,3;cmd:FindDeclaration;" +
+        "waitintel;state;quit") @(
+        'intel: gxlsp started, Pascal, for windows-x64', 'intel: gxlsp ready', 'diagnostics: Unit1.pas 0 errors, 0 warnings',
+        '~completion:', 'line: 29 [  button1.Captionend;]', '~diagnostics: Unit1.pas 1 errors, 0 warnings: 29:',
+        'definition: Unit1.pas:10', 'ended')
+    Invoke-Case 'bas-intel-new' "newproject:$t\v5|Hello|basic;quit" @('project: Hello, 2 files', 'ended')
+    Invoke-Case 'bas-intel' ("open:$t\v5\Hello.axproj;waitintel;open:$t\v5\Form1.frm;waitintel;goto:5;type:    button1.capt;" +
+        "cmd:Complete;waitintel;wait:300;autocomplete;line;type: = Text9: ;wait:600;waitintel;goto:5,35;cmd:FindDeclaration;" +
+        "waitintel;state;quit") @(
+        'intel: gxlsp started, Basic, for windows-x64', 'intel: gxlsp ready', 'diagnostics: Form1.frm 0 errors, 0 warnings',
+        '~completion:', '~line: 5 [    button1.Caption', '~diagnostics: Form1.frm 1 errors, 0 warnings: 5:',
+        '~definition: Form1.xfm:', 'ended')
+}
+
 # a control array in a Pascal form (opt_0, opt_1 with Index): one array field opt: array[0..1] of TRadioButton, the
 # elements' shared handler optClick; built and run, the button's handler reads opt[1]
 Remove-Item "$t\q4" -Recurse -Force -ErrorAction SilentlyContinue
