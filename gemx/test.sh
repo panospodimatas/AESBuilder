@@ -130,6 +130,18 @@ if [ -f "$kits/windows-x64.ini" ]; then
     check win-cpp-pe sh -c "llvm-objdump -f '$t/w2/windows-x64/Debug/Hello.exe' | grep -q coff-x86-64"
 fi
 
+# B10e: a forms program built here for Linux x64 run on a Linux machine (AESB_LINUX_REMOTE: its NAME.remote, put in
+# ~/Developer/Targets for the case): AESXCL's library and fonts sent with it (scp -r, / paths), the program still
+# running when AESBuilder ends (no "run: ended" before: it would be a failed copy or start)
+if [ -n "$AESB_LINUX_REMOTE" ] && [ -f "$kits/linux-x64.ini" ]; then
+    mkdir -p "$HOME/Developer/Targets"
+    cp "$AESB_LINUX_REMOTE" "$HOME/Developer/Targets/linux-x64.remote"
+    case_ run-linux "newproject:$t/l1|Hello;platform:linux-x64;cmd:RunNoDebug;waitbuild;wait:15000;quit" \
+        'build: ok, 0 warnings' 'build: 2 beside the program' '~run: Hello on linux-x64, ' 'ended'
+    check run-linux-running sh -c "! grep -q '^run: ended' '$t/run-linux.out'"
+    rm -f "$HOME/Developer/Targets/linux-x64.remote"
+fi
+
 # B10e: Run over SSH from GemX -- GemX's own ssh and scp, to this machine itself (127.0.0.1) with a key that logs in
 # here (AESB_SSH_KEY): a test target, gemx-self (the system's cc, kind elf) with its machine in gemx-self.remote; the
 # program copied into a folder with a space in its name, run there, its output in the Messages, its exit code; Program

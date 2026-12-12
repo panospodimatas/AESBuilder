@@ -192,7 +192,7 @@ static int beside_one(const char *src, const char *dir, size_t *k)
         snprintf(m, sizeof(m), "%s could not be copied beside the program", src);
         add(m, NULL, 0, 0, -1);
     }
-    *k += (size_t)snprintf(g_send + *k, sizeof(g_send) - *k, " \"%s\\%s\"", dir, path_name(src));
+    *k += (size_t)snprintf(g_send + *k, sizeof(g_send) - *k, " \"%s" AB_SEP "%s\"", dir, path_name(src));
     return 1;
 }
 

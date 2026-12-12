@@ -508,8 +508,12 @@ libraries sent, that VM having no pkgsrc). The sysroots as staged were enough.
 cc) with its machine at 127.0.0.1 -- the program copied into a folder with a space in its name, run there over
 `ssh -tt`, its output in the Messages, its exit code (3); Program Reset ends one still running, and it is gone on the
 machine (`/proc` read: GemX has no pgrep). In the GemX VM (GemX main's dev0, AESBuilder.axf installed): 22 of 22.
+To a Linux machine (`AESB_LINUX_REMOTE`, its `.remote` file): a new forms project built for Linux x64 and Run there,
+AESXCL's library and fonts sent with it. That found the one fix: `build.c`'s list of what is sent had a `\` between
+folder and file, on GemX too (`AB_SEP` now). From AES-X's `dev0u` disk (the 13 kits) to its Debian 12 x64 VM
+(10.0.2.2:2223 from inside the GemX guest): the form shown on Debian's screen; `gemx/test.sh` 29 of 29.
 
-Left for B10e: GemX's other CPUs, a Linux machine run from GemX (a forms program with its AESXCL sent), Windows; gxBasic and gxPascal on GemX (B10c) for a
+Left for B10e: GemX's other CPUs, Run from GemX on a Windows machine (OpenSSH there; the program's own folder); gxBasic and gxPascal on GemX (B10c) for a
 Basic or Pascal project.
 
 ## B11: Basic and Pascal for every target (2026-12-11)
