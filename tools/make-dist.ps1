@@ -1,11 +1,11 @@
 # AESBuilder's bundle: one folder that runs on a PC with no compiler -- AESBuilder, the AESXCL SDK (C, C++, gxBasic,
-# gxPascal) and llvm-mingw trimmed to what AESBuilder runs (x64 Windows programs: Clang, LLD, clangd, LLDB's lldb-dap).
+# gxPascal) and llvm-mingw trimmed to what AESBuilder runs (Windows programs: Clang, LLD, clangd, LLDB's lldb-dap).
 #   .\tools\make-dist.ps1 [-Dest <folder>] [-Sdk <the SDK>] [-LLVM <llvm-mingw>] [-Zip]
 # The folder:
 #     AESBuilder.exe, fonts\        the IDE (build.ps1's out\)
 #     sdk\                          the AESXCL SDK: bin\aesxcl-cc.cmd, aesxcl-c++.cmd, gxbasic.cmd, gxpascal.cmd ...,
 #                                   include\, lib\, pascal\, fonts\; its wrappers' llvm-mingw is the bundle's (..\..\llvm)
-#     llvm\                         llvm-mingw for x64 Windows only: no arm64, armv7, arm64ec or i686 targets, no Linux
+#     llvm\                         llvm-mingw for Windows x64, x86 and arm64: no armv7 or arm64ec targets, no Linux
 #                                   runtimes, no tools AESBuilder never runs (clang-tidy, lldb-server, lldb-mi, widl ...)
 #     README.txt
 # AESBuilder finds sdk\ and llvm\ beside itself and gives the tools it starts AESXCL_LLVM (src\build.c, main.c).
@@ -55,10 +55,12 @@ foreach ($cmd in Get-ChildItem "$Dest\sdk\bin\*.cmd") {
     if ($new -ne $text) { [IO.File]::WriteAllText($cmd.FullName, $new) }
 }
 
-Write-Host 'llvm-mingw (x64 Windows)' -ForegroundColor Cyan
-$xdirs = @('aarch64-w64-mingw32', 'armv7-w64-mingw32', 'arm64ec-w64-mingw32', 'i686-w64-mingw32', 'busybox', 'python',
+Write-Host 'llvm-mingw (Windows x64, x86, arm64)' -ForegroundColor Cyan
+# (2026-12-12: x86 and arm64 kept -- the windows-x86 and windows-arm64 targets: i686- and aarch64-w64-mingw32\, their
+# wrappers and .cfg files, compiler-rt's i386 and aarch64 builtins)
+$xdirs = @('armv7-w64-mingw32', 'arm64ec-w64-mingw32', 'busybox', 'python',
     'libear', 'libscanbuild', 'linux')
-$xfiles = @('*aarch64*', '*armv7*', '*arm64ec*', '*arm64*', '*i686*', '*i386*', '*uwp*', '*widl*', 'clang-tidy.exe',
+$xfiles = @('*armv7*', '*arm64ec*', '*uwp*', '*widl*', 'clang-tidy.exe',
     'run-clang-tidy', 'lldb-mi.exe', 'lldb-server.exe', 'lldb-instr.exe', 'libomp.dll', 'libclang_rt.asan*',
     'llvm-cov.exe', 'llvm-profdata.exe', 'llvm-pdbutil.exe', 'clang-format.exe', 'clang-scan-deps*')
 Copy-Mirror $LLVM "$Dest\llvm" (@('/XD') + $xdirs + @('/XF') + $xfiles)
@@ -89,6 +91,13 @@ if ($Targets -eq 'all') {
     foreach ($n in 'linux-x64', 'linux-x32', 'linux-arm64', 'linux-arm32', 'freebsd-x64', 'freebsd-x32', 'freebsd-arm64', 'freebsd-arm32',
                 'netbsd-x64', 'netbsd-x32', 'netbsd-arm64', 'netbsd-arm32') {
         foreach ($sub in 'include', 'lib', 'fonts', 'extra') {
+            if (Test-Path "$tg\$n\$sub") { Copy-Mirror "$tg\$n\$sub" "$Dest\targets\$n\$sub" }
+            elseif (Test-Path "$Dest\targets\$n\$sub") { Remove-Item "$Dest\targets\$n\$sub" -Recurse -Force }
+        }
+    }
+    # Windows x86 and arm64 (2026-12-12): AES-X's Windows SDK for each (include\, lib\, fonts\); the compiler is llvm\
+    foreach ($n in 'windows-x86', 'windows-arm64') {
+        foreach ($sub in 'include', 'lib', 'fonts') {
             if (Test-Path "$tg\$n\$sub") { Copy-Mirror "$tg\$n\$sub" "$Dest\targets\$n\$sub" }
             elseif (Test-Path "$Dest\targets\$n\$sub") { Remove-Item "$Dest\targets\$n\$sub" -Recurse -Force }
         }

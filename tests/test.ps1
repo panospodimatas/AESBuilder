@@ -669,6 +669,37 @@ if (Test-Path "$tg\linux-x64\sysroot\usr\include\stdio.h") {
     }
 } else { Write-Host 'SKIP linux, freebsd (no out\targets\linux-x64\sysroot: tools\stage-targets.ps1)' }
 
+# Windows x86 and arm64 (2026-12-12): a C and a C++ forms project built for each with llvm-mingw's clang and AES-X's
+# SDK for it -- the program's CPU read from its PE header, the AES's font beside it; x86 Run on this PC (WOW64), Debug
+# without the debugger (llvm-mingw's LLDB is 64-bit); arm64 Run wants a machine (windows-arm64.remote)
+function Get-PeMachine($path)
+{
+    $b = [IO.File]::ReadAllBytes($path)
+    $pe = [BitConverter]::ToInt32($b, 0x3C)
+    switch ([BitConverter]::ToUInt16($b, $pe + 4)) { 0x14C { 'i386' } 0xAA64 { 'arm64' } 0x8664 { 'x64' } default { 'other' } }
+}
+if ((Test-Path "$tg\windows-x86\lib\libaesxcl.a") -and (Test-Path "$tg\windows-arm64\lib\libaesxcl.a")) {
+    foreach ($w in @(@('x86', 'i386'), @('arm64', 'arm64'))) {
+        $a = $w[0]
+        foreach ($lang in @(@('c', ''), @('cpp', '|c++'))) {
+            $d = "$t\win-$a-$($lang[0])"
+            Remove-Item $d -Recurse -Force -ErrorAction SilentlyContinue
+            Invoke-Case "win-$a-$($lang[0])" "newproject:$d|Hello$($lang[1]);platform:windows-$a;cmd:Build;waitbuild;quit" @(
+                "platform: windows-$a", "build: started windows-$a\Debug\Hello.exe", 'build: ok, 0 warnings', 'ended')
+            $prog = "$d\windows-$a\Debug\Hello.exe"      # (not $exe: PowerShell's names ignore case -- $Exe is AESBuilder)
+            $m = if (Test-Path $prog) { Get-PeMachine $prog } else { 'none' }
+            if ($m -eq $w[1] -and (Test-Path "$d\windows-$a\Debug\fonts\UNIFONT.OTF")) { Write-Host "PASS win-$a-$($lang[0])-pe" }
+            else { Write-Host "FAIL win-$a-$($lang[0])-pe: $m"; $failed++ }
+        }
+    }
+    Invoke-Case 'win-x86-run' "open:$t\win-x86-c\Hello.axproj;platform:windows-x86;cmd:RunNoDebug;waitbuild;wait:3000;quit" @(
+        'build: ok, 0 warnings', 'run: windows-x86\Debug\Hello.exe', 'ended')
+    Invoke-Case 'win-x86-debug' "open:$t\win-x86-c\Hello.axproj;platform:windows-x86;cmd:Run;waitbuild;wait:3000;quit" @(
+        'run: no debugger on windows-x86 yet', 'run: windows-x86\Debug\Hello.exe', 'ended')
+    Invoke-Case 'win-arm64-run' "open:$t\win-arm64-c\Hello.axproj;platform:windows-arm64;cmd:RunNoDebug;waitbuild;quit" @(
+        'build: ok, 0 warnings', 'run: no machine for windows-arm64', 'ended')
+} else { Write-Host 'SKIP windows-x86, windows-arm64 (no out\targets\windows-x86\lib: tools\stage-targets.ps1, AES-X spike\build.ps1 -Arch)' }
+
 # Run on GemX in QEMU (B9f): this PC's machine (out\targets\gemx-x64.remote, as targets\gemx-x64.remote.example:
 # GemX's base0 disk, only read) started by Run, no window (GEMX_VM_HEADLESS); a console program, then a forms
 # program under GEM.PRG /X that shows its form and closes it after 3 s (the forms test's, a timer added); the

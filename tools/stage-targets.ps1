@@ -74,3 +74,16 @@ foreach ($name in 'linux-x64', 'linux-x32', 'linux-arm64', 'linux-arm32', 'freeb
     if ($name -notlike 'netbsd-*') { Set-Junction "$d\extra" "$AesxclSdk\sysroot-extra\$name" }
 }
 Write-Host "linux, freebsd, netbsd: sysroot -> $Sysroots\NAME, AESXCL from $AesxclSdk\targets\NAME, extra -> $AesxclSdk\sysroot-extra\NAME"
+
+# Windows x86 and arm64 (2026-12-12): AES-X's Windows SDK for each (spike\build.ps1 -Arch x86|arm64: spike\out-x86\sdk,
+# out-arm64\sdk): include\, lib\, fonts\ copied; the compiler is llvm-mingw's (its i686- and aarch64-w64-mingw32\)
+foreach ($arch in 'x86', 'arm64') {
+    $d = Join-Path $targets "windows-$arch"
+    $x = Join-Path $Aesx "spike\out-$arch\sdk"
+    New-Item -ItemType Directory -Force $d | Out-Null
+    foreach ($sub in 'include', 'lib', 'fonts') {
+        if (Test-Path "$d\$sub") { Remove-Item "$d\$sub" -Recurse -Force }
+        if (Test-Path "$x\$sub") { Copy-Item "$x\$sub" "$d\$sub" -Recurse } else { Write-Host "  (no $x\$sub)" }
+    }
+}
+Write-Host "windows-x86, windows-arm64: AESXCL from $Aesx\spike\out-x86\sdk, out-arm64\sdk"

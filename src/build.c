@@ -236,6 +236,9 @@ static void finished(int code)
     double secs = (double)(clock() - g_t0) / CLOCKS_PER_SEC;
     char t[512];
     int cross = g_target && strcmp(g_target->kind, "windows");
+    char rh[8];                             /* (runhere = 1: built as another platform, run on this PC -- Windows x86 on
+                                             * x64 Windows: Run and Debug as for Windows x64) */
+    int here = cross && !strcmp(target_get(g_target, "runhere", rh, sizeof(rh)), "1");
     if (g_lang == 1 && code == 0 && !g_errors) {   /* (B11: gx's C made; now the target's compiler on it) */
         static char cmd[16384];
         snprintf(t, sizeof(t), "Compiling its C for %s ...", g_target->title);
@@ -251,7 +254,7 @@ static void finished(int code)
         if (cross && strcmp(g_target->kind, "web") && uses_aesxcl())
             beside();
         ab_status("Built");
-        if (g_then_run && cross) {          /* (B9f: on the target's machine over SSH, or the web page served) */
+        if (g_then_run && cross && !here) { /* (B9f: on the target's machine over SSH, or the web page served) */
             char prog[AB_PATH];
             snprintf(prog, sizeof(prog), "%s" AB_SEP "%s", g_dir, g_output);
             if (g_then_run == 2) {
@@ -268,6 +271,12 @@ static void finished(int code)
             } else {
                 run_remote(g_target, prog, uses_aesxcl(), g_send);
             }
+        } else if (g_then_run == 2 && here && strcmp(target_get(g_target, "debug", rh, sizeof(rh)), "1")) {
+            snprintf(t, sizeof(t), "Debugging on %s comes later: the program runs without the debugger",
+                     g_target->title);      /* (Windows x86: llvm-mingw's LLDB is 64-bit, it stops in WOW64's own code) */
+            add(t, NULL, 0, 0, -1);
+            ab_trace("run: no debugger on %s yet", g_target->name);
+            run_program();
         } else if (g_then_run == 2 && !debug_have()) {   /* (GemX: no lldb-dap in the system yet) */
             add("No debugger (lldb-dap): the program runs without it", NULL, 0, 0, -1);
             ab_trace("run: no debugger");
