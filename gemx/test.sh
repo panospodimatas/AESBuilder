@@ -130,6 +130,62 @@ if [ -f "$kits/windows-x64.ini" ]; then
     check win-cpp-pe sh -c "llvm-objdump -f '$t/w2/windows-x64/Debug/Hello.exe' | grep -q coff-x86-64"
 fi
 
+# B10e: Run on a Windows machine (kind pe: its ssh runs cmd.exe) -- ssh and scp here stand-ins that log what they are
+# asked (a test folder of targets): the folder made with cmd's mkdir, the program and aesbrun.cmd sent (a forms
+# program's fonts too, scp -r), aesbrun.cmd run (" gui": a forms program, on the person's desktop); Program Reset
+# ends it there with taskkill
+if [ -f "$kits/windows-x64.ini" ]; then
+    wt="$t/win-targets"
+    rm -rf "$wt" "$t/wr"
+    mkdir -p "$wt" "$t/wr"
+    sed "s|\${here}|$kits/windows-x64|g" "$kits/windows-x64.ini" > "$wt/windows-x64.ini"
+    printf '#!/bin/sh\necho "ssh $*" >> "%s/calls.log"\ncase "$*" in *aesbrun.cmd*) echo hello from the target; [ -f "%s/long" ] && { echo still running; sleep 30; }; exit 3;; esac\nexit 0\n' \
+        "$wt" "$wt" > "$wt/ssh"
+    printf '#!/bin/sh\necho "scp $*" >> "%s/calls.log"\nexit 0\n' "$wt" > "$wt/scp"
+    chmod +x "$wt/ssh" "$wt/scp"
+    printf 'host = win.example\nuser = pat\nport = 2200\nkey = /k/id test\ndir = ab test\nssh = %s/ssh\nscp = %s/scp\n' "$wt" "$wt" \
+        > "$wt/windows-x64.remote"
+    printf 'name = Hello\noutput = Hello.exe\ncflags = -O1 -Wall\ngui = 0\nfile = main.c\n' > "$t/wr/Hello.axproj"
+    printf 'int main(void) { return 0; }\n' > "$t/wr/main.c"
+    export AESB_TARGETS="$wt"
+    o='-o BatchMode=yes -o ConnectTimeout=15'
+    case_ win-run "open:$t/wr/Hello.axproj;platform:windows-x64;cmd:RunNoDebug;waitbuild;wait:3000;quit" \
+        'build: ok, 0 warnings' 'run: Hello.exe on windows-x64, pat@win.example' 'remote: hello from the target' \
+        'run: ended, 3' 'ended'
+    d="$t/wr/windows-x64/Debug"
+    printf '%s\n' "ssh $o -p 2200 -i /k/id test pat@win.example if not exist \"ab test\" mkdir \"ab test\"" \
+        "scp $o -P 2200 -i /k/id test $d/Hello.exe $d/aesbrun.cmd pat@win.example:ab test/" \
+        "ssh $o -p 2200 -i /k/id test pat@win.example call \"ab test\\aesbrun.cmd\" Hello.exe" > "$t/win-want.log"
+    check win-run-commands cmp -s "$wt/calls.log" "$t/win-want.log"
+    check win-run-helper sh -c "grep -q 'schtasks /create' '$d/aesbrun.cmd' && [ \"\$(head -c 11 '$d/aesbrun.cmd' | od -An -c | tr -d ' ')\" = '@echooff\\r\\n' ]"
+    rm -f "$wt/calls.log"
+    : > "$wt/long"
+    case_ win-run-reset "open:$t/wr/Hello.axproj;platform:windows-x64;cmd:RunNoDebug;waitbuild;wait:2500;cmd:Stop;wait:1500;quit" \
+        'remote: still running' 'run: reset' '~run: ended' 'ended'
+    check win-run-reset-taskkill grep -qF "pat@win.example taskkill /f /im \"Hello.exe\" >nul 2>&1 & schtasks /delete /f /tn \"AESBuilder Hello\" >nul 2>&1" "$wt/calls.log"
+    rm -f "$wt/long" "$wt/calls.log"
+    case_ win-run-forms "newproject:$t/wf|Hello;platform:windows-x64;cmd:RunNoDebug;waitbuild;wait:3000;quit" \
+        'build: ok, 0 warnings' 'build: 1 beside the program' 'run: Hello.exe on windows-x64, pat@win.example' 'ended'
+    d="$t/wf/windows-x64/Debug"
+    check win-run-forms-commands sh -c "sed -n 2p '$wt/calls.log' | grep -qxF 'scp -r $o -P 2200 -i /k/id test $d/Hello.exe $d/aesbrun.cmd $d/fonts pat@win.example:ab test/' && sed -n 3p '$wt/calls.log' | grep -q 'aesbrun.cmd\" Hello.exe gui\$'"
+    unset AESB_TARGETS
+fi
+
+# B10e: and on a real Windows machine (AESB_WIN_REMOTE: its windows-x64.remote, put in ~/Developer/Targets for the
+# case; its OpenSSH server's key-only): a console program's output and exit code, a forms program on the desktop
+if [ -n "$AESB_WIN_REMOTE" ] && [ -f "$kits/windows-x64.ini" ]; then
+    mkdir -p "$HOME/Developer/Targets"
+    cp "$AESB_WIN_REMOTE" "$HOME/Developer/Targets/windows-x64.remote"
+    printf '#include <stdio.h>\nint main(void) { printf("hello from Windows\\n"); return 3; }\n' > "$t/wr/main.c"
+    case_ win-real "open:$t/wr/Hello.axproj;platform:windows-x64;cmd:RunNoDebug;waitbuild;wait:8000;quit" \
+        'build: ok, 0 warnings' 'remote: hello from Windows' 'run: ended, 3' 'ended'
+    rm -rf "$t/wrf"
+    case_ win-real-forms "newproject:$t/wrf|Hello;platform:windows-x64;cmd:RunNoDebug;waitbuild;wait:10000;quit" \
+        'build: 1 beside the program' 'remote: Hello.exe started on the desktop' 'ended'
+    check win-real-forms-running sh -c "! grep -q '^run: ended' '$t/win-real-forms.out'"
+    rm -f "$HOME/Developer/Targets/windows-x64.remote"
+fi
+
 # B10e: a forms program built here for Linux x64 run on a Linux machine (AESB_LINUX_REMOTE: its NAME.remote, put in
 # ~/Developer/Targets for the case): AESXCL's library and fonts sent with it (scp -r, / paths), the program still
 # running when AESBuilder ends (no "run: ended" before: it would be a failed copy or start)

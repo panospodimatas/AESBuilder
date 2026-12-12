@@ -7,6 +7,9 @@
  *    up: targets\gemx-vm.py's, GemX in QEMU), vmstop (run as AESBuilder ends, when vm was), guirun (what a forms
  *    program is started under: GemX's GEM.PRG /X).  A forms program's AESXCL and fonts (the target's guifiles) and
  *    a C++ one's forms go with it (scp -r): the build put them beside it.
+ *  - a Windows machine (kind pe: the windows-x64 kit on GemX, B10e): its OpenSSH runs cmd.exe -- the folder made with
+ *    cmd's mkdir, aesbrun.cmd sent with the program and run: a console program in the session, a forms one on the
+ *    signed-in person's desktop (a scheduled task); Program Reset and AESBuilder's end end it there (taskkill).
  *  - the web: the page's folder served on this PC (Python's http.server, 127.0.0.1) and the browser opened at it.
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
@@ -31,6 +34,45 @@ static AxControl *g_timer;
 static char g_title[64], g_part[1024];
 static int g_npart;
 static char g_vmstop[1024];                  /* the machine Run started: its stop, at the end */
+static char g_winstop[AB_PATH * 3];           /* a Windows machine's (B10e): the program ended there, at a reset */
+
+/* the command <cmd> run and waited for (at most <secs>): a Windows machine's program ended there */
+static void run_wait(const char *cmd, int secs)
+{
+    AbProc *p = proc_start(cmd, NULL, 1);
+    int code;
+    for (int i = 0; p && i < secs * 10 && !proc_done(p, &code); i++)
+        Sleep(100);
+    if (p) {
+        proc_kill(p);
+        proc_free(p);
+    }
+}
+
+/* B10e: aesbrun.cmd, sent with a program for a Windows machine (its ssh runs cmd.exe): PROG run in its folder -- a
+ * console one there, its output and exit code AESBuilder's; a forms one ("gui") on the signed-in person's desktop,
+ * which an ssh session has none of: a scheduled task (/it, once), waited for until the program ends */
+static const char *const WINRUN =
+    "@echo off\r\n"
+    "rem aesbrun.cmd: AESBuilder's Run on this machine -- PROG run in this folder; a forms program (gui) on the\r\n"
+    "rem signed-in person's desktop (a scheduled task, \"AESBuilder PROG\", deleted when it ends)\r\n"
+    "set \"HERE=%~dp0\"\r\n"                /* (once: started by a quoted relative path, %~dp0 is found again from the
+                                             * folder it is in at the time -- after a cd, a wrong one) */
+    "cd /d \"%HERE%\"\r\n"
+    "if \"%~2\"==\"gui\" goto gui\r\n"
+    "\"%HERE%%~1\"\r\n"
+    "exit %errorlevel%\r\n"
+    ":gui\r\n"
+    "set \"TN=AESBuilder %~n1\"\r\n"
+    "schtasks /create /f /tn \"%TN%\" /sc once /st 23:59 /it /tr \"\\\"%HERE%%~1\\\"\" >nul 2>&1 || "
+    "(echo %~1 could not be started on the desktop: schtasks /create failed & exit 1)\r\n"
+    "schtasks /run /tn \"%TN%\" >nul 2>&1 || (echo %~1 could not be started on the desktop: schtasks /run failed & exit 1)\r\n"
+    "echo %~1 started on the desktop\r\n"
+    ":wait\r\n"
+    "ping -n 2 127.0.0.1 >nul\r\n"
+    "tasklist /nh /fi \"imagename eq %~nx1\" 2>nul | find /i \"%~nx1\" >nul && goto wait\r\n"
+    "schtasks /delete /f /tn \"%TN%\" >nul 2>&1\r\n"
+    "exit 0\r\n";
 
 static void line_out(const char *s)
 {
@@ -52,6 +94,7 @@ static void ended(int code)
     }
     proc_free(g_run);
     g_run = NULL;
+    g_winstop[0] = 0;
     char t[200];
     snprintf(t, sizeof(t), "The program ended on %s (exit code %d)", g_title, code);
     build_message(t);
@@ -101,6 +144,10 @@ void run_stop(void)
     if (!g_run)
         return;
     proc_kill(g_run);
+    if (g_winstop[0]) {                     /* (a Windows machine: the program ended there too) */
+        run_wait(g_winstop, 15);
+        g_winstop[0] = 0;
+    }
     ab_trace("run: reset");
     build_message("Program Reset: the connection closed, the program ended with it");
 }
@@ -244,6 +291,37 @@ int run_remote(const AbTarget *t, const char *local, int gui, const char *send)
     char cmd[AB_PATH * 12];
     if (!send)
         send = "";
+    g_winstop[0] = 0;
+    if (!strcmp(t->kind, "pe")) {           /* (B10e: a Windows machine -- its ssh runs cmd.exe /c, which takes a line's
+                                             * first and last quote away when it starts with one: "call" first) */
+        char wdir[AB_PATH], helper[AB_PATH], name[256];
+        snprintf(wdir, sizeof(wdir), "%s", dir);
+        for (char *c = wdir; *c; c++)
+            if (*c == '/')
+                *c = '\\';
+        snprintf(helper, sizeof(helper), "%s", local);
+        char *sl = strrchr(helper, AB_SEPC);
+        snprintf(sl ? sl + 1 : helper, sizeof(helper) - (size_t)(sl ? sl + 1 - helper : 0), "aesbrun.cmd");
+        FILE *hf = fopen(helper, "wb");
+        if (!hf || fputs(WINRUN, hf) < 0) {
+            if (hf)
+                fclose(hf);
+            build_message("aesbrun.cmd could not be written beside the program");
+            ab_trace("run: no aesbrun.cmd");
+            return -1;
+        }
+        fclose(hf);
+        snprintf(name, sizeof(name), "%s", prog);
+        snprintf(cmd, sizeof(cmd),
+                 AB_SH_BEGIN "%s%s %s %s \"if not exist \\\"%s\\\" mkdir \\\"%s\\\"\" && %s %s%s \"%s\" \"%s\"%s \"%s:%s/\" && "
+                 "%s %s %s \"call \\\"%s\\\\aesbrun.cmd\\\" %s%s\"" AB_SH_END,
+                 first, ssh, opt, dest, wdir, wdir, scp, send[0] ? "-r " : "", sopt, local, helper, send, dest, dir,
+                 ssh, opt, dest, wdir, name, gui ? " gui" : "");
+        snprintf(g_winstop, sizeof(g_winstop),
+                 AB_SH_BEGIN "%s %s %s \"taskkill /f /im \\\"%s\\\" >nul 2>&1 & schtasks /delete /f /tn \\\"AESBuilder %.*s\\\" "
+                 ">nul 2>&1\"" AB_SH_END, ssh, opt, dest, name,
+                 (int)(strrchr(name, '.') ? strrchr(name, '.') - name : (int)strlen(name)), name);
+    } else
     snprintf(cmd, sizeof(cmd),
              AB_SH_BEGIN "%s%s %s %s \"mkdir -p '%s'\" && %s %s%s \"%s\"%s \"%s:%s/\" && "
              "%s -tt %s %s \"cd '%s' && chmod +x './%s' && %s'./%s'\"" AB_SH_END,
@@ -321,6 +399,8 @@ void run_quit(void)
 {
     if (g_run)
         proc_kill(g_run);
+    if (g_run && g_winstop[0])              /* (a Windows machine's program ended there too) */
+        run_wait(g_winstop, 15);
     if (g_serve)
         proc_kill(g_serve);
     if (g_vmstop[0]) {                      /* (the machine Run started: stopped, its writes thrown away) */

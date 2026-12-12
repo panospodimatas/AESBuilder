@@ -386,7 +386,7 @@ change only with a system update; if GemX wants them apart (installable kits on 
 | B10b | **Done 2026-12-11** (see below). **The code editor on GemX** (AES-X's A6g): AX_CODEEDIT over GemX's Scintilla on AESXCL (Notepad's), with the completion list and call tips it lacks | AESBuilder's editor tests pass on GemX |
 | B10c | **GemX's Developer component** (GemX's work): clangd, lldb, lldb-dap, every LLVM target, compiler-rt for each, gxPascal and gxBasic, the kits' folder | `clangd`, `lldb-dap` answer on GemX; clang links for each target |
 | B10d | **Begun 2026-12-11** (see below: the bundle, installed; the debugger and code help wait for B10c). **AESBuilder.axf**: the bundle, signed, installed by `appinst`; the kits found in `/System/share/aesxcl/targets`; projects in `~/Developer`; Run on GemX itself (no QEMU), the debugger and code help as on Windows | in the GemX VM: a forms program designed, built, run, stopped at a breakpoint; completion works |
-| B10e | **Begun 2026-12-11: Windows x64 done** (see below). **Cross from GemX**: GemX's other CPUs, Linux, FreeBSD, NetBSD (four CPUs each), Windows x64; Run over SSH | every kit's test programs build on GemX, each ELF's or PE's CPU read back |
+| B10e | **Begun 2026-12-11: the 13 kits and Run over SSH done; GemX's other CPUs wait for B10g** (see below). **Cross from GemX**: GemX's other CPUs, Linux, FreeBSD, NetBSD (four CPUs each), Windows x64; Run over SSH | every kit's test programs build on GemX, each ELF's or PE's CPU read back |
 | B10f | **The web from GemX**, once GemX has Python and Node | the web test page builds on GemX |
 | B10g | **AESBuilder for GemX arm64 and arm32**, once AESXCL is built for them (GemX has no x32 on x86-64: `IA32_EMULATION` off) | as B10d, on GemX's arm machines |
 
@@ -513,7 +513,18 @@ AESXCL's library and fonts sent with it. That found the one fix: `build.c`'s lis
 folder and file, on GemX too (`AB_SEP` now). From AES-X's `dev0u` disk (the 13 kits) to its Debian 12 x64 VM
 (10.0.2.2:2223 from inside the GemX guest): the form shown on Debian's screen; `gemx/test.sh` 29 of 29.
 
-Left for B10e: GemX's other CPUs, Run from GemX on a Windows machine (OpenSSH there; the program's own folder); gxBasic and gxPascal on GemX (B10c) for a
+**Run from GemX on a Windows machine (2026-12-12):** kind `pe` in `run.c`: Windows's OpenSSH runs `cmd.exe /c`, so
+the folder is made with `if not exist ... mkdir`, and `aesbrun.cmd` (written beside the program, CRLF) goes with it and
+runs it -- a console program in the session (output, exit code); a forms program on the signed-in person's desktop,
+which an ssh session has none of: a scheduled task (`/it`, once, "AESBuilder NAME"), waited for, deleted. Program
+Reset and AESBuilder's end run `taskkill` there. Two cmd.exe traps met: a line starting with a quote loses its first
+and last quote (`call` first), and `%~dp0` of a batch file started by a quoted relative path is found again after a
+`cd` (kept once in `HERE`). `gemx/test.sh`: stand-in ssh and scp, the commands checked (console, Reset, forms); and,
+given a Windows machine's `.remote` (`AESB_WIN_REMOTE`), the real thing. On AES-X's `dev0u` disk with this PC's
+OpenSSH Server, there for the test only (127.0.0.1, its firewall rule off; removed after): the console program's
+output and exit code, the form on the desktop (session 1), ended with AESBuilder; 37 of 37.
+
+Left for B10e: GemX's other CPUs (B10g); gxBasic and gxPascal on GemX (B10c) for a
 Basic or Pascal project.
 
 ## B11: Basic and Pascal for every target (2026-12-11)
