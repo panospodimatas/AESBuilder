@@ -502,7 +502,14 @@ windows-x64's): dev0 16 of 16 (each program's machine, loader, libaesxcl.so need
 Debian x64 and arm64 (arm32's), FreeBSD x64 and NetBSD arm64 (the form there with the sysroot's X and pkgsrc
 libraries sent, that VM having no pkgsrc). The sysroots as staged were enough.
 
-Left for B10e: GemX's other CPUs, Run over SSH from GemX to a Windows machine; gxBasic and gxPascal on GemX (B10c) for a
+**Run over SSH from GemX (2026-12-12):** `run.c`'s POSIX branch as it was: GemX's own OpenSSH (`/System/bin/ssh`, `scp`,
+10.6), the machine in `~/Developer/Targets/NAME.remote` (B10d; there `UserKnownHostsFile=/dev/null`, not `NUL`).
+`gemx/test.sh`, given a key that logs in to the machine itself (`AESB_SSH_KEY`): a test target `gemx-self` (the system's
+cc) with its machine at 127.0.0.1 -- the program copied into a folder with a space in its name, run there over
+`ssh -tt`, its output in the Messages, its exit code (3); Program Reset ends one still running, and it is gone on the
+machine (`/proc` read: GemX has no pgrep). In the GemX VM (GemX main's dev0, AESBuilder.axf installed): 22 of 22.
+
+Left for B10e: GemX's other CPUs, a Linux machine run from GemX (a forms program with its AESXCL sent), Windows; gxBasic and gxPascal on GemX (B10c) for a
 Basic or Pascal project.
 
 ## B11: Basic and Pascal for every target (2026-12-11)

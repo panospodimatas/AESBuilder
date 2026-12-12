@@ -130,6 +130,34 @@ if [ -f "$kits/windows-x64.ini" ]; then
     check win-cpp-pe sh -c "llvm-objdump -f '$t/w2/windows-x64/Debug/Hello.exe' | grep -q coff-x86-64"
 fi
 
+# B10e: Run over SSH from GemX -- GemX's own ssh and scp, to this machine itself (127.0.0.1) with a key that logs in
+# here (AESB_SSH_KEY): a test target, gemx-self (the system's cc, kind elf) with its machine in gemx-self.remote; the
+# program copied into a folder with a space in its name, run there, its output in the Messages, its exit code; Program
+# Reset ends one still running (and what its ssh started there)
+if [ -n "$AESB_SSH_KEY" ]; then
+    st="$t/ssh-targets" sd="/tmp/ab ssh test"
+    rm -rf "$st" "$sd"
+    mkdir -p "$st" "$t/sr"
+    printf 'title = GemX here\nkind = elf\ncc = cc\ncxx = c++\ncflags =\ncxxflags =\nldflags =\nlibs =\nsuffix =\nneeds = /System/bin/ssh\n' \
+        > "$st/gemx-self.ini"
+    printf 'host = 127.0.0.1\nuser = %s\nkey = %s\ndir = %s\noptions = -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR\n' \
+        "$(id -un)" "$AESB_SSH_KEY" "$sd" > "$st/gemx-self.remote"
+    printf 'name = Hello\noutput = Hello\ncflags = -O1 -Wall\ngui = 0\nfile = main.c\n' > "$t/sr/Hello.axproj"
+    printf '#include <stdio.h>\n#include <stdlib.h>\n#include <unistd.h>\nint main(void)\n{\n    printf("hello from %%s\\n", getenv("SSH_CONNECTION") ? "ssh" : "here");\n    fflush(stdout);\n    if (access("long", F_OK) == 0) { printf("still running\\n"); fflush(stdout); sleep(30); }\n    return 3;\n}\n' \
+        > "$t/sr/main.c"
+    export AESB_TARGETS="$st"
+    case_ run-ssh "open:$t/sr/Hello.axproj;platform:gemx-self;cmd:RunNoDebug;waitbuild;wait:4000;quit" \
+        'build: ok, 0 warnings' "run: Hello on gemx-self, $(id -un)@127.0.0.1" 'remote: hello from ssh' 'run: ended, 3' 'ended'
+    check run-ssh-copied test -x "$sd/Hello"
+    : > "$sd/long"
+    case_ run-ssh-reset "open:$t/sr/Hello.axproj;platform:gemx-self;cmd:RunNoDebug;waitbuild;wait:3000;cmd:Stop;wait:2000;quit" \
+        'remote: still running' 'run: reset' '~run: ended' 'ended'
+    sleep 1
+    check run-ssh-reset-gone sh -c "! cat /proc/[0-9]*/cmdline 2>/dev/null | tr '\\000' '\\n' | grep -qx '[.]/Hello'"
+    unset AESB_TARGETS
+    rm -rf "$sd"
+fi
+
 # B10d: the installed bundle -- the system's kits (no targets folder beside it) and the person's machines in
 # ~/Developer/Targets (a NAME.remote read over the target's .ini: here the kits' folder given by AESB_TARGETS)
 case "$ab" in
