@@ -20,10 +20,13 @@
 #     targets\web\                  aesx\ (AES-X's web\ and aesxcl\), top\ (its web libraries, sources, fonts and deps),
 #                                   emsdk\ (Emscripten with its own Node and Python: its .emscripten uses $CFGDIR)
 #     python\                       Emscripten's Python, also AESBuilder's ${python} (the web page's server, B9f)
+#     llvm-all\                     the RISC-V targets' compiler (AES-X's A12: LLVM with RISCV, which llvm-mingw has
+#                                   not): bin\clang.exe, ld.lld.exe and lib\clang\ only (${llvmall} in their .ini)
 param(
     [string]$Dest = 'D:\claudelocal\dist\AESBuilder',
     [string]$Sdk = 'D:\claudelocal\wt\AES-X\spike\out\sdk',
     [string]$LLVM = 'D:\claudelocal\llvm-mingw\llvm-mingw-20261020-ucrt-x86_64',
+    [string]$LlvmAll = '',                  # (-Targets all) LLVM with RISC-V: default the build tree's out\llvm-all
     [ValidateSet('', 'all')] [string]$Targets = '',
     [switch]$Zip
 )
@@ -77,19 +80,19 @@ if ($Targets -eq 'all') {
         if (Test-Path $to) { Remove-Item $to -Recurse -Force }
         foreach ($k in $keep) { if (Test-Path "$from\$k") { Copy-Mirror "$from\$k" "$to\$k" } }
     }
-    foreach ($n in 'linux-x64', 'linux-x32', 'linux-arm64', 'linux-arm32') {
+    foreach ($n in 'linux-x64', 'linux-x32', 'linux-arm64', 'linux-arm32', 'linux-riscv64') {
         Copy-Sysroot "$tg\$n\sysroot" "$Dest\targets\$n\sysroot" @('lib', 'lib64', 'usr\include', 'usr\lib')
     }
-    foreach ($n in 'freebsd-x64', 'freebsd-x32', 'freebsd-arm64', 'freebsd-arm32') {
+    foreach ($n in 'freebsd-x64', 'freebsd-x32', 'freebsd-arm64', 'freebsd-arm32', 'freebsd-riscv64') {
         Copy-Sysroot "$tg\$n\sysroot" "$Dest\targets\$n\sysroot" @('lib', 'usr\include', 'usr\lib', 'usr\local\include', 'usr\local\lib')
     }
-    foreach ($n in 'netbsd-x64', 'netbsd-x32', 'netbsd-arm64', 'netbsd-arm32') {
+    foreach ($n in 'netbsd-x64', 'netbsd-x32', 'netbsd-arm64', 'netbsd-arm32', 'netbsd-riscv64', 'netbsd-riscv32') {
         Copy-Sysroot "$tg\$n\sysroot" "$Dest\targets\$n\sysroot" @('lib', 'usr\include', 'usr\lib', 'usr\pkg\include', 'usr\pkg\lib',
             'usr\X11R7\include', 'usr\X11R7\lib')
     }
     # AESXCL for each (A8 L7, L8): include\aesxcl, lib\libaesxcl.so, fonts\, extra\ (the sysroot-extra it was built with)
     foreach ($n in 'linux-x64', 'linux-x32', 'linux-arm64', 'linux-arm32', 'freebsd-x64', 'freebsd-x32', 'freebsd-arm64', 'freebsd-arm32',
-                'netbsd-x64', 'netbsd-x32', 'netbsd-arm64', 'netbsd-arm32') {
+                'netbsd-x64', 'netbsd-x32', 'netbsd-arm64', 'netbsd-arm32', 'linux-riscv64', 'freebsd-riscv64', 'netbsd-riscv64', 'netbsd-riscv32') {
         foreach ($sub in 'include', 'lib', 'fonts', 'extra') {
             if (Test-Path "$tg\$n\$sub") { Copy-Mirror "$tg\$n\$sub" "$Dest\targets\$n\$sub" }
             elseif (Test-Path "$Dest\targets\$n\$sub") { Remove-Item "$Dest\targets\$n\$sub" -Recurse -Force }
@@ -102,6 +105,15 @@ if ($Targets -eq 'all') {
             elseif (Test-Path "$Dest\targets\$n\$sub") { Remove-Item "$Dest\targets\$n\$sub" -Recurse -Force }
         }
     }
+    # the RISC-V targets' compiler (AES-X's A12): clang (C and C++, --driver-mode=g++), lld and clang's own headers
+    $la = if ($LlvmAll) { $LlvmAll } else { "$Root\out\llvm-all" }
+    if (-not (Test-Path "$la\bin\clang.exe")) { throw "no $la\bin\clang.exe (tools\stage-targets.ps1 first)" }
+    New-Item -ItemType Directory -Force "$Dest\llvm-all\bin" | Out-Null
+    foreach ($f in 'clang.exe', 'ld.lld.exe') { Copy-Item "$la\bin\$f" "$Dest\llvm-all\bin" -Force }
+    Copy-Mirror "$la\lib\clang" "$Dest\llvm-all\lib\clang"
+    # (its licence, LLVM's: llvm-mingw's LICENSE.TXT carries it, when this build has none of its own)
+    $lic = if (Test-Path "$la\LICENSE.TXT") { "$la\LICENSE.TXT" } else { "$LLVM\LICENSE.TXT" }
+    Copy-Item $lic "$Dest\llvm-all\LICENSE.TXT" -Force
     $g = "$Dest\targets\gemx-x64"
     Copy-Mirror "$tg\gemx-x64\include" "$g\include"
     Copy-Mirror "$tg\gemx-x64\lib" "$g\lib"
@@ -171,10 +183,11 @@ if ($Targets -eq 'all') {
     Add-Content "$Dest\README.txt" -Encoding ascii @(
         '',
         'Other platforms (the tool bar''s platform list; Project > Build All Platforms): targets\NAME.ini and',
-        'targets\NAME\ -- GemX x64, Linux, FreeBSD and NetBSD on x64, x32, arm64 and arm32 (their system''s headers',
-        'and libraries: Debian 12''s and FreeBSD 14.5''s packages, NetBSD 11.1''s sets and pkgsrc''s packages, each',
+        'targets\NAME\ -- GemX x64, Linux, FreeBSD and NetBSD on x64, x32, arm64 and arm32, and on RISC-V',
+        '(their system''s headers and libraries: Debian 12''s and 13''s and FreeBSD 14.5''s packages, NetBSD',
+        '11.1''s sets and pkgsrc''s packages, each',
         'under its own licences), the web (Emscripten in targets\web\emsdk, MIT and others; python\ is its',
-        'Python, PSF).  Run on a target''s machine: a file targets\NAME.remote (host = ..., user = ..., key = ...,',
+        'Python, PSF); llvm-all\ is LLVM (Apache-2.0 with LLVM exceptions) for RISC-V.  Run on a target''s machine: a file targets\NAME.remote (host = ..., user = ..., key = ...,',
         'dir = ...; ssh and scp: Windows''s OpenSSH).')
 }
 

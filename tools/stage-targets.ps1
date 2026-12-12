@@ -12,7 +12,8 @@ param(
     [string]$WebTop = 'D:\claudelocal\aesxcl-web',              # their output: out\lib, out\src
     [string]$Emsdk = 'D:\claudelocal\emsdk',
     [string]$Sysroots = 'D:\claudelocal\sysroots',              # B9c's: linux-x64 ... freebsd-arm32 (tools\unpack-sysroot.py); B9i's netbsd-* (AES-X's linux\netbsd-sysroot.py)
-    [string]$AesxclSdk = 'D:\claudelocal\aesxcl-sdk'            # AES-X's AESXCL for them (linux\cross.py): targets\NAME, sysroot-extra\NAME
+    [string]$AesxclSdk = 'D:\claudelocal\aesxcl-sdk',           # AES-X's AESXCL for them (linux\cross.py): targets\NAME, sysroot-extra\NAME
+    [string]$LlvmAll = 'D:\claudelocal\llvm-all-win'           # LLVM with RISC-V (AES-X's A12; llvm-mingw has none): the RISC-V targets' clang
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
@@ -59,7 +60,8 @@ Write-Host "web: aesx -> $Aesx, top -> $WebTop, emsdk -> $Emsdk"
 
 # Linux, FreeBSD and NetBSD (B9c's and B9i's sysroots; AESXCL for them when AES-X has made it)
 foreach ($name in 'linux-x64', 'linux-x32', 'linux-arm64', 'linux-arm32', 'freebsd-x64', 'freebsd-x32', 'freebsd-arm64', 'freebsd-arm32',
-               'netbsd-x64', 'netbsd-x32', 'netbsd-arm64', 'netbsd-arm32') {
+               'netbsd-x64', 'netbsd-x32', 'netbsd-arm64', 'netbsd-arm32',
+               'linux-riscv64', 'freebsd-riscv64', 'netbsd-riscv64', 'netbsd-riscv32') {       # (RISC-V: AES-X's A12)
     $d = Join-Path $targets $name
     New-Item -ItemType Directory -Force $d | Out-Null
     Set-Junction "$d\sysroot" "$Sysroots\$name"
@@ -87,3 +89,8 @@ foreach ($arch in 'x86', 'arm64') {
     }
 }
 Write-Host "windows-x86, windows-arm64: AESXCL from $Aesx\spike\out-x86\sdk, out-arm64\sdk"
+
+# The RISC-V targets' compiler (AES-X's A12: LLVM 23 with RISCV, llvm-mingw has none): llvm-all beside aesbuilder.exe
+# (${llvmall} in their .ini), a junction here; the bundle copies only clang.exe, ld.lld.exe and lib\clang
+Set-Junction (Join-Path $Out 'llvm-all') $LlvmAll
+Write-Host "llvm-all -> $LlvmAll"

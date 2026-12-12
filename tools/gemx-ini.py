@@ -1,5 +1,5 @@
 """gemx-ini.py: the GemX editions of AESBuilder's Unix target files (B10e), gemx/targets/NAME.ini from targets/NAME.ini
-for the 12 Linux, FreeBSD and NetBSD targets: / paths, no .exe, $ORIGIN kept from the shell (\\$ORIGIN); for Linux
+for the 16 Linux, FreeBSD and NetBSD targets (RISC-V's: ${llvmall} is GemX's own clang there): / paths, no .exe, $ORIGIN kept from the shell (\\$ORIGIN); for Linux
 GCC's run times said (GemX's clang defaults to its own: compiler-rt, libunwind, libc++; the Linux sysroots have
 libgcc and libstdc++), the BSDs' drivers choosing their own.  The recipe of AES-X's devvm.py (gemx_ini, EXTRA),
 checked in the user's GemX VM.  Run it after changing a targets/NAME.ini:  py -I tools/gemx-ini.py"""
@@ -7,6 +7,7 @@ import os
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 NAMES = ['%s-%s' % (o, a) for o in ('linux', 'freebsd', 'netbsd') for a in ('x64', 'x32', 'arm64', 'arm32')]
+NAMES += ['linux-riscv64', 'freebsd-riscv64', 'netbsd-riscv64', 'netbsd-riscv32']     # (A12; GemX's clang has RISC-V)
 EXTRA = {'linux': ('--rtlib=libgcc --unwindlib=libgcc', '-stdlib=libstdc++'), 'freebsd': ('', ''), 'netbsd': ('', '')}
 
 

@@ -3,7 +3,7 @@
 # NAME\ (its kit).  GemX's mkdisk takes that folder through AESXCL_KITS (tools\devkit.py kits()): NAME.ini and NAME\
 # into /System/share/aesxcl/targets, which an installed AESBuilder.axf reads (B10d).
 #   .\tools\stage-gemx-kits.ps1 [-Dest <folder>] [-LLVM <llvm-mingw>] [-Sdk <AES-X's Windows SDK>] [-Targets NAME, ...]
-# (default: all 13; the Unix ones' NAME.ini made by tools\gemx-ini.py from targets\NAME.ini)
+# (default: all 18; the Unix ones' NAME.ini made by tools\gemx-ini.py from targets\NAME.ini, web.ini written by hand)
 #
 # windows-x64\:  sysroot\include, sysroot\x86_64-w64-mingw32\lib and \bin   llvm-mingw's (as make-dist.ps1 trims it)
 #                include\, lib\                                             AES-X's Windows SDK (AESXCL, gx's run times)
@@ -11,12 +11,15 @@
 # linux-*, freebsd-*, netbsd-* (x64, x32, arm64, arm32): the Windows edition's kit (out\targets\NAME, tools\stage-targets.ps1),
 #                as make-dist.ps1 bundles it: sysroot\ (only what a compiler and a linker read), include\, lib\, fonts\, extra\.
 #                (Their names that clash by case are one file on Windows already; GemX's devkit.kits() keeps the rest exact.)
+#                RISC-V's (linux-, freebsd-, netbsd-riscv64, netbsd-riscv32: AES-X's A12) the same; GemX's clang builds them.
+# web\:          AES-X's web kit for GemX (A12, web\kit.py: bin\aesxcl-web, include\, lib\, share\, sysroot\), as it is
 param(
     [string]$Dest = 'D:\claudelocal\aesxcl-kits-gemx',
     [string]$LLVM = 'D:\claudelocal\llvm-mingw\llvm-mingw-20261020-ucrt-x86_64',
     [string]$Sdk = 'D:\claudelocal\wt\AES-X\spike\out\sdk',
+    [string]$WebKit = 'D:\claudelocal\aesxcl-sdk\targets\web',
     [string[]]$Targets = @('windows-x64') + @(foreach ($o in 'linux', 'freebsd', 'netbsd') {
-        foreach ($a in 'x64', 'x32', 'arm64', 'arm32') { "$o-$a" } })
+        foreach ($a in 'x64', 'x32', 'arm64', 'arm32') { "$o-$a" } }) + @('linux-riscv64', 'freebsd-riscv64', 'netbsd-riscv64', 'netbsd-riscv32', 'web')
 )
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
@@ -60,6 +63,10 @@ foreach ($t in $Targets) {
                 if (Test-Path "$tg\$sub") { Copy-Mirror "$tg\$sub" "$k\$sub" }
                 elseif (Test-Path "$k\$sub") { Remove-Item "$k\$sub" -Recurse -Force }
             }
+        }
+        'web' {
+            if (-not (Test-Path "$WebKit\bin\aesxcl-web")) { throw "no $WebKit\bin\aesxcl-web (AES-X's web\kit.py)" }
+            Copy-Mirror $WebKit $k
         }
         default { throw "no kit recipe for $t" }
     }

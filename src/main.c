@@ -277,11 +277,11 @@ static int same_os(const AbTarget *x, const AbTarget *y)
 
 static int arch_rank(const char *a)
 {
-    static const char *order[] = { "x64", "x32", "arm64", "arm32" };
-    for (int i = 0; i < 4; i++)
+    static const char *order[] = { "x64", "x32", "x86", "arm64", "arm32", "riscv64", "riscv32" };
+    for (int i = 0; i < (int)(sizeof(order) / sizeof(order[0])); i++)
         if (!_stricmp(a, order[i]))
             return i;
-    return 4;
+    return (int)(sizeof(order) / sizeof(order[0]));
 }
 
 static int os_of(int ti)                    /* the systems' list: which one target ti is */

@@ -425,9 +425,10 @@ Invoke-Case 'pascal-debug' ("open:$d\Hello.axproj;open:$d\Unit1.pas;goto:$line;c
     "stack: Unit1__TForm1__FormCreate (Unit1.pas:$line)", '~, n = 21', "debug: at Unit1.pas:$($line + 1)", '~, n = 42',
     'output: n = 42', 'debug: exited 0', 'debug: ended', 'ended')
 
-# gxlsp on Pascal and Basic (2026-12-12): as clangd on C++ -- a component's member completed (the form's .xfm
-# read), written as declared; an error as typed; Find Declaration.  With no gxlsp in the SDK (AES-X lang/tools/gxlsp,
-# coming) the project opens saying so, and the rest waits.  (The cases' messages are settled when gxlsp is there.)
+# gxlsp on Pascal and Basic (2026-12-12, AES-X's lang/tools/gxlsp): as clangd on C++ -- a clean file's diagnostics,
+# a component's member completed (the form read: Pascal's by its unit, Basic's .xfm given), written as declared; an
+# error as typed; Find Declaration (Basic's Label1: a component, in the .xfm).  With no gxlsp in the SDK the project
+# opens saying so, and the rest is skipped
 Remove-Item "$t\q5", "$t\v5" -Recurse -Force -ErrorAction SilentlyContinue
 Invoke-Case 'pas-intel-new' "newproject:$t\q5|Hello|pascal;quit" @('project: Hello, 3 files', 'ended')
 if (Select-String -Path "$t\pas-intel-new.out" -SimpleMatch 'intel: no gxlsp at' -Quiet) {
@@ -436,17 +437,18 @@ if (Select-String -Path "$t\pas-intel-new.out" -SimpleMatch 'intel: no gxlsp at'
 } else {
     Invoke-Case 'pas-intel' ("open:$t\q5\Hello.axproj;waitintel;open:$t\q5\Unit1.pas;waitintel;goto:29;type:  button1.capt;" +
         "cmd:Complete;waitintel;wait:300;autocomplete;line;type: := Edit1;;wait:600;waitintel;goto:28,3;cmd:FindDeclaration;" +
-        "waitintel;state;quit") @(
+        "waitintel;state;cmd:SaveAll;quit") @(
         'intel: gxlsp started, Pascal, for windows-x64', 'intel: gxlsp ready', 'diagnostics: Unit1.pas 0 errors, 0 warnings',
-        '~completion:', 'line: 29 [  button1.Captionend;]', '~diagnostics: Unit1.pas 1 errors, 0 warnings: 29:',
+        'completion: 1 items: Caption', 'line: 29 [  button1.Captionend;]',
+        "diagnostics: Unit1.pas 2 errors, 0 warnings: 29:22 unknown name 'Edit1end'",
         'definition: Unit1.pas:10', 'ended')
     Invoke-Case 'bas-intel-new' "newproject:$t\v5|Hello|basic;quit" @('project: Hello, 2 files', 'ended')
     Invoke-Case 'bas-intel' ("open:$t\v5\Hello.axproj;waitintel;open:$t\v5\Form1.frm;waitintel;goto:5;type:    button1.capt;" +
         "cmd:Complete;waitintel;wait:300;autocomplete;line;type: = Text9: ;wait:600;waitintel;goto:5,35;cmd:FindDeclaration;" +
-        "waitintel;state;quit") @(
+        "waitintel;state;cmd:SaveAll;quit") @(
         'intel: gxlsp started, Basic, for windows-x64', 'intel: gxlsp ready', 'diagnostics: Form1.frm 0 errors, 0 warnings',
-        '~completion:', '~line: 5 [    button1.Caption', '~diagnostics: Form1.frm 1 errors, 0 warnings: 5:',
-        '~definition: Form1.xfm:', 'ended')
+        'completion: 1 items: Caption', '~line: 5 [    button1.Caption', "diagnostics: Form1.frm 1 errors, 0 warnings: 5:23 variable not defined: 'Text9'",
+        'definition: Form1.xfm:1', 'ended')
 }
 
 # a control array in a Pascal form (opt_0, opt_1 with Index): one array field opt: array[0..1] of TRadioButton, the
@@ -483,8 +485,8 @@ function Get-Elf($path)
     $b = [IO.File]::ReadAllBytes($path)
     if ($b.Length -lt 64 -or $b[0] -ne 0x7f -or $b[1] -ne 0x45 -or $b[2] -ne 0x4c -or $b[3] -ne 0x46) { return 'not ELF' }
     $m = [BitConverter]::ToUInt16($b, 18)
-    $cpu = @{ 0x3e = 'x86-64'; 0x03 = 'x86'; 0xb7 = 'arm64'; 0x28 = 'arm' }[[int]$m]
     $wide = $b[4] -eq 2
+    $cpu = @{ 0x3e = 'x86-64'; 0x03 = 'x86'; 0xb7 = 'arm64'; 0x28 = 'arm'; 0xf3 = $(if ($wide) { 'riscv64' } else { 'riscv32' }) }[[int]$m]
     $phoff = if ($wide) { [BitConverter]::ToUInt64($b, 32) } else { [BitConverter]::ToUInt32($b, 28) }
     $phsize = [BitConverter]::ToUInt16($b, $(if ($wide) { 54 } else { 42 }))
     $phnum = [BitConverter]::ToUInt16($b, $(if ($wide) { 56 } else { 44 }))
@@ -508,6 +510,14 @@ Invoke-Case 'platforms' ("newproject:$t\p1|Hello;platform:gemx-x64;platform:gemx
 $a = Get-Content "$t\p1\Hello.axproj" -Raw
 if ($a.Contains("target = gemx-x64`r`ntarget = gemx-arm64`r`nfile = main.c") -and -not $a.Contains('active =')) {
     Write-Host 'PASS platforms-file' } else { Write-Host "FAIL platforms-file: [$a]"; $failed++ }
+
+# every target on one project (2026-12-12: 23 beside Windows 64-bit, more than B9's 16): all kept in its file
+$all = @(Get-ChildItem "$tg\*.ini" | ForEach-Object { $_.BaseName })
+Remove-Item "$t\p-all" -Recurse -Force -ErrorAction SilentlyContinue
+Invoke-Case 'platforms-many' ("newproject:$t\p-all|Hello;" + (($all | ForEach-Object { "platform:$_" }) -join ';') + ";quit") @(
+    "platform: $($all[-1])", 'ended')
+$n = @(Get-Content "$t\p-all\Hello.axproj" | Where-Object { $_ -like 'target = *' }).Count
+if ($n -eq $all.Count) { Write-Host "PASS platforms-many-file ($n)" } else { Write-Host "FAIL platforms-many-file: $n of $($all.Count)"; $failed++ }
 
 if (Test-Path "$tg\gemx-x64\lib\libaesxcl.so") {
     # Build All Platforms: Windows 64-bit, GemX x64, GemX arm64 (not installed: counted as failed)
@@ -542,6 +552,13 @@ $elf = [ordered]@{
     'freebsd-arm64' = 'arm64 /libexec/ld-elf.so.1'; 'freebsd-arm32' = 'arm /libexec/ld-elf.so.1'
     'netbsd-x64' = 'x86-64 /libexec/ld.elf_so'; 'netbsd-x32' = 'x86 /libexec/ld.elf_so'
     'netbsd-arm64' = 'arm64 /libexec/ld.elf_so'; 'netbsd-arm32' = 'arm /libexec/ld.elf_so' }
+# RISC-V (AES-X's A12), when staged with its compiler (llvm-all beside AESBuilder: LLVM with RISCV)
+$riscv = [ordered]@{ 'linux-riscv64' = 'riscv64 /lib/ld-linux-riscv64-lp64d.so.1'; 'freebsd-riscv64' = 'riscv64 /libexec/ld-elf.so.1'
+    'netbsd-riscv64' = 'riscv64 /libexec/ld.elf_so'; 'netbsd-riscv32' = 'riscv32 /libexec/ld.elf_so' }
+foreach ($n in $riscv.Keys) {
+    if ((Test-Path "$tg\$n\sysroot\usr\include\stdio.h") -and (Test-Path "$(Split-Path -Parent $Exe)\llvm-all\bin\clang.exe")) { $elf[$n] = $riscv[$n] }
+    else { Write-Host "SKIP $n (not staged: tools\stage-targets.ps1)" }
+}
 if (Test-Path "$tg\linux-x64\sysroot\usr\include\stdio.h") {
     foreach ($k in 'b9-c', 'b9-cpp') { Remove-Item "$t\$k" -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory "$t\$k" | Out-Null }
     Set-Content "$t\b9-c\Hello.axproj" "name = Hello`r`noutput = Hello.exe`r`ncflags = -O1 -Wall`r`ngui = 0`r`nfile = main.c`r`n" -NoNewline -Encoding ascii

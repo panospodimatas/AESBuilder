@@ -168,7 +168,7 @@ void project_add_target(AbProject *p, const char *name)
     for (int i = 0; i < p->ntargets; i++)
         if (!_stricmp(p->targets[i], name))
             return;
-    if (p->ntargets < 16)
+    if (p->ntargets < (int)(sizeof(p->targets) / sizeof(p->targets[0])))
         snprintf(p->targets[p->ntargets++], sizeof(p->targets[0]), "%s", name);
 }
 

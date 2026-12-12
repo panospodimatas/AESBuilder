@@ -11,6 +11,8 @@
  * "AESXCL is not there"), guifiles (copied beside the program by a build and sent with it by Run: Linux's and
  * FreeBSD's libaesxcl.so, found by rpath $ORIGIN, and fonts\); pascal (gxPascal's {$IFDEF} names for it).
  * A value's ${key} is another key's value, or: here (the target's folder), targets (their folder), llvm, sdk,
+ * llvmall (llvm-all beside AESBuilder: LLVM with RISC-V, which llvm-mingw has not; AESB_LLVMALL names another;
+ * GemX's: llvm's),
  * python (the bundle's python\python.exe, else py), name (the target's), system (Windows's folder).  No path of the
  * machine AESBuilder was built on is in them: AESBuilder's folder is the only root (AESB_TARGETS names another, for
  * a build tree).
@@ -244,6 +246,17 @@ static void expand(const struct target *x, const char *in, char *out, size_t n, 
                 snprintf(v, sizeof(v), "%s", target_dir());
             else if (!strcmp(name, "llvm"))
                 snprintf(v, sizeof(v), "%s", ab_llvm());
+            else if (!strcmp(name, "llvmall")) {
+                const char *la = getenv("AESB_LLVMALL");
+                if (la && *la)
+                    snprintf(v, sizeof(v), "%s", la);
+                else
+#ifdef _WIN32
+                    snprintf(v, sizeof(v), "%s" AB_SEP "llvm-all", proc_exe_dir());
+#else                                       /* (GemX's: its own clang, RISC-V in it) */
+                    snprintf(v, sizeof(v), "%s", ab_llvm());
+#endif
+            }
             else if (!strcmp(name, "sdk"))
                 snprintf(v, sizeof(v), "%s", build_sdk());
             else if (!strcmp(name, "name"))

@@ -36,7 +36,7 @@ static int g_then_run, g_errors, g_warnings, g_first_error;
 static int uses_aesxcl(void);
 static int is_form_file(const char *p);
 static const AbTarget *g_target;            /* the build's target (B9); Windows 64-bit's kind is "windows" */
-static char g_queue[17][64];                /* Build All Platforms: the targets still to build */
+static char g_queue[33][64];                /* Build All Platforms: the targets still to build */
 static int g_nq, g_iq, g_qfailed;
 static void start(const AbTarget *t, int then_run);
 static int launch(const char *cmd, const char *msg, int first);
@@ -855,7 +855,7 @@ void build_platforms(void)
         return;
     g_nq = g_iq = g_qfailed = 0;
     snprintf(g_queue[g_nq++], sizeof(g_queue[0]), "%s", AB_NATIVE_NAME);
-    for (int i = 0; i < ab_project->ntargets && g_nq < 17; i++)
+    for (int i = 0; i < ab_project->ntargets && g_nq < (int)(sizeof(g_queue) / sizeof(g_queue[0])); i++)
         if (_stricmp(ab_project->targets[i], AB_NATIVE_NAME))
             snprintf(g_queue[g_nq++], sizeof(g_queue[0]), "%s", ab_project->targets[i]);
     ab_trace("platforms: %d", g_nq);

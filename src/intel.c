@@ -655,9 +655,9 @@ static int write_commands(const AbProject *p)
 }
 
 /* Pascal's and Basic's server (2026-12-12): the SDK's gxlsp, on gxPascal's and gxBasic's own checker -- for Pascal
- * the program (.dpr) with the paths gxpascal is given (its units are found beside it), for Basic the .frm, .bas and
- * .cls files in build order (build.c's lang_command); each form's .xfm too (Form1.Button1 completed); -T NAME for a
- * target other than this machine's own (its #If and {$IFDEF} names) */
+ * the program (.dpr) with the paths gxpascal is given (its units, and their forms, are found beside it), for Basic
+ * the .frm, .bas and .cls files in build order (build.c's lang_command) and the forms' .xfm (Form1.Button1
+ * completed); -T NAME for a target other than this machine's own (its #If and {$IFDEF} names) */
 static void start_gxlsp(const AbProject *p)
 {
     char tool[AB_PATH], file[AB_PATH];
@@ -687,7 +687,7 @@ static void start_gxlsp(const AbProject *p)
                                      : !_stricmp(e, ".frm") || !_stricmp(e, ".bas") || !_stricmp(e, ".cls"));
         if (take)
             nsrc++;
-        if (take || (e && !_stricmp(e, ".xfm")))
+        if (take || (g_lang == 2 && e && !_stricmp(e, ".xfm")))   /* (Pascal: its units' {$R} find theirs) */
             k += (size_t)snprintf(cmd + k, n - k, " \"%s\"", file);
     }
     if (!nsrc || k >= n) {

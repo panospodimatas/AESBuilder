@@ -21,7 +21,7 @@ typedef struct AbProject {
     int gui;                        /* a GUI program: no console window (-mwindows) */
     char **files;
     int nfiles;
-    char targets[16][64];           /* the target platforms added (B9): "target = gemx-x64" lines */
+    char targets[32][64];           /* the target platforms added (B9): "target = gemx-x64" lines */
     int ntargets;
     char active[64];                /* the one built: "active = ..."; "" Windows 64-bit */
 } AbProject;
