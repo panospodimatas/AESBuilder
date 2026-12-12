@@ -61,7 +61,7 @@ Write-Host "web: aesx -> $Aesx, top -> $WebTop, emsdk -> $Emsdk"
 # Linux, FreeBSD and NetBSD (B9c's and B9i's sysroots; AESXCL for them when AES-X has made it)
 foreach ($name in 'linux-x64', 'linux-x32', 'linux-arm64', 'linux-arm32', 'freebsd-x64', 'freebsd-x32', 'freebsd-arm64', 'freebsd-arm32',
                'netbsd-x64', 'netbsd-x32', 'netbsd-arm64', 'netbsd-arm32',
-               'linux-riscv64', 'freebsd-riscv64', 'netbsd-riscv64', 'netbsd-riscv32') {       # (RISC-V: AES-X's A12)
+               'linux-riscv64', 'linux-riscv32', 'freebsd-riscv64', 'netbsd-riscv64', 'netbsd-riscv32') {       # (RISC-V: AES-X's A12)
     $d = Join-Path $targets $name
     New-Item -ItemType Directory -Force $d | Out-Null
     Set-Junction "$d\sysroot" "$Sysroots\$name"
@@ -73,7 +73,7 @@ foreach ($name in 'linux-x64', 'linux-x32', 'linux-arm64', 'linux-arm32', 'freeb
         if (Test-Path "$x\$sub") { Copy-Item "$x\$sub" "$d\$sub" -Recurse }
     }
     # (NetBSD's sysroot lacks nothing AESXCL needs: no extra\)
-    if ($name -notlike 'netbsd-*') { Set-Junction "$d\extra" "$AesxclSdk\sysroot-extra\$name" }
+    if ($name -notlike 'netbsd-*' -and $name -ne 'linux-riscv32') { Set-Junction "$d\extra" "$AesxclSdk\sysroot-extra\$name" }
 }
 Write-Host "linux, freebsd, netbsd: sysroot -> $Sysroots\NAME, AESXCL from $AesxclSdk\targets\NAME, extra -> $AesxclSdk\sysroot-extra\NAME"
 

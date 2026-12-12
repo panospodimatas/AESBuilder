@@ -80,8 +80,9 @@ if ($Targets -eq 'all') {
         if (Test-Path $to) { Remove-Item $to -Recurse -Force }
         foreach ($k in $keep) { if (Test-Path "$from\$k") { Copy-Mirror "$from\$k" "$to\$k" } }
     }
-    foreach ($n in 'linux-x64', 'linux-x32', 'linux-arm64', 'linux-arm32', 'linux-riscv64') {
-        Copy-Sysroot "$tg\$n\sysroot" "$Dest\targets\$n\sysroot" @('lib', 'lib64', 'usr\include', 'usr\lib')
+    foreach ($n in 'linux-x64', 'linux-x32', 'linux-arm64', 'linux-arm32', 'linux-riscv64', 'linux-riscv32') {
+        # (lib32: Buildroot's riscv32 libc.so names /lib32/libc.so.6)
+        Copy-Sysroot "$tg\$n\sysroot" "$Dest\targets\$n\sysroot" @('lib', 'lib32', 'lib64', 'usr\include', 'usr\lib')
     }
     foreach ($n in 'freebsd-x64', 'freebsd-x32', 'freebsd-arm64', 'freebsd-arm32', 'freebsd-riscv64') {
         Copy-Sysroot "$tg\$n\sysroot" "$Dest\targets\$n\sysroot" @('lib', 'usr\include', 'usr\lib', 'usr\local\include', 'usr\local\lib')
@@ -92,7 +93,7 @@ if ($Targets -eq 'all') {
     }
     # AESXCL for each (A8 L7, L8): include\aesxcl, lib\libaesxcl.so, fonts\, extra\ (the sysroot-extra it was built with)
     foreach ($n in 'linux-x64', 'linux-x32', 'linux-arm64', 'linux-arm32', 'freebsd-x64', 'freebsd-x32', 'freebsd-arm64', 'freebsd-arm32',
-                'netbsd-x64', 'netbsd-x32', 'netbsd-arm64', 'netbsd-arm32', 'linux-riscv64', 'freebsd-riscv64', 'netbsd-riscv64', 'netbsd-riscv32') {
+                'netbsd-x64', 'netbsd-x32', 'netbsd-arm64', 'netbsd-arm32', 'linux-riscv64', 'linux-riscv32', 'freebsd-riscv64', 'netbsd-riscv64', 'netbsd-riscv32') {
         foreach ($sub in 'include', 'lib', 'fonts', 'extra') {
             if (Test-Path "$tg\$n\$sub") { Copy-Mirror "$tg\$n\$sub" "$Dest\targets\$n\$sub" }
             elseif (Test-Path "$Dest\targets\$n\$sub") { Remove-Item "$Dest\targets\$n\$sub" -Recurse -Force }
@@ -184,7 +185,7 @@ if ($Targets -eq 'all') {
         '',
         'Other platforms (the tool bar''s platform list; Project > Build All Platforms): targets\NAME.ini and',
         'targets\NAME\ -- GemX x64, Linux, FreeBSD and NetBSD on x64, x32, arm64 and arm32, and on RISC-V',
-        '(their system''s headers and libraries: Debian 12''s and 13''s and FreeBSD 14.5''s packages, NetBSD',
+        '(their system''s headers and libraries: Debian 12''s and 13''s, Buildroot''s and FreeBSD 14.5''s packages, NetBSD',
         '11.1''s sets and pkgsrc''s packages, each',
         'under its own licences), the web (Emscripten in targets\web\emsdk, MIT and others; python\ is its',
         'Python, PSF); llvm-all\ is LLVM (Apache-2.0 with LLVM exceptions) for RISC-V.  Run on a target''s machine: a file targets\NAME.remote (host = ..., user = ..., key = ...,',

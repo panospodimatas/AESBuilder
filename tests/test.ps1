@@ -511,7 +511,7 @@ $a = Get-Content "$t\p1\Hello.axproj" -Raw
 if ($a.Contains("target = gemx-x64`r`ntarget = gemx-arm64`r`nfile = main.c") -and -not $a.Contains('active =')) {
     Write-Host 'PASS platforms-file' } else { Write-Host "FAIL platforms-file: [$a]"; $failed++ }
 
-# every target on one project (2026-12-12: 23 beside Windows 64-bit, more than B9's 16): all kept in its file
+# every target on one project (2026-12-12: 24 beside Windows 64-bit, more than B9's 16): all kept in its file
 $all = @(Get-ChildItem "$tg\*.ini" | ForEach-Object { $_.BaseName })
 Remove-Item "$t\p-all" -Recurse -Force -ErrorAction SilentlyContinue
 Invoke-Case 'platforms-many' ("newproject:$t\p-all|Hello;" + (($all | ForEach-Object { "platform:$_" }) -join ';') + ";quit") @(
@@ -553,7 +553,8 @@ $elf = [ordered]@{
     'netbsd-x64' = 'x86-64 /libexec/ld.elf_so'; 'netbsd-x32' = 'x86 /libexec/ld.elf_so'
     'netbsd-arm64' = 'arm64 /libexec/ld.elf_so'; 'netbsd-arm32' = 'arm /libexec/ld.elf_so' }
 # RISC-V (AES-X's A12), when staged with its compiler (llvm-all beside AESBuilder: LLVM with RISCV)
-$riscv = [ordered]@{ 'linux-riscv64' = 'riscv64 /lib/ld-linux-riscv64-lp64d.so.1'; 'freebsd-riscv64' = 'riscv64 /libexec/ld-elf.so.1'
+$riscv = [ordered]@{ 'linux-riscv64' = 'riscv64 /lib/ld-linux-riscv64-lp64d.so.1'; 'linux-riscv32' = 'riscv32 /lib/ld-linux-riscv32-ilp32d.so.1'
+    'freebsd-riscv64' = 'riscv64 /libexec/ld-elf.so.1'
     'netbsd-riscv64' = 'riscv64 /libexec/ld.elf_so'; 'netbsd-riscv32' = 'riscv32 /libexec/ld.elf_so' }
 foreach ($n in $riscv.Keys) {
     if ((Test-Path "$tg\$n\sysroot\usr\include\stdio.h") -and (Test-Path "$(Split-Path -Parent $Exe)\llvm-all\bin\clang.exe")) { $elf[$n] = $riscv[$n] }
