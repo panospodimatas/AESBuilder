@@ -11,6 +11,9 @@
  *    cmd's mkdir, aesbrun.cmd sent with the program and run: a console program in the session, a forms one on the
  *    signed-in person's desktop (a scheduled task); Program Reset and AESBuilder's end end it there (taskkill).
  *  - the web: the page's folder served on this PC (Python's http.server, 127.0.0.1) and the browser opened at it.
+ *  - an emulator on this PC (runlocal = in targets\NAME.ini, Atari TOS's: targets\tos-run.py, the program run on
+ *    an Atari TT in Hatari): that command run with the program's path (and "--gui" for a forms program), its
+ *    output in the Messages as it comes; Program Reset ends it (and the emulator: a job object).
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 #include <stdio.h>
@@ -391,6 +394,36 @@ int run_web(const AbTarget *t, const char *dir)
 #endif
     }
     ab_status("Served");
+    return 0;
+}
+
+/* the program <prog> run by the target's runlocal command on this PC (Atari TOS: Hatari), its output in the Messages */
+int run_local(const AbTarget *t, const char *prog, int gui)
+{
+    char run[AB_PATH * 3], cmd[AB_PATH * 5];
+    if (g_run) {
+        build_message("A program is running on a target already: Program Reset ends it.");
+        ab_trace("run: one already");
+        return -1;
+    }
+    target_get(t, "runlocal", run, sizeof(run));
+    snprintf(cmd, sizeof(cmd), AB_SH_BEGIN "%s \"%s\"%s" AB_SH_END, run, prog, gui ? " --gui" : "");
+    if (getenv("AESB_TRACE_CMD"))
+        ab_trace("command: %s", cmd);
+    timer();
+    g_run = proc_start(cmd, NULL, 1);
+    if (!g_run) {
+        build_message("The program's runner could not be started");
+        ab_trace("run: runner not started");
+        return -1;
+    }
+    snprintf(g_title, sizeof(g_title), "%s", t->title);
+    char m[AB_PATH + 200];
+    snprintf(m, sizeof(m), "Running %s on %s (on this PC) ...", path_name(prog), t->title);
+    build_message(m);
+    ab_trace("run: %s on %s, here", path_name(prog), t->name);
+    ab_status("Running on the target");
+    ab_update();
     return 0;
 }
 

@@ -10,6 +10,10 @@
  * and for a forms program (AESXCL): guicflags, guilibs (added to the build), guineeds (what must be there: else
  * "AESXCL is not there"), guifiles (copied beside the program by a build and sent with it by Run: Linux's and
  * FreeBSD's libaesxcl.so, found by rpath $ORIGIN, and fonts\); pascal (gxPascal's {$IFDEF} names for it).
+ * A compiler other than clang (Atari TOS's GCC): nocolor (its "no colours" option; else -fno-color-diagnostics),
+ * consolesuffix (a console program's, when not suffix's: TOS's .TOS beside a GEM program's .PRG; gxsuffix a Basic or
+ * Pascal one's, TOS's .PRG for all), cxx empty (no C++
+ * for it: C++ projects refused); runlocal (Run: that command on this PC with the program -- run.c).
  * A value's ${key} is another key's value, or: here (the target's folder), targets (their folder), llvm, sdk,
  * llvmall (llvm-all beside AESBuilder: LLVM with RISC-V, which llvm-mingw has not; AESB_LLVMALL names another;
  * GemX's: llvm's),

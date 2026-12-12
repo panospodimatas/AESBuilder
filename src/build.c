@@ -268,6 +268,8 @@ static void finished(int code)
                 if (s)
                     *s = 0;                 /* (index.html's folder) */
                 run_web(g_target, prog);
+            } else if (*target_get(g_target, "runlocal", rh, sizeof(rh))) {
+                run_local(g_target, prog, uses_aesxcl());   /* (Atari TOS: Hatari on this PC) */
             } else {
                 run_remote(g_target, prog, uses_aesxcl(), g_send);
             }
@@ -383,6 +385,23 @@ static int is_form_file(const char *p)
 
 /* a forms program on another platform: AESXCL linked, run under the target's GEM (guirun) -- gui = 1, or forms in
  * the project (gui = 0 is Windows's console subsystem: a forms program that writes to its console, as the tests') */
+/* the compiler's "no colours" (nocolor = in targets\NAME.ini: GCC's is -fdiagnostics-color=never; clang's the default) */
+static const char *nocolor(const AbTarget *t, char *v, size_t n)
+{
+    if (!*target_get(t, "nocolor", v, n))
+        snprintf(v, n, "-fno-color-diagnostics");
+    return v;
+}
+
+/* the program's suffix for target <t>: a console one's consolesuffix if it has one (Atari TOS's .TOS), else suffix
+ * (a Basic or Pascal one's: gxsuffix if the target has one -- TOS's .PRG, gx's run times being GEM programs') */
+static const char *suffix(const AbTarget *t, int gui, char *v, size_t n)
+{
+    if (gui || !*target_get(t, "consolesuffix", v, n))
+        target_get(t, "suffix", v, n);
+    return v;
+}
+
 static int uses_aesxcl(void)
 {
     char file[AB_PATH];
@@ -622,7 +641,7 @@ static int lang_cross(const AbTarget *t, char *cmd, size_t n)
         snprintf(g_output, sizeof(g_output), "%s" AB_SEP "%s" AB_SEP "index.html", t->name, config);
     else
         snprintf(g_output, sizeof(g_output), "%s" AB_SEP "%s" AB_SEP "%s%s", t->name, config, stem,
-                 target_get(t, "suffix", v, sizeof(v)));
+                 *target_get(t, "gxsuffix", v, sizeof(v)) ? v : suffix(t, uses_aesxcl(), v, sizeof(v)));
     snprintf(g_gen, sizeof(g_gen), "%s" AB_SEP "%s" AB_SEP "%s" AB_SEP "gen", ab_project->dir, t->name, config);
     mkdirs(g_gen);
     clear_gen();
@@ -721,8 +740,10 @@ static int lang_link(char *cmd, size_t n)
     }
     /* (as the SDK's gxbasic.cmd and gxpascal.cmd compile it: gnu11, wrapping integers, no warnings of the made C's;
      * no fused a*b+c either -- ARM64's -- so reals and the BGI's pictures come out as on x64) */
-    size_t k = (size_t)snprintf(cmd, n, "%s -fno-color-diagnostics %s -std=gnu11 -fwrapv -ffp-contract=off -w %s",
-                                target_get(t, "cc", v, sizeof(v)), target_get(t, "cflags", w, sizeof(w)),
+    char nc[64];
+    size_t k = (size_t)snprintf(cmd, n, "%s %s %s -std=gnu11 -fwrapv -ffp-contract=off -w %s",
+                                target_get(t, "cc", v, sizeof(v)), nocolor(t, nc, sizeof(nc)),
+                                target_get(t, "cflags", w, sizeof(w)),
                                 ab_debug_config() ? "-O0 -g" : "-O1");
     if (gui)
         k += (size_t)snprintf(cmd + k, n - k, " %s", target_get(t, "guicflags", v, sizeof(v)));
@@ -769,6 +790,12 @@ static int cross_command(const AbTarget *t, char *cmd, size_t n)
         ab_trace("build: no AESXCL for %s", t->name);
         return -1;
     }
+    if (cpp && !web && !*target_get(t, "cxx", v, sizeof(v))) {    /* (Atari TOS: GCC, which AESXCL's C++ cannot use) */
+        snprintf(v, sizeof(v), "C++ is not there for %s yet: only C projects are built for it.", t->title);
+        add(v, NULL, 0, 0, -1);
+        ab_trace("build: no C++ for %s", t->name);
+        return -1;
+    }
     const char *config = ab_debug_config() ? "Debug" : "Release";
     char rel[AB_PATH], stem[256];
     snprintf(stem, sizeof(stem), "%s", ab_project->output);
@@ -785,10 +812,11 @@ static int cross_command(const AbTarget *t, char *cmd, size_t n)
         snprintf(g_output, sizeof(g_output), "%s" AB_SEP "index.html", rel);
         k = (size_t)snprintf(cmd, n, "%s -o \"%s\" -n \"%s\"", target_get(t, "run", v, sizeof(v)), out, stem);
     } else {
-        target_get(t, "suffix", v, sizeof(v));
+        suffix(t, gui, v, sizeof(v));
         snprintf(g_output, sizeof(g_output), "%s" AB_SEP "%s%s", rel, stem, v);
-        k = (size_t)snprintf(cmd, n, "%s -fno-color-diagnostics %s", target_get(t, cpp ? "cxx" : "cc", v, sizeof(v)),
-                             target_get(t, "cflags", missing, sizeof(missing)));
+        char nc[64];
+        k = (size_t)snprintf(cmd, n, "%s %s %s", target_get(t, cpp ? "cxx" : "cc", v, sizeof(v)),
+                             nocolor(t, nc, sizeof(nc)), target_get(t, "cflags", missing, sizeof(missing)));
         if (cpp)
             k += (size_t)snprintf(cmd + k, n - k, " %s", target_get(t, "cxxflags", v, sizeof(v)));
         if (gui)

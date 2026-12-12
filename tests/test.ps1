@@ -543,6 +543,67 @@ if (Test-Path "$tg\gemx-x64\lib\libaesxcl.so") {
     }
 } else { Write-Host 'SKIP gemx (no out\targets\gemx-x64: tools\stage-targets.ps1)' }
 
+# ---- Atari TOS (AES-X's A12): FreeMiNT's GCC (C only), a console program's .TOS and a GEM one's .PRG (TOS's own
+# format: 0x601A first); Run on an Atari TT in Hatari on this PC (targets\tos-run.py: no window here, AXL_TOS_VIDEO=dummy),
+# the program's output in the Messages and its exit code; C++ refused; GCC's errors at their lines; Basic and Pascal
+# (gx's run times for TOS, AES-X's: every program a GEM .PRG) built and run
+function Get-Prg($path) { if (-not (Test-Path $path)) { return 'no file' }; $b = [IO.File]::ReadAllBytes($path); if ($b.Length -gt 28 -and $b[0] -eq 0x60 -and $b[1] -eq 0x1a) { 'prg' } else { 'not a TOS program' } }
+if (Test-Path "$tg\tos-m68k\m68k-mint\bin\m68k-atari-mintelf-gcc.exe") {
+    foreach ($k in 'tos-c', 'tos-err') { Remove-Item "$t\$k" -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory "$t\$k" | Out-Null }
+    Remove-Item "$t\tos-forms", "$t\tos-cpp", "$t\tos-fbas", "$t\tos-fpas", "$t\tos-bas", "$t\tos-pas" -Recurse -Force -ErrorAction SilentlyContinue
+    Set-Content "$t\tos-c\Hello.axproj" "name = Hello`r`noutput = Hello.exe`r`ncflags = -O1 -Wall`r`ngui = 0`r`nfile = main.c`r`n" -NoNewline -Encoding ascii
+    Set-Content "$t\tos-c\main.c" ("#include <stdio.h>`r`n#include <math.h>`r`nint main(void) { printf(`"hello from TOS, %f\n`", sqrt(2.0)); return 3; }`r`n") -NoNewline -Encoding ascii
+    Set-Content "$t\tos-err\Hello.axproj" "name = Hello`r`noutput = Hello.exe`r`ncflags = -O1 -Wall`r`ngui = 0`r`nfile = main.c`r`n" -NoNewline -Encoding ascii
+    Set-Content "$t\tos-err\main.c" "#include <stdio.h>`r`nint main(void)`r`n{`r`n    return nothere;`r`n}`r`n" -NoNewline -Encoding ascii
+    Invoke-Case 'tos-console' "open:$t\tos-c\Hello.axproj;platform:tos-m68k;cmd:Build;waitbuild;quit" @(
+        'platform: tos-m68k', 'build: started tos-m68k\Debug\Hello.TOS', 'build: ok, 0 warnings', 'ended')
+    $e = Get-Prg "$t\tos-c\tos-m68k\Debug\Hello.TOS"; if ($e -eq 'prg') { Write-Host 'PASS tos-console-prg' } else { Write-Host "FAIL tos-console-prg: $e"; $failed++ }
+    Invoke-Case 'tos-error' "open:$t\tos-err\Hello.axproj;platform:tos-m68k;cmd:Build;waitbuild;quit" @(
+        'build: failed, 1 errors, 0 warnings', 'goto: main.c 4:12', 'ended')
+    Invoke-Case 'tos-forms' "newproject:$t\tos-forms|Hello;platform:tos-m68k;cmd:Build;waitbuild;quit" @(
+        'build: started tos-m68k\Debug\Hello.PRG', 'build: ok, 0 warnings', 'ended')
+    $e = Get-Prg "$t\tos-forms\tos-m68k\Debug\Hello.PRG"; if ($e -eq 'prg') { Write-Host 'PASS tos-forms-prg' } else { Write-Host "FAIL tos-forms-prg: $e"; $failed++ }
+    Invoke-Case 'tos-cpp' "newproject:$t\tos-cpp|Hello|c++;platform:tos-m68k;cmd:Build;quit" @('build: no C++ for tos-m68k', 'ended')
+    $gxTos = Test-Path "$tg\tos-m68k\lib\libgxrt.a"
+    if ($gxTos) {
+        foreach ($k in 'tos-bas', 'tos-pas') { New-Item -ItemType Directory "$t\$k" | Out-Null }
+        Set-Content "$t\tos-bas\Hello.axproj" "name = Hello`r`noutput = Hello.exe`r`ncflags = -O1 -Wall`r`ngui = 0`r`nfile = Module1.bas`r`n" -NoNewline -Encoding ascii
+        Set-Content "$t\tos-bas\Module1.bas" ("Attribute VB_Name = `"Module1`"`r`nSub Main()`r`n    Debug.Print `"hello from Basic`"; Sqr(16)`r`nEnd Sub`r`n") -NoNewline -Encoding ascii
+        Set-Content "$t\tos-pas\Hello.axproj" "name = Hello`r`noutput = Hello.exe`r`ncflags = -O1 -Wall`r`ngui = 0`r`nfile = Hello.dpr`r`n" -NoNewline -Encoding ascii
+        Set-Content "$t\tos-pas\Hello.dpr" ("program Hello;`r`n{`$APPTYPE CONSOLE}`r`nuses SysUtils;`r`nbegin`r`n  WriteLn('hello from Pascal ', SizeOf(Pointer) * 8, ' ', " +
+            "Format('%.1f', [Sqrt(2.0)]));`r`nend.`r`n") -NoNewline -Encoding ascii
+        foreach ($k in @(@('tos-bas', "open:$t\tos-bas\Hello.axproj"), @('tos-pas', "open:$t\tos-pas\Hello.axproj"),
+                         @('tos-fbas', "newproject:$t\tos-fbas|Hello|basic"), @('tos-fpas', "newproject:$t\tos-fpas|Hello|pascal"))) {
+            Invoke-Case $k[0] "$($k[1]);platform:tos-m68k;cmd:Build;waitbuild;wait:300;waitbuild;quit" @(
+                'build: started tos-m68k\Debug\Hello.PRG', 'build: ok, 0 warnings', 'ended') -timeout 300000
+            $e = Get-Prg "$t\$($k[0])\tos-m68k\Debug\Hello.PRG"; if ($e -eq 'prg') { Write-Host "PASS $($k[0])-prg" } else { Write-Host "FAIL $($k[0])-prg: $e"; $failed++ }
+        }
+    } else {
+        Invoke-Case 'tos-basic' "newproject:$t\tos-bas|Hello|basic;platform:tos-m68k;cmd:Build;quit" @('build: no gx run time for tos-m68k', 'ended')
+    }
+    if ((Test-Path "$tg\tos-run.py") -and (Test-Path "$tg\tos-m68k\tos\hatari-2.6.0_windows64\hatari.exe")) {
+        # a forms program that shows its form, says so and closes itself (a timer), then the console one
+        Remove-Item "$t\tos-form" -Recurse -Force -ErrorAction SilentlyContinue
+        Copy-Item "$root\tests\forms" "$t\tos-form" -Recurse
+        Set-Content "$t\tos-form\main.c" ("#include <stdio.h>`r`n#include `"forms.h`"`r`n`r`nstatic void Quit(AxControl *s, void *d)`r`n{`r`n    (void)s, (void)d;`r`n" +
+            "    printf(`"shown: %s, %s\n`", ax_caption(Form1.Self), ax_text(Form1.Edit1));`r`n    ax_close(Form1.Self);`r`n}`r`n`r`n" +
+            "int main(int argc, char **argv)`r`n{`r`n    setvbuf(stdout, NULL, _IONBF, 0);`r`n    if (ax_init(argc, argv))`r`n        return 1;`r`n" +
+            "    Application_CreateForms();`r`n    AxControl *t = ax_create(AX_TIMER, Form1.Self, `"Quit`");`r`n    ax_set_interval(t, 3000);`r`n" +
+            "    ax_on_timer(t, Quit, NULL);`r`n    ax_run();`r`n    ax_done();`r`n    return 0;`r`n}`r`n") -NoNewline -Encoding utf8
+        $env:AXL_TOS_VIDEO = 'dummy'
+        Invoke-Case 'tos-run' ("open:$t\tos-c\Hello.axproj;platform:tos-m68k;cmd:RunNoDebug;waitbuild;wait:500;waitrun;" +
+            "open:$t\tos-form\Hello.axproj;platform:tos-m68k;cmd:RunNoDebug;waitbuild;wait:500;waitrun;quit") @(
+            'run: Hello.TOS on tos-m68k, here', 'remote: hello from TOS, 1.414214', 'run: ended, 3',
+            'run: Hello.PRG on tos-m68k, here', "~remote: shown: Made from a form, It's #1", 'run: ended, 0', 'ended') -timeout 600000
+        if ($gxTos) {
+            Invoke-Case 'tos-run-gx' ("open:$t\tos-bas\Hello.axproj;platform:tos-m68k;cmd:RunNoDebug;waitbuild;wait:300;waitbuild;wait:500;waitrun;" +
+                "open:$t\tos-pas\Hello.axproj;platform:tos-m68k;cmd:RunNoDebug;waitbuild;wait:300;waitbuild;wait:500;waitrun;quit") @(
+                '~remote: hello from Basic 4', 'remote: hello from Pascal 32 1.4', 'run: ended, 0', 'ended') -timeout 600000
+        }
+        Remove-Item Env:AXL_TOS_VIDEO
+    } else { Write-Host 'SKIP tos-run (no targets\tos-m68k\tos: tools\stage-targets.ps1)' }
+} else { Write-Host 'SKIP tos (no targets\tos-m68k: tools\stage-targets.ps1)' }
+
 # console programs (gui = 0: the target's compiler and sysroot alone) in C and C++ for Linux, FreeBSD and NetBSD on every
 # CPU
 $elf = [ordered]@{

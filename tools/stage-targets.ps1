@@ -13,7 +13,9 @@ param(
     [string]$Emsdk = 'D:\claudelocal\emsdk',
     [string]$Sysroots = 'D:\claudelocal\sysroots',              # B9c's: linux-x64 ... freebsd-arm32 (tools\unpack-sysroot.py); B9i's netbsd-* (AES-X's linux\netbsd-sysroot.py)
     [string]$AesxclSdk = 'D:\claudelocal\aesxcl-sdk',           # AES-X's AESXCL for them (linux\cross.py): targets\NAME, sysroot-extra\NAME
-    [string]$LlvmAll = 'D:\claudelocal\llvm-all-win'           # LLVM with RISC-V (AES-X's A12; llvm-mingw has none): the RISC-V targets' clang
+    [string]$LlvmAll = 'D:\claudelocal\llvm-all-win',          # LLVM with RISC-V (AES-X's A12; llvm-mingw has none): the RISC-V targets' clang
+    [string]$Mint = 'D:\claudelocal\m68k-mint',                 # Atari TOS: FreeMiNT's GCC for Windows (AES-X's tos\toolchain\mint.sh)
+    [string]$Tos = 'D:\claudelocal\tos'                         # its Run's Atari TT: Hatari 2.6.0, EmuTOS (tt\etos512us.img), FreeMiNT with XaAES (c\)
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
@@ -89,6 +91,24 @@ foreach ($arch in 'x86', 'arm64') {
     }
 }
 Write-Host "windows-x86, windows-arm64: AESXCL from $Aesx\spike\out-x86\sdk, out-arm64\sdk"
+
+# Atari TOS (AES-X's A12): AESXCL for it (tos\build.py: include\aesxcl, lib\libaesxcl.a) and AUTORUN.PRG (out\) copied,
+# hatari\ (AES-X's tos\hatari\run.py, tos-disk.py) copied; m68k-mint\ (the GCC) a junction; tos\ a folder of its own
+# (Hatari's and FreeMiNT's folders junctions, EmuTOS copied: Run's tt\ beside them, made by its first run)
+$d = Join-Path $targets 'tos-m68k'
+$x = Join-Path $AesxclSdk 'targets\tos-m68k'
+New-Item -ItemType Directory -Force $d, "$d\hatari", "$d\out", "$d\tos\tt" | Out-Null
+foreach ($sub in 'include', 'lib') {
+    if (Test-Path "$d\$sub") { Remove-Item "$d\$sub" -Recurse -Force }
+    if (Test-Path "$x\$sub") { Copy-Item "$x\$sub" "$d\$sub" -Recurse } else { Write-Host "  (no $x\$sub)" }
+}
+Copy-Item "$AesxclSdk\tos-m68k\out\AUTORUN.PRG" "$d\out" -Force
+Copy-Item "$Aesx\tos\hatari\run.py", "$Aesx\tos\hatari\tos-disk.py" "$d\hatari" -Force
+Set-Junction "$d\m68k-mint" $Mint
+Set-Junction "$d\tos\hatari-2.6.0_windows64" "$Tos\hatari-2.6.0_windows64"
+Set-Junction "$d\tos\c" "$Tos\c"
+Copy-Item "$Tos\tt\etos512us.img" "$d\tos\tt" -Force
+Write-Host "tos-m68k: AESXCL from $x, m68k-mint -> $Mint, tos\ from $Tos"
 
 # The RISC-V targets' compiler (AES-X's A12: LLVM 23 with RISCV, llvm-mingw has none): llvm-all beside aesbuilder.exe
 # (${llvmall} in their .ini), a junction here; the bundle copies only clang.exe, ld.lld.exe and lib\clang
