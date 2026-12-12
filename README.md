@@ -9,6 +9,9 @@ operating system's own look, from one source (AES-X).
 AESBuilder is itself an AESXCL program in C. Forms are `.xfm` files in Delphi's text form format (Delphi's
 text `.dfm` files open too); C comes first, then C++ (C++Builder's model), Pascal (Delphi's) and Basic (VB6's).
 
+<p align="center"><a href="https://panospodimatas.github.io/GemX/aesbuilder/"><img src="https://panospodimatas.github.io/GemX/images/gemx-desktop.png" alt="The GemX Desktop with Calendar, Notepad and Activity open: AES-X programs, the kind AESBuilder makes" width="90%"></a></p>
+<p align="center"><em>The kind of program you build: GemX's Calendar, Notepad and Activity are AES-X programs.</em></p>
+
 Status: B8 (Windows): projects (`.axproj`), Scintilla editor pages, Build and Run with the AESXCL SDK,
 compiler messages that open the file at the line; the form designer (`.xfm` forms, Tool Palette, Object
 Inspector, Structure view); forms made as C at each build, handlers' stubs in each form's unit; C++ projects as
