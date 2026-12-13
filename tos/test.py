@@ -21,7 +21,10 @@ OUT = os.path.join(ROOT, 'out-tos', 'test')
 FORM = "object Form1: TForm1\r\n  Left = 0\r\n  Top = 0\r\n  Caption = 'Form1'\r\n  ClientHeight = 240\r\n" \
        "  ClientWidth = 360\r\nend\r\n"
 
-# name, script, the lines its trace must have (~: a part of a line), the folders put on D: beside it
+MAIN = "#include <stdio.h>\r\n\r\nint main(void)\r\n{\r\n    printf(\"hello\\n\");\r\n    return 0;\r\n}\r\n"
+
+# name, script, the lines its trace must have (~: a part of a line), the folders put on D: beside it, and what AES-X's
+# injector plays (AESW_INJECT: dlg:N answers an alert)
 CASES = [
     ('start', 'wait:30000;quit',
      ['ready: build SDK /usr, llvm ', '~targets: /System/share/aesxcl/targets, remotes /',
@@ -34,6 +37,16 @@ CASES = [
       '~obj: CheckBox1 TCheckBox in Panel1 at 8,8', "set: Caption = '&OK'", 'insp: Caption = &OK',
       "inspector: '1bad' is not a valid component name", 'saved: Form1.xfm', 'close query: 1', 'ended'],
      {'f1': {'Form1.xfm': FORM}}),
+    # TCodeEdit on TOS (B13b): a file opened, a caret moved, typed, its colouring (the C lexer: printf an identifier,
+    # 11), a word replaced, saved
+    ('editor', 'open:/d/p/main.c;goto:5,5;type:/* changed */;style;state;replace:hello|world;cmd:Save;state;'
+               'wait:30000;quit',
+     ['open: main.c, 8 lines', 'goto: main.c 5:5', 'style: 11', '~shown main.c 5:18 *, modified 1', 'replaced: 1',
+      'saved: main.c', '~shown main.c 5:18, modified 0', 'close query: 1', 'ended'], {'p': {'main.c': MAIN}}),
+    # a changed file when AESBuilder closes: the alert asks, Save chosen (the injector's dlg:1, its first button)
+    ('ask-save', 'open:/d/p/main.c;type:/* changed */;quit',
+     ['open: main.c, 8 lines', 'ask save: main.c -> 1', 'saved: main.c', 'close query: 1', 'ended'],
+     {'p': {'main.c': MAIN}}, 'dlg:1'),
 ]
 
 
@@ -48,7 +61,8 @@ def runner():
 
 
 def case(m, c):
-    name, steps, expect, folders = c
+    name, steps, expect, folders = c[:4]
+    inject = c[4] if len(c) > 4 else ''
     out = os.path.join(OUT, name)
     shutil.rmtree(out, ignore_errors=True)
     os.makedirs(out)
@@ -62,6 +76,8 @@ def case(m, c):
         files.append(os.path.join(tmp, d))
     script = os.path.join(tmp, 'script.txt')
     with open(script, 'w', newline='\r\n') as h:          # (the screen kept while it runs: autorun's shot)
+        if inject:
+            h.write('env AESW_INJECT=%s\n' % inject)
         h.write('env AESB_SCRIPT=%s\nstart AESBUILD.PRG\nsleep 25\nshot main\nwait 600\n' % steps)
     import contextlib
     import io
