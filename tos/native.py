@@ -4,6 +4,9 @@
 # kit's AESXCL for TOS, as one /usr: the native target's SDK (AESBuilder's AESB_SDK "/usr": /usr/bin/aesxcl-cc).
 #   py -I tos\native.py make [--pkgs DIR] [--mint DIR] [--kit DIR] [--out DIR]
 #       DIR\usr from the two packages (unpacked into --pkgs\x), C++ and LTO left out (AESBuilder builds C on TOS)
+#       and beside it AESBUILD.PRG and examples\ (the bundle's Atari: targets\tos-atari.py)
+#   py -I tos\native.py extras [--out DIR]
+#       those two again only (a newer AESBUILD.PRG)
 #   py -I tos\native.py install TT [--out DIR]
 #       into an Atari TT machine of AES-X's tos\hatari\run.py (out\targets\tos-m68k\tt, made by its first run):
 #       its C:'s FreeMiNT sys-root\usr, mint.cnf's "sln ... u:/usr" and TPA_INITIALMEM, C: written again when they change
@@ -95,6 +98,30 @@ def make(a):
     with open(os.path.join(usr, STAMP), 'w', newline='\n') as f:
         f.write(stamp + '\n')
     print('native: %s (%.0f MB)' % (usr, size / 1e6))
+    return extras(a)
+
+
+HELLO_PROJ = "; AESBuilder project: a console program (a .TOS)\r\nname = Hello\r\noutput = Hello.exe\r\ncflags = -O1 -Wall\r\n" \
+             "gui = 0\r\nfile = main.c\r\n"
+HELLO_MAIN = "#include <stdio.h>\r\n\r\nint main(void)\r\n{\r\n    printf(\"Hello from the Atari\\n\");\r\n    return 0;\r\n}\r\n"
+
+
+def extras(a):
+    """beside usr\\, for the bundle's Atari (targets\\tos-atari.py): AESBUILD.PRG (tools\\build-tos.ps1's) and examples\\,
+    D:'s first files -- HELLO, a console program, and FORMS, the repo's test form (tests\\forms)"""
+    prg = os.path.join(ROOT, 'out-tos', 'AESBUILD.PRG')
+    if not os.path.exists(prg):
+        sys.exit('native: no %s (tools\\build-tos.ps1)' % prg)
+    shutil.copyfile(prg, os.path.join(a.out, 'AESBUILD.PRG'))
+    ex = os.path.join(a.out, 'examples')
+    shutil.rmtree(ex, ignore_errors=True)
+    os.makedirs(os.path.join(ex, 'HELLO'))
+    for name, text in (('Hello.axproj', HELLO_PROJ), ('main.c', HELLO_MAIN)):
+        with open(os.path.join(ex, 'HELLO', name), 'w', newline='') as f:
+            f.write(text)
+    shutil.copytree(os.path.join(ROOT, 'tests', 'forms'), os.path.join(ex, 'FORMS'))
+    print('native: %s and %s' % (prg, ex))
+    return 0
 
 
 def cnf_lines(c):
@@ -164,12 +191,14 @@ def main():
     m.add_argument('--mint', default=r'D:\claudelocal\m68k-mint')
     m.add_argument('--kit', default=r'D:\claudelocal\aesxcl-sdk\targets\tos-m68k')
     m.add_argument('--out', default=out)
+    e = sub.add_parser('extras')
+    e.add_argument('--out', default=out)
     i = sub.add_parser('install')
     i.add_argument('tt')
     i.add_argument('--out', default=out)
     i.add_argument('--hatari', default=os.path.join(ROOT, 'out', 'targets', 'tos-m68k', 'hatari'))
     a = ap.parse_args()
-    return make(a) if a.cmd == 'make' else install(a)
+    return make(a) if a.cmd == 'make' else extras(a) if a.cmd == 'extras' else install(a)
 
 
 if __name__ == '__main__':

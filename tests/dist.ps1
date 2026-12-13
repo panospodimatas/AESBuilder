@@ -1,6 +1,7 @@
 # The bundle's test (tools\make-dist.ps1 first): as on a PC with no compiler -- PATH only Windows's own folders, no
 # AESXCL_SDK or AESXCL_LLVM -- the bundle's AESBuilder.exe uses the SDK and llvm-mingw beside it (its first trace line
-# says which), nothing in it names the machine it was made on, and the whole of test.ps1 passes with it.
+# says which), nothing in it names the machine it was made on, AESBuilder on the Atari builds there (B13e), and the
+# whole of test.ps1 passes with it.
 #   .\tests\dist.ps1 [-Dest <the bundle>]
 param([string]$Dest = 'D:\claudelocal\dist\AESBuilder')
 $ErrorActionPreference = 'Continue'
@@ -26,6 +27,13 @@ try {
     Remove-Item Env:AESB_SCRIPT
     $ready = @(Get-Content "$t\dist-ready.out" | Where-Object { $_ -like 'ready:*' }) -join ''
     if ($ready -eq "ready: build SDK $Dest\sdk, llvm $Dest\llvm") { Write-Host 'PASS dist-ready' } else { Write-Host "FAIL dist-ready: [$ready]"; $failed++ }
+
+    # B13e: AESBuilder on the Atari -- the TT's disk made from the bundle (in out\t\atari) and booted without a window:
+    # XaAES starts AESBuilder, which builds the example HELLO with the Atari's own GCC (tos-atari.py --check)
+    if (Test-Path "$Dest\AESBuilder on the Atari.cmd") {
+        & "$env:SystemRoot\System32\cmd.exe" /c "`"$Dest\AESBuilder on the Atari.cmd`" --check --dir `"$t\atari`""
+        if ($LASTEXITCODE -eq 0) { Write-Host 'PASS dist-atari' } else { Write-Host 'FAIL dist-atari'; $failed++ }
+    }
 
     # everything test.ps1 checks, with the bundle's AESBuilder (a PowerShell of its own: its exit code is its result)
     & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$root\tests\test.ps1" -Exe "$Dest\AESBuilder.exe"

@@ -24,6 +24,8 @@
 #                                   lib\ (AESXCL for TOS); for Run (targets\tos-run.py) hatari\ (AES-X's run.py, tos-disk.py),
 #                                   out\AUTORUN.PRG and tos\ (Hatari 2.6.0, EmuTOS 1.4, FreeMiNT 1.19 with XaAES) -- not
 #                                   tt\, the machine's disk, which a first Run makes
+#                                   B13e: native\ (AESBUILD.PRG, the Atari's own GCC as usr\, examples\) and
+#                                   "AESBuilder on the Atari.cmd" (targets\tos-atari.py: AESBuilder on the TT in Hatari)
 #     llvm-all\                     the RISC-V targets' compiler (AES-X's A12: LLVM with RISCV, which llvm-mingw has
 #                                   not): bin\clang.exe, ld.lld.exe and lib\clang\ only (${llvmall} in their .ini)
 param(
@@ -112,9 +114,15 @@ if ($Targets -eq 'all') {
     }
     # Atari TOS (AES-X's A12): the GCC, AESXCL, and Run's Atari TT (not its tt\: made by a first Run, on the user's PC)
     $d = "$Dest\targets\tos-m68k"
-    foreach ($sub in 'm68k-mint', 'include', 'lib', 'hatari', 'out', 'tos\hatari-2.6.0_windows64', 'tos\c', 'tos\tt') {
+    foreach ($sub in 'm68k-mint', 'include', 'lib', 'hatari', 'out', 'tos\hatari-2.6.0_windows64', 'tos\c', 'tos\tt', 'native') {
         Copy-Mirror "$tg\tos-m68k\$sub" "$d\$sub" @('/XD', '__pycache__')
     }
+    # B13e: AESBuilder on the Atari (targets\tos-atari.py; native\ is tos\native.py make's: AESBUILD.PRG, usr\, examples\),
+    # started by a file of its own beside AESBuilder.exe
+    if (-not (Test-Path "$d\native\AESBUILD.PRG")) { throw "no $tg\tos-m68k\native\AESBUILD.PRG (tools\build-tos.ps1, py -I tos\native.py make)" }
+    Set-Content "$Dest\AESBuilder on the Atari.cmd" -Encoding ascii -Value @(
+        '@rem AESBuilder on an Atari TT in Hatari, with its own compiler (targets\tos-atari.py; its options there)',
+        '@"%~dp0python\python.exe" -I "%~dp0targets\tos-atari.py" %*')
     # the RISC-V targets' compiler (AES-X's A12): clang (C and C++, --driver-mode=g++), lld and clang's own headers
     $la = if ($LlvmAll) { $LlvmAll } else { "$Root\out\llvm-all" }
     if (-not (Test-Path "$la\bin\clang.exe")) { throw "no $la\bin\clang.exe (tools\stage-targets.ps1 first)" }
@@ -203,7 +211,13 @@ if ($Targets -eq 'all') {
         'Atari TOS (C programs; a GEM program''s .PRG, a console one''s .TOS): targets\tos-m68k\m68k-mint is FreeMiNT''s',
         'GCC 13.5 with MiNTLib, fdlibm and gemlib (GPL, LGPL and BSD-style licences).  Run starts the program on an Atari TT',
         'in Hatari 2.6.0 (GPL-2.0) with EmuTOS 1.4 (GPL-2.0), FreeMiNT 1.19 and XaAES (GPL-2.0), all in',
-        'targets\tos-m68k\tos; its first Run makes the TT''s disk in targets\tos-m68k\tt (about 330 MB).')
+        'targets\tos-m68k\tos; its first Run makes the TT''s disk in targets\tos-m68k\tt (about 330 MB).',
+        '',
+        'AESBuilder on the Atari: "AESBuilder on the Atari.cmd" starts an Atari TT in Hatari with AESBuilder itself running',
+        'there and FreeMiNT''s own GCC 13.5 and binutils 2.42 (GPL) to build with -- C programs, consoles and forms.  Its',
+        'first start makes the TT''s disk, Atari\AESBuilder-TT.img (C: the system, AESBuilder and the compiler; D: your',
+        'drive, the examples HELLO and FORMS), which keeps what you save.  --hatari EXE: your own Hatari (2.5 or later);',
+        '--update: C: made again from a newer bundle, D: kept (targets\tos-atari.py says more).')
 }
 
 $size = (Get-ChildItem $Dest -Recurse -File | Measure-Object Length -Sum).Sum
