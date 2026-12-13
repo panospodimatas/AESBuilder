@@ -28,7 +28,10 @@
 #define AB_EXE ""
 #define AB_HOME "HOME"
 #define AB_PROJECTS "Developer"                         /* (GemX's ~/Developer: a person's own programs) */
-#if defined(__aarch64__)
+#if defined(__MINT__)                                   /* (Atari TOS under FreeMiNT, B13: native programs only) */
+#define AB_NATIVE_NAME "tos-m68k"
+#define AB_NATIVE_TITLE "Atari TOS"
+#elif defined(__aarch64__)
 #define AB_NATIVE_NAME "gemx-arm64"
 #define AB_NATIVE_TITLE "GemX arm64"
 #elif defined(__arm__)
@@ -52,6 +55,18 @@
 #define _strdup strdup
 #define strtok_s strtok_r
 #define _putenv_s(n, v) setenv((n), (v), 1)
+#ifdef __MINT__                                         /* (MiNTLib: no C11 timespec_get, utimes not utimensat) */
+#include <sys/time.h>
+#include <time.h>
+#ifndef TIME_UTC
+#define TIME_UTC 1
+static inline int ab_timespec_get(struct timespec *ts, int base)
+{
+    return clock_gettime(CLOCK_REALTIME, ts) ? 0 : base;
+}
+#define timespec_get ab_timespec_get
+#endif
+#endif
 #endif
 
 #endif

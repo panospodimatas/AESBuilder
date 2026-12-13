@@ -66,7 +66,7 @@ void designer_handler_name(Designer *dz, const XfmObj *o, const char *event, cha
 }
 const char *designer_path(const Designer *dz) { return dz->path; }
 
-static void tell(Designer *dz, int what)
+static void dz_tell(Designer *dz, int what)
 {
     if (g_listen)
         g_listen(dz, what);
@@ -469,7 +469,7 @@ static void designer_select_held(Designer *dz, XfmObj *o, int add)
             }
     }
     ax_repaint(dz->client);
-    tell(dz, DZ_SELECTION);
+    dz_tell(dz, DZ_SELECTION);
 }
 
 static int snap(int v)
@@ -494,7 +494,7 @@ static void snapshot(Designer *dz)
 static void changed(Designer *dz)
 {
     rebuild(dz);
-    tell(dz, DZ_MODEL | DZ_SELECTION);
+    dz_tell(dz, DZ_MODEL | DZ_SELECTION);
 }
 
 /* the selected controls' rectangles, as the .xfm has them */
@@ -753,7 +753,7 @@ static XfmObj *designer_drop_held(Designer *dz, const char *cls, XfmObj *parent,
     ab_trace("drop: %s at %d,%d in %s", name, xfm_int(o, "Left", 0), xfm_int(o, "Top", 0), parent->name);
     rebuild(dz);
     designer_select(dz, o, 0);
-    tell(dz, DZ_MODEL);
+    dz_tell(dz, DZ_MODEL);
     return o;
 }
 
@@ -946,7 +946,7 @@ static void designer_select_all_held(Designer *dz)
     if (!dz->nsel)
         dz->sel[dz->nsel++] = dz->root;
     ax_repaint(dz->client);
-    tell(dz, DZ_SELECTION);
+    dz_tell(dz, DZ_SELECTION);
 }
 
 void designer_copy(Designer *dz)
@@ -1047,7 +1047,7 @@ static void designer_new_page_held(Designer *dz)
     ab_trace("page: %s in %s", name, pc->name);
     rebuild(dz);
     designer_select(dz, o, 0);
-    tell(dz, DZ_MODEL);
+    dz_tell(dz, DZ_MODEL);
 }
 
 static void designer_dbl_click_held(Designer *dz)
@@ -1155,7 +1155,7 @@ int designer_save(Designer *dz, const char *path)
     free(dz->saved);
     dz->saved = xfm_write(dz->root);
     snprintf(dz->path, sizeof(dz->path), "%s", path);
-    tell(dz, DZ_MODEL);
+    dz_tell(dz, DZ_MODEL);
     return 0;
 }
 

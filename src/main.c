@@ -1005,6 +1005,23 @@ static void CloseQuery(AxControl *s, int *can, void *d)
     ab_trace("close query: %d", *can);
 }
 
+/* a screen smaller than the 1200 pixels the form asks for (an Atari's 640 x 480): the side panes narrower, in step, so
+ * the editor keeps the most of it -- once, when the form is first shown at the size the AES gave it */
+static void MainShow(AxControl *s, void *d)
+{
+    static int done;
+    (void)d;
+    int cw = ax_client_width(s);
+    if (done++ || cw <= 0 || cw >= 1200)
+        return;
+    int w = cw * 290 / 1200, left = w < 190 ? 190 : w;  /* (the Inspector's tabs and its search want 190) */
+    if (w < 140)
+        w = 140;
+    ax_set_width(LeftPanel, left);
+    ax_set_width(RightPanel, w);
+    ab_trace("layout: %d wide, the side panes %d and %d", cw, left, w);
+}
+
 int main(int argc, char **argv)
 {
     setvbuf(stdout, NULL, _IOLBF, 4096);
@@ -1015,6 +1032,7 @@ int main(int argc, char **argv)
     ax_set_client_size(ab_form, 1200, 720);
     ax_set_form_position(ab_form, AX_POSCREENCENTER);
     ax_on_close_query(ab_form, CloseQuery, NULL);
+    ax_on_show(ab_form, MainShow, NULL);
     menus();
 
     /* the tool bar: C++Builder's first buttons, the platform and the build configuration */

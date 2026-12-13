@@ -1,0 +1,104 @@
+# test.py: AESBuilder on Atari TOS (B13a) -- out-tos\AESBUILD.PRG (tools\build-tos.ps1) run on an Atari TT in Hatari
+# (EmuTOS, FreeMiNT, XaAES) by AES-X's tos\hatari\run.py, as targets\tos-run.py runs a program: each case's script
+# (AESB_SCRIPT) played in AESBuilder, its trace read back from the program's output, a screen kept (OUT\CASE\main.png).
+#   py -I tos\test.py [CASE ...]
+# The machine is the staged kit's (out\targets\tos-m68k: tools\stage-targets.ps1), its TT's disk made once in tt\.
+# Each case waits 30 s before it quits: the screen is kept 25 s after the start.
+# SPDX-License-Identifier: GPL-2.0-or-later
+import importlib.util
+import os
+import shutil
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+TARGETS = os.path.join(ROOT, 'out', 'targets')
+KIT = os.path.join(TARGETS, 'tos-m68k')
+PRG = os.path.join(ROOT, 'out-tos', 'AESBUILD.PRG')
+OUT = os.path.join(ROOT, 'out-tos', 'test')
+
+FORM = "object Form1: TForm1\r\n  Left = 0\r\n  Top = 0\r\n  Caption = 'Form1'\r\n  ClientHeight = 240\r\n" \
+       "  ClientWidth = 360\r\nend\r\n"
+
+# name, script, the lines its trace must have (~: a part of a line), the folders put on D: beside it
+CASES = [
+    ('start', 'wait:30000;quit',
+     ['ready: build SDK /usr, llvm ', '~targets: /System/share/aesxcl/targets, remotes /',
+      '~layout: ', 'close query: 1', 'ended'], {}),
+    ('designer', 'open:/d/f1/Form1.xfm;tool:TButton;dz:click:100,100;tool:TPanel;dz:click:200,20;tool:TCheckBox;'
+                 'dz:click:210,30;obj:CheckBox1;sel:Button1;prop:Caption=&OK;insp:Caption;prop:Name=1bad;state;'
+                 'cmd:SaveAll;wait:30000;quit',
+     ['~open: Form1.xfm, the form Form1 with 0 components', 'drop: Button1 at 104,104 in Form1',
+      'drop: Panel1 at 200,24 in Form1', 'drop: CheckBox1 at 8,8 in Panel1',
+      '~obj: CheckBox1 TCheckBox in Panel1 at 8,8', "set: Caption = '&OK'", 'insp: Caption = &OK',
+      "inspector: '1bad' is not a valid component name", 'saved: Form1.xfm', 'close query: 1', 'ended'],
+     {'f1': {'Form1.xfm': FORM}}),
+]
+
+
+def runner():
+    os.environ['AXL_TOS'] = os.path.join(KIT, 'tos')
+    os.environ['AXL_CROSS'] = TARGETS
+    os.environ.setdefault('AXL_TOS_VIDEO', 'dummy')
+    spec = importlib.util.spec_from_file_location('tosrun', os.path.join(KIT, 'hatari', 'run.py'))
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+def case(m, c):
+    name, steps, expect, folders = c
+    out = os.path.join(OUT, name)
+    shutil.rmtree(out, ignore_errors=True)
+    os.makedirs(out)
+    tmp = tempfile.mkdtemp(prefix='abtos-')
+    files = [PRG]
+    for d, content in folders.items():
+        os.makedirs(os.path.join(tmp, d))
+        for f, text in content.items():
+            with open(os.path.join(tmp, d, f), 'w', encoding='utf-8', newline='') as h:
+                h.write(text)
+        files.append(os.path.join(tmp, d))
+    script = os.path.join(tmp, 'script.txt')
+    with open(script, 'w', newline='\r\n') as h:          # (the screen kept while it runs: autorun's shot)
+        h.write('env AESB_SCRIPT=%s\nstart AESBUILD.PRG\nsleep 25\nshot main\nwait 600\n' % steps)
+    import contextlib
+    import io
+    said = io.StringIO()
+    with contextlib.redirect_stdout(said):
+        m.run(script, out, files, tt=os.path.join(KIT, 'tt'), timeout=900)
+    shutil.rmtree(tmp, ignore_errors=True)
+    got = []
+    for f in sorted(os.listdir(out)):
+        if f.endswith('.TXT') and f[:-4].isdigit():
+            with open(os.path.join(out, f), 'rb') as h:
+                got += h.read().decode('utf-8', 'replace').replace('\r\n', '\n').split('\n')
+    missing = [e for e in expect if not any(g == e or (e.startswith('~') and e[1:] in g) for g in got)]
+    return name, missing, got
+
+
+def main():
+    want = sys.argv[1:]
+    for f in (PRG, os.path.join(KIT, 'hatari', 'run.py'), os.path.join(KIT, 'out', 'AUTORUN.PRG')):
+        if not os.path.exists(f):
+            print('tos: no %s (tools\\build-tos.ps1, tools\\stage-targets.ps1)' % f)
+            return 1
+    cases = [c for c in CASES if not want or c[0] in want]
+    m = runner()
+    failed = 0
+    for c in cases:
+        name, missing, got = case(m, c)
+        if missing:
+            failed += 1
+            print('FAIL %s' % name, flush=True)
+            for e in missing:
+                print('   missing: ' + e, flush=True)
+        else:
+            print('PASS %s' % name, flush=True)
+    print('%d failed' % failed if failed else 'all passed')
+    return 1 if failed else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

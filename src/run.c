@@ -196,8 +196,13 @@ int run_copy_into(const char *src, const char *dir)
         close(in);
     if (out < 0 || close(out) || got < 0)
         return -1;
+#ifdef __MINT__                                         /* (MiNTLib has no utimensat) */
+    struct timeval tv[2] = { { a.st_atime, 0 }, { a.st_mtime, 0 } };
+    utimes(to, tv);
+#else
     struct timespec tv[2] = { a.st_atim, a.st_mtim };      /* (its time kept: unchanged next time) */
     utimensat(AT_FDCWD, to, tv, 0);
+#endif
     return 0;
 #else
     WIN32_FILE_ATTRIBUTE_DATA a, b;

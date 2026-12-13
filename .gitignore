@@ -8,3 +8,4 @@ out/
 targets/*.remote
 targets/vm/
 out-gemx/
+out-tos/

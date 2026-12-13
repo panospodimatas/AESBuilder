@@ -35,6 +35,7 @@ the web as AES-X's shells arrive (its phases A7 to A10).
 | B9 | Cross-compiling from Windows for GemX, Linux, FreeBSD, NetBSD and the web on every CPU they have (macOS later), Run on the target over SSH, and one zip with everything (see "B9" below) | the all-targets zip, unzipped anywhere, builds every target and runs each where there is a machine for it |
 | B10 | AESBuilder on GemX: an app in `/Applications`, its compilers and cross kits in GemX's Developer component, projects in `~/Developer` (see "B10" below); after B9 | AESBuilder on GemX designs, builds, runs and debugs a forms program and cross-builds for every target B9 has |
 | B11 | Basic and Pascal for every target (see "B11" below; AES-X's A11 makes their run times for each) | a Basic and a Pascal project, console and forms, build for every installed target |
+| B13 | AESBuilder on Atari TOS: a GEM program for the TT and Falcon (68020-60, FreeMiNT, XaAES) that builds native TOS programs only (see "B13" below); after B9l | AESBuilder on the Atari designs, builds and runs a TOS program |
 
 ## Progress
 
@@ -553,6 +554,22 @@ Tests (`tests\test.ps1`): `pascal-target` (B9d's, now built); `console-b11-bas`,
 program each, all twelve Unix targets: CPU and loader read back, its C in `gen`); `forms-b11-forms-bas`,
 `forms-b11-forms-pas` (a new forms project each, all twelve, `libaesxcl.so` and fonts beside it); `web-b11-forms-*`
 (the two as pages); `gemx-basic` (GemX x64, once its kit has the run times); `gemx-qemu` runs the console two on GemX.
+
+## B13: AESBuilder on Atari TOS (begun 2026-12-13)
+
+The user, 2026-12-12: AESBuilder running on the Atari (Hatari) builds only native TOS programs -- no cross compilers
+or kits there, unlike GemX's 13.  One source tree with Windows and GemX (B10a's `port.h`, `proc_posix.c`): MiNTLib
+is POSIX enough (`fork`, pipes, `waitpid`); `port.h`'s `__MINT__` part names the native target `tos-m68k` and stands
+in for C11's `timespec_get` (MiNTLib's `clock_gettime`); `run.c` keeps a copied file's time with `utimes` (no
+`utimensat`); `designer.c`'s `tell` is `dz_tell` (MiNTLib's `unistd.h` has a `tell`).
+
+| Step | What | Done when |
+|---|---|---|
+| B13a | **Done 2026-12-13.** `tools\build-tos.ps1`: `out-tos\AESBUILD.PRG` (854 KB) cross-built on Windows with FreeMiNT's GCC 13.5 (`-m68020-60 -O2`) against the kit's `libaesxcl.a` (`targets\tos-m68k`, AES-X's A12); the Atari's libaesxcl has no TCodeEdit, so AES-X's `ax_code.c` is built in with `tos\axc_none.c` as its system side (the editor's pages there, empty), as B10a did on GemX. A screen smaller than the form's 1200 pixels (the TT's 640 x 480) gets narrower side panes when the main form is first shown (`main.c`'s `MainShow`: the left 190, the right in step), so the editor keeps the middle. `tos\test.py` runs it on an Atari TT in Hatari 2.6 (EmuTOS 1.4, FreeMiNT 1.19, XaAES) by AES-X's `tos\hatari\run.py` from the staged kit, a script played in it (`AESB_SCRIPT`), its trace read back, a screen kept in `out-tos\test\CASE\main.png` | `start` (it starts, lays out for 640 x 480, quits), `designer` (a form opened, a button, a panel and a check box in it dropped, the Inspector's caption and its error for a bad name, saved) |
+| B13b | **TCodeEdit on TOS** (AES-X's: ax_code.c and a system side drawn by AESXCL, as GemX's A7c), then `axc_none.c` goes | AESBuilder's editor shows and edits `main.c` on the Atari |
+| B13c | **A compiler on the Atari**: FreeMiNT's native GCC 13.5 for the 68020-60 (its GitHub `gcc-13.5.0-m68020-60mint`, about 49 MB: a download, the user's yes) with MiNTLib, gemlib and the kit's `libaesxcl.a` on the TT's disk; the native target's file (`/usr/share/aesxcl/targets/tos-m68k.ini` or beside the program) and Run as a local program (shel_write or `fork`/`exec`) | a C console and a forms project build and run on the Atari |
+| B13d | **AESBuilder's menu bar on TOS**: AESXCL's main menu is not shown in Hatari (XaAES's desktop menu stays; asked AES-X 2026-12-13), and a child control is not clipped to its parent (the designer's form over the right pane: asked AES-X) | the menu bar's commands work; the designer's form stays in its page |
+| B13e | **Basic and Pascal on the Atari** (gxbasic and gxpascal built for TOS, after B13c) and the bundle: `AESBUILD.PRG` and its files for the TT's disk (a zip, or a disk image Hatari boots) | a Basic and a Pascal project build on the Atari; the user's Hatari runs AESBuilder from it |
 
 ## Where things are
 
