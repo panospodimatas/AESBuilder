@@ -34,7 +34,8 @@ static void child(const char *cmdline, const char *dir)
 {
     if (dir && *dir && chdir(dir))
         _exit(127);
-    execl("/bin/sh", "sh", "-c", cmdline, (char *)NULL);
+    const char *sh = access("/bin/sh", X_OK) && !access("/bin/bash", X_OK) ? "/bin/bash" : "/bin/sh";
+    execl(sh, "sh", "-c", cmdline, (char *)NULL);      /* (FreeMiNT's: bash, no /bin/sh) */
     _exit(127);
 }
 

@@ -23,6 +23,8 @@ FORM = "object Form1: TForm1\r\n  Left = 0\r\n  Top = 0\r\n  Caption = 'Form1'\r
 
 MAIN = "#include <stdio.h>\r\n\r\nint main(void)\r\n{\r\n    printf(\"hello\\n\");\r\n    return 0;\r\n}\r\n"
 
+PROJ = "; AESBuilder project\r\nname = Hello\r\noutput = Hello.exe\r\ncflags = -O1 -Wall\r\ngui = 0\r\nfile = main.c\r\n"
+
 # name, script, the lines its trace must have (~: a part of a line), the folders put on D: beside it, and what AES-X's
 # injector plays (AESW_INJECT: dlg:N answers an alert)
 CASES = [
@@ -47,6 +49,11 @@ CASES = [
     ('ask-save', 'open:/d/p/main.c;type:/* changed */;quit',
      ['open: main.c, 8 lines', 'ask save: main.c -> 1', 'saved: main.c', 'close query: 1', 'ended'],
      {'p': {'main.c': MAIN}}, 'dlg:1'),
+    # B13c: built on the Atari by its own GCC (tos\native.py's /usr on the TT's C:): /usr/bin/aesxcl-cc, a console
+    # program's .TOS
+    ('native-build', 'open:/d/n/Hello.axproj;platform:tos-m68k;cmd:Build;waitbuild;wait:20000;quit',
+     ['project: Hello, 1 files', 'build: started Hello.TOS', 'build: ok, 0 warnings', 'close query: 1', 'ended'],
+     {'n': {'Hello.axproj': PROJ, 'main.c': MAIN}}),
 ]
 
 
@@ -102,6 +109,13 @@ def main():
             return 1
     cases = [c for c in CASES if not want or c[0] in want]
     m = runner()
+    if os.path.exists(os.path.join(KIT, 'native', 'usr')):     # (B13c: the Atari's own compiler on its C:)
+        m.machine(m.disk(), os.path.join(KIT, 'tt'))
+        spec = importlib.util.spec_from_file_location('native', os.path.join(HERE, 'native.py'))
+        n = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(n)
+        n.install(type('A', (), {'tt': os.path.join(KIT, 'tt'), 'out': os.path.join(KIT, 'native'),
+                                 'hatari': os.path.join(KIT, 'hatari')}))
     failed = 0
     for c in cases:
         name, missing, got = case(m, c)

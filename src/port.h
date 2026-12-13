@@ -17,6 +17,8 @@
 #define AB_CMD ".cmd"                                   /* the SDK's wrappers: bin\aesxcl-cc.cmd ... */
 #define AB_SH_BEGIN "cmd.exe /d /s /c \""              /* a command line with quotes of its own, for cmd.exe */
 #define AB_SH_END "\""
+#define AB_NOCOLOR "-fno-color-diagnostics"             /* (the native compiler's: clang's) */
+#define AB_NATIVE_SUFFIX(gui) ((void)(gui), "")      /* (the project's own output name) */
 #else
 #include <stdlib.h>
 #include <string.h>
@@ -31,6 +33,8 @@
 #if defined(__MINT__)                                   /* (Atari TOS under FreeMiNT, B13: native programs only) */
 #define AB_NATIVE_NAME "tos-m68k"
 #define AB_NATIVE_TITLE "Atari TOS"
+#define AB_NOCOLOR "-fdiagnostics-color=never"         /* (FreeMiNT's GCC) */
+#define AB_NATIVE_SUFFIX(gui) ((gui) ? ".PRG" : ".TOS")  /* (a GEM program, a console one) */
 #elif defined(__aarch64__)
 #define AB_NATIVE_NAME "gemx-arm64"
 #define AB_NATIVE_TITLE "GemX arm64"
@@ -45,6 +49,10 @@
 #define AB_CMD ""                                       /* (the system's aesxcl-cc, a shell script) */
 #define AB_SH_BEGIN ""                                  /* (proc_posix.c: /bin/sh -c already) */
 #define AB_SH_END ""
+#ifndef AB_NOCOLOR
+#define AB_NOCOLOR "-fno-color-diagnostics"
+#define AB_NATIVE_SUFFIX(gui) ((void)(gui), "")
+#endif
 #define AB_SYS_TARGETS "/System/share/aesxcl/targets"    /* (GemX's kits: its Developer component, B10c/d) */
 #define _getcwd getcwd
 #define _stricmp strcasecmp

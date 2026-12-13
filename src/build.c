@@ -931,7 +931,7 @@ static void start(const AbTarget *t, int then_run)
             return;
         goto start;
     }
-    size_t k = (size_t)snprintf(cmd, sizeof(cmd), AB_SH_BEGIN "\"%s\" -fno-color-diagnostics", cc);
+    size_t k = (size_t)snprintf(cmd, sizeof(cmd), AB_SH_BEGIN "\"%s\" " AB_NOCOLOR, cc);
     int nsrc = 0;
     if (ab_project) {
         snprintf(g_dir, sizeof(g_dir), "%s", ab_project->dir);
@@ -940,6 +940,9 @@ static void start(const AbTarget *t, int then_run)
         char *dx = strrchr(g_output, '.');  /* (a project made on Windows: Hello.exe is Hello here) */
         if (dx && !_stricmp(dx, ".exe"))
             *dx = 0;
+        if (*AB_NATIVE_SUFFIX(ab_project->gui) && !strrchr(path_name(g_output), '.'))   /* (TOS: .PRG or .TOS) */
+            snprintf(g_output + strlen(g_output), sizeof(g_output) - strlen(g_output), "%s",
+                     AB_NATIVE_SUFFIX(ab_project->gui));
 #endif
         flags = ab_project->cflags;
         gui = ab_project->gui;
@@ -970,7 +973,7 @@ static void start(const AbTarget *t, int then_run)
             char *n = (char *)path_name(g_dir);
             snprintf(g_output, sizeof(g_output), "%s", n);
             char *dot = strrchr(g_output, '.');
-            snprintf(dot, sizeof(g_output) - (size_t)(dot - g_output), "%s", AB_EXE);
+            snprintf(dot, sizeof(g_output) - (size_t)(dot - g_output), "%s", *AB_NATIVE_SUFFIX(1) ? AB_NATIVE_SUFFIX(1) : AB_EXE);
             if (n > g_dir)
                 n[-1] = 0;
             k += (size_t)snprintf(cmd + k, sizeof(cmd) - k, " %s%s \"%s\"", flags, AB_NATIVE_GUI(1), editor_path(c));
