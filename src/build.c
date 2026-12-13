@@ -940,9 +940,10 @@ static void start(const AbTarget *t, int then_run)
         char *dx = strrchr(g_output, '.');  /* (a project made on Windows: Hello.exe is Hello here) */
         if (dx && !_stricmp(dx, ".exe"))
             *dx = 0;
-        if (*AB_NATIVE_SUFFIX(ab_project->gui) && !strrchr(path_name(g_output), '.'))   /* (TOS: .PRG or .TOS) */
+        int gs = ab_project->gui || uses_aesxcl();     /* (TOS: .PRG for a GEM program, its forms or gui = 1) */
+        if (*AB_NATIVE_SUFFIX(gs) && !strrchr(path_name(g_output), '.'))
             snprintf(g_output + strlen(g_output), sizeof(g_output) - strlen(g_output), "%s",
-                     AB_NATIVE_SUFFIX(ab_project->gui));
+                     AB_NATIVE_SUFFIX(gs));
 #endif
         flags = ab_project->cflags;
         gui = ab_project->gui;

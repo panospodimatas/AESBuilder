@@ -25,7 +25,25 @@ MAIN = "#include <stdio.h>\r\n\r\nint main(void)\r\n{\r\n    printf(\"hello\\n\"
 
 PROJ = "; AESBuilder project\r\nname = Hello\r\noutput = Hello.exe\r\ncflags = -O1 -Wall\r\ngui = 0\r\nfile = main.c\r\n"
 
-# name, script, the lines its trace must have (~: a part of a line), the folders put on D: beside it, and what AES-X's
+RAN = ("#include <stdio.h>\r\n\r\nint main(void)\r\n{\r\n    FILE *f = fopen(\"/d/OUT/RAN.TXT\", \"w\");\r\n"
+       "    fprintf(f, \"ran natively %d\\n\", 6 * 7);\r\n    fclose(f);\r\n    return 0;\r\n}\r\n")
+
+
+def forms():
+    """the repo's test form (tests\\forms), its main.c one that writes the form's caption to D:\\OUT and ends (a timer)"""
+    d = os.path.join(ROOT, 'tests', 'forms')
+    files = {f: open(os.path.join(d, f), encoding='utf-8', newline='').read() for f in os.listdir(d)}
+    files['main.c'] = ("#include <stdio.h>\r\n#include \"forms.h\"\r\n\r\nstatic void Quit(AxControl *s, void *d)\r\n{\r\n"
+                       "    FILE *f = fopen(\"/d/OUT/FORM.TXT\", \"w\");\r\n    (void)s, (void)d;\r\n"
+                       "    fprintf(f, \"shown: %s, %s\\n\", ax_caption(Form1.Self), ax_text(Form1.Edit1));\r\n"
+                       "    fclose(f);\r\n    ax_close(Form1.Self);\r\n}\r\n\r\nint main(int argc, char **argv)\r\n{\r\n"
+                       "    if (ax_init(argc, argv))\r\n        return 1;\r\n    Application_CreateForms();\r\n"
+                       "    AxControl *t = ax_create(AX_TIMER, Form1.Self, \"Quit\");\r\n    ax_set_interval(t, 3000);\r\n"
+                       "    ax_on_timer(t, Quit, NULL);\r\n    ax_run();\r\n    ax_done();\r\n    return 0;\r\n}\r\n")
+    return files
+
+
+# name, script, the lines its trace must have (~: a part of a line; file:NAME=TEXT a line of D:\\OUT\\NAME), the folders put on D: beside it, and what AES-X's
 # injector plays (AESW_INJECT: dlg:N answers an alert)
 CASES = [
     ('start', 'wait:30000;quit',
@@ -54,6 +72,14 @@ CASES = [
     ('native-build', 'open:/d/n/Hello.axproj;platform:tos-m68k;cmd:Build;waitbuild;wait:20000;quit',
      ['project: Hello, 1 files', 'build: started Hello.TOS', 'build: ok, 0 warnings', 'close query: 1', 'ended'],
      {'n': {'Hello.axproj': PROJ, 'main.c': MAIN}}),
+    # Run on the Atari (no debugger there): the program built and started on its own, what it wrote read back
+    ('native-run', 'open:/d/n/Hello.axproj;platform:tos-m68k;cmd:RunNoDebug;waitbuild;wait:20000;quit',
+     ['build: started Hello.TOS', 'build: ok, 0 warnings', 'run: Hello.TOS', 'file:RAN.TXT=ran natively 42', 'ended'],
+     {'n': {'Hello.axproj': PROJ, 'main.c': RAN}}),
+    # a forms project built on the Atari: its form made as C there, a GEM program (.PRG: it uses AESXCL), run
+    ('native-forms', 'open:/d/f/Hello.axproj;platform:tos-m68k;cmd:RunNoDebug;waitbuild;wait:30000;quit',
+     ['forms: 1 made as C in gen', 'build: started Hello.PRG', 'build: ok, 0 warnings', 'run: Hello.PRG',
+      "file:FORM.TXT=~shown: Made from a form, It's #1", 'ended'], {'f': forms()}),
 ]
 
 
@@ -97,7 +123,14 @@ def case(m, c):
         if f.endswith('.TXT') and f[:-4].isdigit():
             with open(os.path.join(out, f), 'rb') as h:
                 got += h.read().decode('utf-8', 'replace').replace('\r\n', '\n').split('\n')
-    missing = [e for e in expect if not any(g == e or (e.startswith('~') and e[1:] in g) for g in got)]
+    def has(e, lines):
+        return any(g == e or (e.startswith('~') and e[1:] in g) for g in lines)
+
+    def file_has(e):
+        name, text = e[5:].split('=', 1)
+        p = os.path.join(out, name)
+        return os.path.exists(p) and has(text, open(p, 'rb').read().decode('utf-8', 'replace').splitlines())
+    missing = [e for e in expect if not (file_has(e) if e.startswith('file:') else has(e, got))]
     return name, missing, got
 
 

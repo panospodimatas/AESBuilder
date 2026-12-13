@@ -6,7 +6,7 @@
 #       DIR\usr from the two packages (unpacked into --pkgs\x), C++ and LTO left out (AESBuilder builds C on TOS)
 #   py -I tos\native.py install TT [--out DIR]
 #       into an Atari TT machine of AES-X's tos\hatari\run.py (out\targets\tos-m68k\tt, made by its first run):
-#       its C:'s FreeMiNT sys-root\usr, mint.cnf's "sln ... u:/usr", C: written again -- once for each make
+#       its C:'s FreeMiNT sys-root\usr, mint.cnf's "sln ... u:/usr" and TPA_INITIALMEM, C: written again when they change
 # SPDX-License-Identifier: GPL-2.0-or-later
 import argparse
 import importlib.util
@@ -24,6 +24,7 @@ TRIPLE = 'm68k-atari-mintelf'
 VER = '13.5.0'
 SYSDIR = os.path.join('mint', '1-19-154')
 SLN = 'sln ${SYSDIR}sys-root/usr      u:/usr'
+TPA = 'TPA_INITIALMEM=65536'    # (KB beside a new program: cc1's stack and heap)
 STAMP = 'AESBNATV.TXT'          # (in /usr: which make it is -- install writes C: again when it differs)
 
 # aesxcl-cc on the Atari: the kit's link line (lib\aesxcl.txt), the Windows SDK's wrapper's name; LF, bash's
@@ -96,22 +97,9 @@ def make(a):
     print('native: %s (%.0f MB)' % (usr, size / 1e6))
 
 
-def install(a):
-    tt = a.tt
-    usr = os.path.join(a.out, 'usr')
-    img = os.path.join(tt, 'disk.img')
-    c = os.path.join(tt, 'c')
-    if not os.path.exists(os.path.join(usr, STAMP)):
-        sys.exit('native: no %s (native.py make)' % usr)
-    if not os.path.exists(img):
-        sys.exit('native: no %s (the machine: run.py makes it on its first run)' % img)
-    want = open(os.path.join(usr, STAMP)).read()
-    have = os.path.join(c, SYSDIR, 'sys-root', 'usr', STAMP)
-    if os.path.exists(have) and open(have).read() == want:
-        return 0
-    dst = os.path.join(c, SYSDIR, 'sys-root', 'usr')
-    shutil.rmtree(dst, ignore_errors=True)
-    shutil.copytree(usr, dst)
+def cnf_lines(c):
+    """mint.cnf for the compiler: /usr linked (FreeMiNT's line, commented out, enabled) and TPA_INITIALMEM (cc1 asks
+    for more than the default 1024 KB beside it: "Fatal error: insufficient memory"); True when it changed"""
     cnf = os.path.join(c, SYSDIR, 'mint.cnf')
     with open(cnf, 'rb') as f:
         text = f.read()
@@ -124,8 +112,41 @@ def install(a):
         else:
             at = next((i for i, l in enumerate(lines) if l.startswith(b'sln ${SYSDIR}sys-root/var')), len(lines))
             lines.insert(at, SLN.encode())
-        with open(cnf, 'wb') as f:
-            f.write(nl.join(lines))
+    tpa = [i for i, l in enumerate(lines) if l.lstrip(b'#').startswith(b'TPA_INITIALMEM=')]
+    want = TPA.encode()
+    if tpa:
+        lines[tpa[0]] = want
+    else:
+        lines.append(want)
+    out = nl.join(lines)
+    if out == text:
+        return False
+    with open(cnf, 'wb') as f:
+        f.write(out)
+    return True
+
+
+def install(a):
+    tt = a.tt
+    usr = os.path.join(a.out, 'usr')
+    img = os.path.join(tt, 'disk.img')
+    c = os.path.join(tt, 'c')
+    if not os.path.exists(os.path.join(usr, STAMP)):
+        sys.exit('native: no %s (native.py make)' % usr)
+    if not os.path.exists(img):
+        sys.exit('native: no %s (the machine: run.py makes it on its first run)' % img)
+    want = open(os.path.join(usr, STAMP)).read()
+    have = os.path.join(c, SYSDIR, 'sys-root', 'usr', STAMP)
+    changed = False
+    if not (os.path.exists(have) and open(have).read() == want):
+        dst = os.path.join(c, SYSDIR, 'sys-root', 'usr')
+        shutil.rmtree(dst, ignore_errors=True)
+        shutil.copytree(usr, dst)
+        changed = True
+    if cnf_lines(c):
+        changed = True
+    if not changed:
+        return 0
     spec = importlib.util.spec_from_file_location('tosdisk', os.path.join(a.hatari, 'tos-disk.py'))
     td = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(td)
