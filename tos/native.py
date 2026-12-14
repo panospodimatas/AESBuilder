@@ -2,8 +2,12 @@
 # for the 68020-60 (their GitHub releases gcc-13_5_0-mintelf, binutils-2_42-mintelf-2: m68k programs, run on the
 # Atari), MiNTLib, gemlib and fdlibm (the cross toolchain's m68020-60 libraries and headers: the same 68k code) and the
 # kit's AESXCL for TOS, as one /usr: the native target's SDK (AESBuilder's AESB_SDK "/usr": /usr/bin/aesxcl-cc).
-#   py -I tos\native.py make [--pkgs DIR] [--mint DIR] [--kit DIR] [--out DIR]
-#       DIR\usr from the two packages (unpacked into --pkgs\x), C++ and LTO left out (AESBuilder builds C on TOS)
+#   py -I tos\native.py make [--pkgs DIR] [--mint DIR] [--kit DIR] [--sdk DIR] [--out DIR]
+#       DIR\usr from the two packages (unpacked into --pkgs\x), C++ and LTO left out (AESBuilder builds C on TOS);
+#       B13e: AES-X's gxbasic.ttp and gxpascal.ttp (the kit's native\) in /usr/bin with their wrappers gxbasic and
+#       gxpascal (the Windows SDK's .cmd's arguments), the kit's headers in /usr/share/gx/include, Pascal's units in
+#       /usr/share/gx/pascal; their object cache's seeds (tos\seed\pascal's programs' objects, made with --sdk's
+#       gxpascal.exe and --mint's cross GCC) in /usr/share/gx/cache
 #       and beside it AESBUILD.PRG and examples\ (the bundle's Atari: targets\tos-atari.py)
 #   py -I tos\native.py extras [--out DIR]
 #       those two again only (a newer AESBUILD.PRG)
@@ -12,9 +16,12 @@
 #       its C:'s FreeMiNT sys-root\usr, mint.cnf's "sln ... u:/usr" and TPA_INITIALMEM, C: written again when they change
 # SPDX-License-Identifier: GPL-2.0-or-later
 import argparse
+import concurrent.futures
+import hashlib
 import importlib.util
 import os
 import shutil
+import subprocess
 import sys
 import tarfile
 
@@ -35,6 +42,111 @@ AESXCL_CC = '''#!/bin/bash
 # aesxcl-cc (AESBuilder on TOS, B13c): FreeMiNT's GCC for the 68020-60 with AESXCL for TOS
 exec gcc -m68020-60 -I/usr/include/aesxcl "$@" -L/usr/lib -laesxcl -lscintilla -lstdc++ -lgem -lm
 '''
+
+# gxbasic and gxpascal on the Atari (B13e): AES-X's compilers for TOS (the kit's native\gxbasic.ttp, gxpascal.ttp: C
+# from Basic and Pascal, as -T tos-m68k on Windows), then GCC with gx's run times -- the Windows SDK's gxbasic.cmd and
+# gxpascal.cmd's arguments (AESBuilder's lang_command: -g, -console or -windows, -gen DIR, the sources, -o PROG), the
+# target's gxflags and gxlibs (targets\tos-m68k.ini).  The kit's headers in /usr/share/gx/include (gxcompat's are
+# system headers' stand-ins: not in /usr/include), Pascal's units in /usr/share/gx/pascal.
+# GCC on a 68030 takes minutes a file, and a form program is fifteen of them (Classes, Controls, Forms ... : 35 minutes),
+# so the wrappers keep objects: a C file is compiled only when no reference has it and the gen headers it includes
+# (all the way down) byte for byte with an object -- the last build's (the same flags, the same /usr: cache/STAMP) and
+# /usr/share/gx/cache/<language>/<O1 or g>/*/'s, the seeds (make's, on Windows: the same C, the same GCC 13.5, the
+# Release flags -O1 and Debug's -g -O0: AESBuilder's Debug, its default, passes -g)
+GX_CFLAGS = r'''cflags=(-m68020-60 -std=gnu11 $opt -fwrapv -ffp-contract=off -w -D_GNU_SOURCE -D__NO_MATH_INLINES -include gxtls.h
+        -I$G/include -I$G/include/aesxcl -I$G/include/gxcompat)
+'''
+GX_ARGS = r'''G=/usr/share/gx
+src=(); pflags=(); extra=(); out=; gen=; opt=-O1
+while [ $# -gt 0 ]; do
+    case "$1" in
+    -o) out=$2; shift 2 ;;
+    -gen) gen=$2; shift 2 ;;
+    -g) opt="-g -O0"; shift ;;
+    -console|-windows) shift ;;             # (on TOS a Basic or Pascal program is a GEM one always)
+    -D|-U|-I|-F|-M) pflags+=("$1" "$2"); shift 2 ;;
+    *.bas|*.BAS|*.cls|*.CLS|*.frm|*.FRM|*.dpr|*.DPR|*.pas|*.PAS|*.pp|*.lpr) src+=("$1"); shift ;;
+    *) extra+=("$1"); shift ;;
+    esac
+done
+if [ ${#src[@]} -eq 0 ]; then
+    echo "usage: ${0##*/} [-o program.prg] [-g] [-gen dir] sources ... [C files, objects, libraries]" >&2
+    exit 2
+fi
+first=${src[0]}
+name=${first##*/}; name=${name%.*}
+dir=.; case "$first" in */*) dir=${first%/*} ;; esac
+[ -n "$out" ] || out="$dir/$name.PRG"
+[ -n "$gen" ] || gen="$dir/gen/$name"
+new=$gen/.new
+rm -rf "$new"
+mkdir -p "$new" || exit 1
+'''
+GX_BUILD = GX_CFLAGS + r'''key="$opt $(cat $G/cache/STAMP 2>/dev/null)"
+declare -A sum incl
+sums() {        # sum[$2/name]: the md5 of each C file and header in $1
+    local h n
+    ( cd "$1" && md5sum *.c *.h 2>/dev/null ) > "$new/.sums"
+    while read -r h n; do sum[$2/$n]=$h; done < "$new/.sums"
+}
+incs() {        # incl[$1]: the "..." includes of $new/$1 (bash's read is a byte a call on MiNT: one read, a regex)
+    local s l=
+    s=$(< "$new/$1")
+    while [[ $s =~ \#include\ \"([^\"]+)\" ]]; do l="$l ${BASH_REMATCH[1]}"; s=${s#*"${BASH_REMATCH[0]}"}; done
+    incl[$1]=$l
+}
+deps() {        # D: $1 and the gen headers it includes, all the way down
+    local todo=("$1") d=" $1 " f h
+    while [ ${#todo[@]} -gt 0 ]; do
+        f=${todo[0]}; todo=("${todo[@]:1}")
+        [ -n "${incl[$f]+x}" ] || incs "$f"
+        for h in ${incl[$f]}; do
+            case "$d" in *" $h "*) ;; *) [ -f "$new/$h" ] && { d="$d$h "; todo+=("$h"); } ;; esac
+        done
+    done
+    D=$d
+}
+same() {        # all of $2... in reference $1, byte for byte (their md5s)
+    local p=$1 f; shift
+    for f; do [ -n "${sum[$p/$f]}" ] && [ "${sum[$p/$f]}" = "${sum[new/$f]}" ] || return 1; done
+}
+sums "$new" new
+refs=()
+if [ -f "$gen/.key" ] && [ "$(cat "$gen/.key")" = "$key" ]; then sums "$gen" r0; refs+=("r0:$gen"); fi
+fl=O1; [ "$opt" = -O1 ] || fl=g
+for s in $G/cache/$lang/$fl/*/; do [ -d "$s" ] && { p=r${#refs[@]}; sums "$s" $p; refs+=("$p:${s%/}"); }; done
+nc=0; nk=0
+for f in "$new"/*.c; do
+    b=${f##*/}; o=${b%.c}.o; got=
+    deps "$b"
+    for r in "${refs[@]}"; do
+        if [ -f "${r#*:}/$o" ] && same "${r%%:*}" $D; then cp "${r#*:}/$o" "$new/$o" && got=1 && break; fi
+    done
+    if [ -n "$got" ]; then nk=$((nk + 1)); continue; fi
+    echo "$b"
+    gcc "${cflags[@]}" -fdebug-prefix-map="$new"="$gen" -c "$f" -o "$new/$o" || exit 1
+    nc=$((nc + 1))
+done
+echo "${0##*/}: $nc C files compiled, $nk objects kept"
+rm -f "$gen"/*.c "$gen"/*.h "$gen"/*.o "$new/.sums"
+mv "$new"/* "$gen"/ && rm -rf "$new" || exit 1
+echo "$key" > "$gen/.key"
+exec gcc "${cflags[@]}" -I"$gen" "$gen"/*.o "${extra[@]}" -o "$out" -L/usr/lib \
+    -Wl,--wrap=nanosleep,--wrap=usleep -Wl,--start-group -lgxpgui -lgxbasic -lgx -lnprt -lgxrt -lbgi \
+    -laesxcl -lscintilla -lstdc++ -lgem -lm -Wl,--end-group
+'''
+GXBASIC = ('#!/bin/bash\n# gxbasic (AESBuilder on TOS, B13e): a gxBasic program (.bas, .frm, .cls) into a GEM program\n' +
+           GX_ARGS + 'lang=basic\n/usr/bin/gxbasic.ttp -o "$new" -T tos-m68k "${src[@]}" || exit 1\n' + GX_BUILD)
+GXPASCAL = ('#!/bin/bash\n# gxpascal (AESBuilder on TOS, B13e): a gxPascal program (.dpr) into a GEM program\n' + GX_ARGS +
+            'lang=pascal\n/usr/bin/gxpascal.ttp -o "$new" -T tos-m68k -I $G/pascal/rtl -F $G/pascal/fpc/objects \\\n'
+            '    -F $G/pascal/fpc/fv -I $G/pascal/fpc/rtl-console "${pflags[@]}" "${src[@]}" || exit 1\n' + GX_BUILD)
+# the seeds (make): tos\seed\pascal\<name>\'s program into usr\share\gx\cache\pascal\<O1, g>\<name>\, its C (the units' paths
+# the Atari's) and objects; cache\STAMP the kit's (its libraries, headers, compilers: a last build's objects are kept
+# only while it is the same)
+SEED_PASCAL = ('-I', '{P}/rtl', '-F', '{P}/fpc/objects', '-F', '{P}/fpc/fv', '-I', '{P}/fpc/rtl-console')
+SEED_CFLAGS = ('-m68020-60', '-std=gnu11', '-fwrapv', '-ffp-contract=off', '-w', '-D_GNU_SOURCE',
+               '-D__NO_MATH_INLINES', '-include', 'gxtls.h', '-I{G}/include', '-I{G}/include/aesxcl',
+               '-I{G}/include/gxcompat')
 
 DROP_BIN = ('c++', 'g++', TRIPLE + '-c++', TRIPLE + '-g++', 'lto-dump', 'gcov', 'gcov-dump', 'gcov-tool')
 DROP_LIBEXEC = ('cc1plus', 'lto1', 'g++-mapper-server', 'plugin', 'install-tools')
@@ -57,6 +169,66 @@ def copy(src, dst):
     else:
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         shutil.copyfile(src, dst)
+
+
+def seed(a, usr):
+    """usr\\share\\gx\\cache: the seeds -- each tos\\seed\\pascal\\<name>'s program's C (the Windows SDK's gxpascal.exe, -T
+    tos-m68k, its units the Atari's paths: the Atari's gxpascal.ttp's C byte for byte) and objects (the cross GCC 13.5,
+    the wrappers' -O1 flags), and STAMP"""
+    gxp = os.path.join(a.sdk, 'bin', 'gxpascal.exe')
+    cc = os.path.join(a.mint, 'bin', TRIPLE + '-gcc.exe')
+    for p in (gxp, cc):
+        if not os.path.exists(p):
+            sys.exit('native: no %s (--sdk, --mint)' % p)
+    g = os.path.join(usr, 'share', 'gx')
+    P, G = os.path.join(g, 'pascal').replace('\\', '/'), g.replace('\\', '/')
+    cache = os.path.join(g, 'cache')
+    h = hashlib.md5()
+    for d in ('lib', 'native', 'include'):
+        for r, ds, fs in os.walk(os.path.join(a.kit, d)):
+            ds.sort()
+            for f in sorted(fs):
+                h.update(f.encode())
+                with open(os.path.join(r, f), 'rb') as fh:
+                    h.update(fh.read())
+    os.makedirs(cache, exist_ok=True)
+    with open(os.path.join(cache, 'STAMP'), 'w', newline='\n') as f:
+        f.write(h.hexdigest() + '\n')
+    seeds = os.path.join(HERE, 'seed', 'pascal')
+    for name in sorted(os.listdir(seeds)):
+        sd = os.path.join(seeds, name)
+        dst = os.path.join(cache, 'pascal', 'c-' + name)
+        tmp = os.path.join(a.out, 'seed-' + name)
+        for d in (dst, tmp):
+            shutil.rmtree(d, ignore_errors=True)
+            os.makedirs(d)
+        prog = [f for f in sorted(os.listdir(sd)) if f.lower().endswith('.dpr')][0]
+        r = subprocess.run([gxp, '-o', tmp, '-T', 'tos-m68k'] + [x.format(P=P) for x in SEED_PASCAL] + [prog], cwd=sd)
+        if r.returncode:
+            sys.exit('native: gxpascal failed on %s' % os.path.join(sd, prog))
+        for f in os.listdir(tmp):
+            with open(os.path.join(tmp, f), 'rb') as fh:
+                text = fh.read().replace(P.encode(), b'/usr/share/gx/pascal')
+            with open(os.path.join(dst, f), 'wb') as fh:
+                fh.write(text)
+        shutil.rmtree(tmp)
+        cs = [f for f in os.listdir(dst) if f.endswith('.c')]
+        for fl, opt in (('O1', ['-O1']), ('g', ['-g', '-O0'])):
+            fd = os.path.join(cache, 'pascal', fl, name)
+            shutil.rmtree(fd, ignore_errors=True)
+            shutil.copytree(dst, fd)
+            atari = '/usr/share/gx/cache/pascal/%s/%s' % (fl, name)
+
+            def one(f):
+                return subprocess.run([cc] + [x.format(G=G) for x in SEED_CFLAGS] + opt +
+                                      ['-fdebug-prefix-map=%s=%s' % (fd.replace('\\', '/'), atari),
+                                       '-fdebug-prefix-map=%s=%s' % (fd, atari), '-c', f, '-o', f[:-2] + '.o'],
+                                      cwd=fd).returncode
+            with concurrent.futures.ThreadPoolExecutor(os.cpu_count() or 4) as ex:
+                if any(ex.map(one, cs)):
+                    sys.exit('native: GCC failed on a seed of %s' % name)
+        shutil.rmtree(dst)
+        print('native: seed %s, %d objects -O1 and -g' % (name, len(cs)))
 
 
 def make(a):
@@ -93,8 +265,18 @@ def make(a):
     copy(os.path.join(a.kit, 'include', 'aesxcl'), os.path.join(usr, 'include', 'aesxcl'))
     with open(os.path.join(usr, 'bin', 'aesxcl-cc'), 'w', newline='\n') as f:
         f.write(AESXCL_CC)
+    # gxBasic and gxPascal (B13e): AES-X's compilers for TOS, the kit's headers, Pascal's units, their wrappers
+    nat = os.path.join(a.kit, 'native')
+    for f in ('gxbasic.ttp', 'gxpascal.ttp'):
+        copy(os.path.join(nat, f), os.path.join(usr, 'bin', f))
+    copy(os.path.join(a.kit, 'include'), os.path.join(usr, 'share', 'gx', 'include'))
+    copy(os.path.join(nat, 'pascal'), os.path.join(usr, 'share', 'gx', 'pascal'))
+    for name, text in (('gxbasic', GXBASIC), ('gxpascal', GXPASCAL)):
+        with open(os.path.join(usr, 'bin', name), 'w', newline='\n') as f:
+            f.write(text)
+    seed(a, usr)
     size = sum(os.path.getsize(os.path.join(r, f)) for r, _, fs in os.walk(usr) for f in fs)
-    stamp = '%s %s %d' % (GCC, BINUTILS, size)
+    stamp = '%s %s gx %d' % (GCC, BINUTILS, size)
     with open(os.path.join(usr, STAMP), 'w', newline='\n') as f:
         f.write(stamp + '\n')
     print('native: %s (%.0f MB)' % (usr, size / 1e6))
@@ -190,6 +372,7 @@ def main():
     m.add_argument('--pkgs', default=PKGS)
     m.add_argument('--mint', default=r'D:\claudelocal\m68k-mint')
     m.add_argument('--kit', default=r'D:\claudelocal\aesxcl-sdk\targets\tos-m68k')
+    m.add_argument('--sdk', default=r'D:\claudelocal\wt\AES-X\spike\out\sdk')
     m.add_argument('--out', default=out)
     e = sub.add_parser('extras')
     e.add_argument('--out', default=out)

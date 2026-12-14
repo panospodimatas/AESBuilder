@@ -29,6 +29,16 @@ RAN = ("#include <stdio.h>\r\n\r\nint main(void)\r\n{\r\n    FILE *f = fopen(\"/
        "    fprintf(f, \"ran natively %d\\n\", 6 * 7);\r\n    fclose(f);\r\n    return 0;\r\n}\r\n")
 
 
+BAS_PROJ = "; AESBuilder project\r\nname = Hello\r\noutput = Hello.exe\r\ncflags = -O1 -Wall\r\ngui = 0\r\nfile = Module1.bas\r\n"
+BAS = ("Attribute VB_Name = \"Module1\"\r\nSub Main()\r\n    Open \"d:\\OUT\\BAS.TXT\" For Output As #1\r\n"
+       "    Print #1, \"hello from Basic \" & CStr(Sqr(16))\r\n    Close #1\r\nEnd Sub\r\n")
+PAS_PROJ = "; AESBuilder project\r\nname = Hello\r\noutput = Hello.exe\r\ncflags = -O1 -Wall\r\ngui = 0\r\nfile = Hello.dpr\r\n"
+PAS = ("program Hello;\r\n{$APPTYPE CONSOLE}\r\nuses SysUtils;\r\nvar F: TextFile;\r\nbegin\r\n"
+       "  AssignFile(F, 'd:\\OUT\\PAS.TXT');\r\n  Rewrite(F);\r\n"
+       "  WriteLn(F, 'hello from Pascal ', SizeOf(Pointer) * 8, ' ', Format('%.1f', [Sqrt(2.0)]));\r\n"
+       "  CloseFile(F);\r\nend.\r\n")
+
+
 def forms():
     """the repo's test form (tests\\forms), its main.c one that writes the form's caption to D:\\OUT and ends (a timer)"""
     d = os.path.join(ROOT, 'tests', 'forms')
@@ -80,6 +90,19 @@ CASES = [
     ('native-forms', 'open:/d/f/Hello.axproj;platform:tos-m68k;cmd:RunNoDebug;waitbuild;wait:30000;quit',
      ['forms: 1 made as C in gen', 'build: started Hello.PRG', 'build: ok, 0 warnings', 'run: Hello.PRG',
       "file:FORM.TXT=~shown: Made from a form, It's #1", 'ended'], {'f': forms()}),
+    # B13e: Basic and Pascal on the Atari -- AES-X's gxbasic.ttp and gxpascal.ttp there (/usr/bin/gxbasic, gxpascal:
+    # their C, then GCC with gx's run times), the program a GEM one (.PRG), run: what it wrote read back
+    ('native-basic', 'open:/d/b/Hello.axproj;platform:tos-m68k;cmd:RunNoDebug;waitbuild;wait:20000;quit',
+     ['build: started Hello.PRG', 'build: ok, 0 warnings', 'run: Hello.PRG', 'file:BAS.TXT=hello from Basic 4', 'ended'],
+     {'b': {'Hello.axproj': BAS_PROJ, 'Module1.bas': BAS}}),
+    ('native-pascal', 'open:/d/p/Hello.axproj;platform:tos-m68k;cmd:RunNoDebug;waitbuild;wait:20000;quit',
+     ['build: started Hello.PRG', 'build: ok, 0 warnings', 'run: Hello.PRG', 'file:PAS.TXT=hello from Pascal 32 1.4',
+      'ended'], {'p': {'Hello.axproj': PAS_PROJ, 'Hello.dpr': PAS}}),
+    # new forms projects in Basic and in Pascal, made and built on the Atari
+    ('native-basic-form', 'newproject:/d/fb|Hello|basic;platform:tos-m68k;cmd:Build;waitbuild;quit',
+     ['build: started Hello.PRG', 'build: ok, 0 warnings', 'ended'], {}),
+    ('native-pascal-form', 'newproject:/d/fp|Hello|pascal;platform:tos-m68k;cmd:Build;waitbuild;quit',
+     ['build: started Hello.PRG', 'build: ok, 0 warnings', 'ended'], {}),
 ]
 
 
@@ -91,6 +114,11 @@ def runner():
     m = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(m)
     return m
+
+
+# the Atari's seconds a case may take (autorun's wait; default 600): a Pascal program's build is GCC on its run time's C
+# (System, SysUtils: a Hello's 8 m 47 s of the TT's time; Forms more)
+SLOW = {'native-pascal': 1200, 'native-pascal-form': 1200}
 
 
 def case(m, c):
@@ -111,12 +139,12 @@ def case(m, c):
     with open(script, 'w', newline='\r\n') as h:          # (the screen kept while it runs: autorun's shot)
         if inject:
             h.write('env AESW_INJECT=%s\n' % inject)
-        h.write('env AESB_SCRIPT=%s\nstart AESBUILD.PRG\nsleep 25\nshot main\nwait 600\n' % steps)
+        h.write('env AESB_SCRIPT=%s\nstart AESBUILD.PRG\nsleep 25\nshot main\nwait %d\n' % (steps, SLOW.get(name, 600)))
     import contextlib
     import io
     said = io.StringIO()
     with contextlib.redirect_stdout(said):
-        m.run(script, out, files, tt=os.path.join(KIT, 'tt'), timeout=900)
+        m.run(script, out, files, tt=os.path.join(KIT, 'tt'), timeout=SLOW.get(name, 600) + 300)
     shutil.rmtree(tmp, ignore_errors=True)
     got = []
     for f in sorted(os.listdir(out)):

@@ -528,6 +528,22 @@ const char *ab_llvm(void)
  * beside it), each form's .xfm carried in; the C in gen\basic or gen\pascal; -g for Debug, -console for a program
  * without a window.  The wrapper's messages are file:line:col: error: ... (the .frm, .pas or .xfm line); it puts
  * fonts\UNIFONT.OTF beside the program.  -1: no wrapper in the SDK, or nothing to build (its message shown) */
+/* g_output: the project's program, named as this system names it -- a project made on Windows says Hello.exe, which
+ * is Hello here; on TOS a .PRG (gui: a GEM program) or a .TOS (AB_NATIVE_SUFFIX), when it has no suffix */
+static void native_output(int gui)
+{
+    snprintf(g_output, sizeof(g_output), "%s", ab_project->output);
+#ifndef _WIN32
+    char *dx = strrchr(g_output, '.');
+    if (dx && !_stricmp(dx, ".exe"))
+        *dx = 0;
+    if (*AB_NATIVE_SUFFIX(gui) && !strrchr(path_name(g_output), '.'))
+        snprintf(g_output + strlen(g_output), sizeof(g_output) - strlen(g_output), "%s", AB_NATIVE_SUFFIX(gui));
+#else
+    (void)gui;
+#endif
+}
+
 static int lang_command(int pascal, char *cmd, size_t n)
 {
     char tool[AB_PATH], file[AB_PATH];
@@ -559,8 +575,12 @@ static int lang_command(int pascal, char *cmd, size_t n)
         return -1;
     }
     snprintf(g_dir, sizeof(g_dir), "%s", ab_project->dir);
-    snprintf(g_output, sizeof(g_output), "%s", ab_project->output);
-    snprintf(cmd + k, n - k, " -o \"%s" AB_SEP "%s\"" AB_SH_END, ab_project->dir, ab_project->output);
+#ifdef __MINT__
+    native_output(1);                       /* (TOS: a Basic or Pascal program is a GEM one, a .PRG) */
+#else
+    snprintf(g_output, sizeof(g_output), "%s", ab_project->output);   /* (GemX: as the project says) */
+#endif
+    snprintf(cmd + k, n - k, " -o \"%s" AB_SEP "%s\"" AB_SH_END, ab_project->dir, g_output);
     return 0;
 }
 
@@ -935,16 +955,7 @@ static void start(const AbTarget *t, int then_run)
     int nsrc = 0;
     if (ab_project) {
         snprintf(g_dir, sizeof(g_dir), "%s", ab_project->dir);
-        snprintf(g_output, sizeof(g_output), "%s", ab_project->output);
-#ifndef _WIN32
-        char *dx = strrchr(g_output, '.');  /* (a project made on Windows: Hello.exe is Hello here) */
-        if (dx && !_stricmp(dx, ".exe"))
-            *dx = 0;
-        int gs = ab_project->gui || uses_aesxcl();     /* (TOS: .PRG for a GEM program, its forms or gui = 1) */
-        if (*AB_NATIVE_SUFFIX(gs) && !strrchr(path_name(g_output), '.'))
-            snprintf(g_output + strlen(g_output), sizeof(g_output) - strlen(g_output), "%s",
-                     AB_NATIVE_SUFFIX(gs));
-#endif
+        native_output(ab_project->gui || uses_aesxcl());    /* (TOS: .PRG for a GEM program, its forms or gui = 1) */
         flags = ab_project->cflags;
         gui = ab_project->gui;
         k += (size_t)snprintf(cmd + k, sizeof(cmd) - k, " %s%s%s%s", flags, AB_NATIVE_GUI(gui),

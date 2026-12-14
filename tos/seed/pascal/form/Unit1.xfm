@@ -1,0 +1,26 @@
+object Form1: TForm1
+  Left = 0
+  Top = 0
+  Caption = 'Hello'
+  ClientHeight = 140
+  ClientWidth = 320
+  Position = poScreenCenter
+  object Label1: TLabel
+    Left = 24
+    Top = 24
+    Width = 272
+    Height = 20
+    AutoSize = False
+    Caption = 'Press the button.'
+  end
+  object Button1: TButton
+    Left = 112
+    Top = 80
+    Width = 96
+    Height = 28
+    Caption = '&Hello'
+    Default = True
+    TabOrder = 0
+    OnClick = Button1Click
+  end
+end
