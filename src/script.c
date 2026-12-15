@@ -155,7 +155,27 @@ static void step_held(void)
         ab_trace("target: %s %s = %s", name, k ? k + 1 : "?", t ? target_get(t, k + 1, v, sizeof(v)) : "(none)");
     } else if (!strncmp(step, "msg:", 4))
         build_open_message(atoi(step + 4));
-    else if (!strcmp(step, "state"))
+    else if (!strncmp(step, "setting:", 8)) {     /* setting:KEY=VALUE -- AESBuilder's (B14c), every editor restyled */
+        char kv[256], *eq;
+        snprintf(kv, sizeof(kv), "%s", step + 8);
+        if ((eq = strchr(kv, '=')) != NULL) {
+            *eq = 0;
+            ab_trace("setting: %s %s", kv, settings_set(&ab_settings, kv, eq + 1) ? "unknown" : "set");
+            editor_restyle();
+        }
+    } else if (!strcmp(step, "savesettings"))
+        ab_trace("settings: %s", settings_save() ? "not kept" : "kept");
+    else if (!strcmp(step, "codefont")) {           /* the shown editor's Font, and the settings' scheme */
+        AxControl *c = editor_current();
+        if (c)
+#ifdef AX_FDFIXEDPITCHONLY                  /* (AES-X B14a: what the TCodeEdit has) */
+            ab_trace("codefont: %s %d, colors %s", ax_font_name(c) && *ax_font_name(c) ? ax_font_name(c) : "-",
+                     ax_font_size(c), *ax_code_colors(c) ? ax_code_colors(c) : "-");
+#else
+            ab_trace("codefont: %s %d, colors %s", ax_font_name(c) ? ax_font_name(c) : "-", ax_font_size(c),
+                     settings_colors() ? settings_colors() : "-");
+#endif
+    } else if (!strcmp(step, "state"))
         state();
     else if (!strncmp(step, "expand:", 7))
         debug_expand(step + 7);

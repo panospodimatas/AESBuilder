@@ -40,6 +40,8 @@ function New-Project($dir, $main)
 }
 
 New-Item -ItemType Directory -Force $t | Out-Null
+$env:AESB_SETTINGS = "$t\AESBUILD.INF"   # (B14c: the tests' own settings, never the person's)
+Remove-Item $env:AESB_SETTINGS -ErrorAction SilentlyContinue
 
 # xfm.c: Delphi's text forms read and written
 $d = & "$out\xfmtest.exe" | Out-String
@@ -162,6 +164,17 @@ Invoke-Case 'new-project' "newproject:$t\p5|Hello;state;cmd:Build;waitbuild;quit
 $h = Get-Content "$t\p5\gen\Form1.h" -Raw -ErrorAction SilentlyContinue
 if ($h -and $h.Contains('typedef struct TForm1 {') -and $h.Contains('void Form1_Button1Click(AxControl *Sender, void *data);') -and
     (Test-Path "$t\p5\Hello.exe")) { Write-Host 'PASS new-project-gen' } else { Write-Host 'FAIL new-project-gen'; $failed++ }
+# ---- B14c: the editor's font and colour scheme, AESBuilder's settings (AESBUILD.INF) ----
+# set, applied to the open editor (its Font), kept; read again by the next start; the Options dialog shows them
+# (Escape: nothing changed) and keeps them (Enter: OK)
+Invoke-Case 'options-set' "open:$t\p5\main.c;setting:editor.font=Courier New;setting:editor.size=12;setting:editor.colors=night;codefont;savesettings;quit" @(
+    'setting: editor.font set', 'setting: editor.colors set', 'codefont: Courier New 12, colors night', 'settings: kept', 'ended')
+Invoke-Case 'options-kept' "open:$t\p5\main.c;codefont;quit" @('codefont: Courier New 12, colors night', 'ended')
+Invoke-Case 'options-cancel' "cmd:Options;wait:6000;quit" @('command: Options', 'options: cancelled', 'ended') 'wait:3000;key:011B;wait:500'
+if ((Get-Content "$t\options-cancel.out") -match '^options: font') { Write-Host 'FAIL options-cancel-kept'; $failed++ } else { Write-Host 'PASS options-cancel-kept' }
+Invoke-Case 'options-ok' "cmd:Options;wait:6000;quit" @('command: Options', 'options: font Courier New 12, colors night', 'ended') 'wait:3000;clickw:280,274;wait:500'
+Remove-Item $env:AESB_SETTINGS -ErrorAction SilentlyContinue
+
 
 # a designed form's program (tests\forms): built, then run and its button clicked; its own output says what the
 # form holds (a quoted and a Greek text, a check box, a label in a panel)

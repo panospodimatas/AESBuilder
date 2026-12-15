@@ -817,7 +817,14 @@ static void command_held(const char *n)
         debug_toggle_breakpoint();
     else if (!strcmp(n, "ViewLocals") || !strcmp(n, "ViewStack") || !strcmp(n, "ViewBreaks"))
         debug_show(n[4] == 'L' ? 0 : n[4] == 'S' ? 1 : 2);
-    else if (!strcmp(n, "About"))
+    else if (!strcmp(n, "Options")) {
+        if (dlg_options()) {
+            editor_restyle();
+            ab_trace("options: font %s %d, colors %s%s", ab_settings.font[0] ? ab_settings.font : "-", ab_settings.size,
+                     ab_settings.colors[0] ? ab_settings.colors : "-", ab_settings.system ? ", the system's" : "");
+        } else
+            ab_trace("options: cancelled");
+    } else if (!strcmp(n, "About"))
         form_alert(1, "[1][AESBuilder|An IDE for AESXCL programs:|VCL-style components on the AES,|"
                       "in each system's own look.][  OK  ]");
     ab_update();
@@ -945,6 +952,8 @@ static void menus(void)
     ax_set_image_index(item(m, "Stop", "Program R&eset", "Ctrl+F2"), IC_STOP);
     item(m, "Sep13", "-", NULL);
     ax_set_image_index(item(m, "ToggleBreakpoint", "Toggle &Breakpoint", "F5"), IC_BREAKPOINT);
+    m = menu(MainMenu1, "ToolsMenu", "&Tools");
+    item(m, "Options", "&Options...", NULL);
     m = menu(MainMenu1, "TabsMenu", "Ta&bs");
     item(m, "NextTab", "&Next Tab", "Ctrl+Tab");
     item(m, "PrevTab", "&Previous Tab", "Shift+Ctrl+Tab");
@@ -1027,6 +1036,7 @@ int main(int argc, char **argv)
     setvbuf(stdout, NULL, _IOLBF, 4096);
     if (ax_init(argc, argv))
         return 1;
+    settings_load();                        /* (B14c: the editor's font and colours, before any editor) */
     ab_form = ax_create(AX_FORM, NULL, "MainForm");
     ax_set_caption(ab_form, "AESBuilder");
     ax_set_client_size(ab_form, 1200, 720);

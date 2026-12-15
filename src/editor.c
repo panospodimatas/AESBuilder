@@ -214,6 +214,7 @@ static int load_text(struct page *p, int hdr)
         ax_code_set_language(code, AX_LANG_BASIC);    /* VB6's code */
     else if (ext && (!_stricmp(ext, ".pas") || !_stricmp(ext, ".dpr") || !_stricmp(ext, ".pp")))
         ax_code_set_language(code, AX_LANG_PASCAL);   /* Delphi's */
+    editor_style(code);
     *slot = code;
     ax_set_visible(code, p->view == (hdr ? 2 : 0));
     ax_on_status_change(code, CodeStatus, NULL);
@@ -225,6 +226,29 @@ static int load_text(struct page *p, int hdr)
 }
 
 static int load_code(struct page *p) { return load_text(p, 0); }
+
+/* B14c: a TCodeEdit's font and colour scheme, as AESBuilder's settings say (none chosen: the theme's) -- the font
+ * by AESXCL's Font (TCodeEdit honours it from AES-X's B14a), the scheme by ax_code_set_colors (B14a's: a name, as
+ * ax_colors_list gives them, "night"; NULL the theme's) */
+void editor_style(AxControl *code)
+{
+    int size;
+    const char *font = settings_font(&size);
+    ax_set_font(code, font, size, -1);
+#ifdef AX_FDFIXEDPITCHONLY                  /* (AES-X B14a's mark) */
+    ax_code_set_colors(code, settings_colors());
+#endif
+}
+
+void editor_restyle(void)
+{
+    for (int i = 0; i < np; i++) {
+        if (P[i].code)
+            editor_style(P[i].code);
+        if (P[i].hcode)
+            editor_style(P[i].hcode);
+    }
+}
 
 static int load_form(struct page *p)
 {

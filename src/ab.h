@@ -125,6 +125,25 @@ int dlg_pick(const char *label, const char *pattern, const char *dir, char *out,
 
 char *dlg_strings(const char *title, const char *lines);     /* the edited lines (malloc'd); NULL cancelled */
 
+/* settings.c: AESBuilder's settings, AESBUILD.INF (B14c) */
+typedef struct AbSettings {
+    int system;                             /* GemX: the system's editor font and colours */
+    char font[64];                          /* the editor's font family; "" the theme's */
+    int size;                               /* its points; 0 the theme's */
+    char colors[64];                        /* its colour scheme; "" the theme's */
+} AbSettings;
+extern AbSettings ab_settings;
+const char *settings_path(void);
+void settings_defaults(AbSettings *s);
+int settings_set(AbSettings *s, const char *key, const char *value);   /* 0 known */
+void settings_load(void);
+int settings_save(void);                    /* 0 done */
+const char *settings_font(int *size);       /* the editor's font as chosen; NULL (and 0) the theme's */
+const char *settings_colors(void);          /* the editor's scheme as chosen; NULL the theme's */
+int dlg_options(void);                      /* dialogs.c: Tools > Options; 1 OK (ab_settings changed and saved) */
+void editor_style(AxControl *code);         /* editor.c: a TCodeEdit given the settings' font and colours */
+void editor_restyle(void);                  /* every open one */
+
 /* panes.c: the Structure view, the Object Inspector, the Tool Palette */
 struct Designer;
 void panes_init(AxControl *structure, AxControl *inspector, AxControl *palette);   /* the panes' clients */

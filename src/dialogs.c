@@ -232,3 +232,148 @@ int dlg_pick(const char *label, const char *pattern, const char *dir, char *out,
     snprintf(out, n, "%s" AB_SEP "%s", path, file);
     return 1;
 }
+
+/* ---- Tools > Options (B14c): the editor's font and colour scheme, a preview; OK keeps them (AESBUILD.INF) -------- */
+
+/* the schemes (AES-X B14a: ax_colors_list, their file names; until then the built-ins' names) */
+#ifndef AX_FDFIXEDPITCHONLY
+static const char *const k_schemes[] = { "theme", "paper", "night", "atari", "phosphor", "amber", "high-contrast", NULL };
+#endif
+
+static struct {
+    AxControl *form, *system, *font, *fontbtn, *colors, *preview;
+    AbSettings s;
+    const char *names[64];                  /* the colours list's schemes by their items (0: the theme's) */
+} op;
+
+static void options_show(void)
+{
+    char t[96];
+    if (op.s.font[0] && op.s.size)
+        snprintf(t, sizeof(t), "%s, %d", op.s.font, op.s.size);
+    else if (op.s.font[0])
+        snprintf(t, sizeof(t), "%s", op.s.font);
+    else
+        snprintf(t, sizeof(t), "The theme's");
+    ax_set_caption(op.font, t);
+    int custom = !op.s.system;
+    ax_set_enabled(op.fontbtn, custom);
+    ax_set_enabled(op.colors, custom);
+    AbSettings keep = ab_settings;          /* the preview styled as the choices stand */
+    ab_settings = op.s;
+    editor_style(op.preview);
+    ab_settings = keep;
+}
+
+static void OptionsFont(AxControl *c, void *data)
+{
+    (void)c; (void)data;
+    AxControl *fd = ax_create(AX_FONTDIALOG, op.form, "FontDialog1");
+    ax_set_font(fd, op.s.font[0] ? op.s.font : NULL, op.s.size, 0);
+#ifdef AX_FDFIXEDPITCHONLY
+    ax_set_options(fd, AX_FDFIXEDPITCHONLY);    /* (AES-X B14a: monospace families only) */
+#endif
+    if (ax_execute(fd)) {
+        snprintf(op.s.font, sizeof(op.s.font), "%s", ax_font_name(fd) ? ax_font_name(fd) : "");
+        op.s.size = ax_font_size(fd);
+        options_show();
+    }
+    ax_free(fd);
+}
+
+static void OptionsColors(AxControl *c, void *data)
+{
+    (void)data;
+    int i = ax_item_index(c);
+    snprintf(op.s.colors, sizeof(op.s.colors), "%s", i <= 0 || i >= 64 || !op.names[i] ? "" : op.names[i]);
+    options_show();
+}
+
+static void OptionsSystem(AxControl *c, void *data)
+{
+    (void)data;
+    op.s.system = ax_checked(c);
+    options_show();
+}
+
+int dlg_options(void)
+{
+    struct dlg d;
+    dlg_begin(&d, "Options");
+    op.form = d.form;
+    op.s = ab_settings;
+    AxControl *h = ax_create(AX_LABEL, d.form, "EditorHeading");
+    ax_set_caption(h, "Editor");
+    ax_set_bounds(h, 16, d.y, 400, 20);
+    d.y += 28;
+#if defined(__GEMX__)
+    op.system = dlg_check(&d, "SystemLook", "&As the system's (Desktop > Appearance)", op.s.system);
+    ax_on_click(op.system, OptionsSystem, NULL);
+#else
+    op.system = NULL;
+    op.s.system = 0;
+#endif
+    AxControl *l = ax_create(AX_LABEL, d.form, "FontLabel");
+    ax_set_caption(l, "Font:");
+    ax_set_bounds(l, 16, d.y + 4, 110, 20);
+    op.font = ax_create(AX_LABEL, d.form, "FontName");
+    ax_set_bounds(op.font, 130, d.y + 4, 190, 20);
+    op.fontbtn = ax_create(AX_BUTTON, d.form, "ChooseFont");
+    ax_set_caption(op.fontbtn, "&Font...");
+    ax_set_bounds(op.fontbtn, 332, d.y, 88, 26);
+    ax_on_click(op.fontbtn, OptionsFont, NULL);
+    d.y += 34;
+    l = ax_create(AX_LABEL, d.form, "ColorsLabel");
+    ax_set_caption(l, "&Colours:");
+    ax_set_bounds(l, 16, d.y + 4, 110, 20);
+    op.colors = ax_create(AX_COMBOBOX, d.form, "Colors");
+    ax_set_style(op.colors, AX_CSDROPDOWNLIST);
+    ax_set_bounds(op.colors, 130, d.y, 290, 24);
+    ax_set_focus_control(l, op.colors);
+    ax_items_add(op.colors, "The theme's");
+    int at = 0;
+#ifdef AX_FDFIXEDPITCHONLY
+    const char *const *names = ax_colors_list();
+#else
+    const char *const *names = k_schemes;
+#endif
+    int n = 0;
+    for (int i = 0; names && names[i]; i++) {
+        if (!_stricmp(names[i], "theme") || n >= 63)  /* (the empty one: "The theme's" already) */
+            continue;
+#ifdef AX_FDFIXEDPITCHONLY
+        ax_items_add(op.colors, ax_colors_label(names[i]));
+#else
+        ax_items_add(op.colors, names[i]);
+#endif
+        op.names[++n] = names[i];
+        if (!_stricmp(names[i], op.s.colors))
+            at = n;
+    }
+    ax_set_item_index(op.colors, at);
+    ax_on_select(op.colors, OptionsColors, NULL);
+    d.y += 34;
+    op.preview = ax_create(AX_CODEEDIT, d.form, "Preview");
+    ax_set_bounds(op.preview, 16, d.y, 404, 132);
+    ax_code_set_language(op.preview, AX_LANG_C);
+    ax_set_text(op.preview,
+                "#include <stdio.h>\n"
+                "\n"
+                "/* a comment */\n"
+                "int main(void)\n"
+                "{\n"
+                "    const char *s = \"Hello\";\n"
+                "    return printf(\"%s %d\\n\", s, 42) < 0;\n"
+                "}\n");
+    ax_set_read_only(op.preview, 1);
+    d.y += 140;
+    options_show();
+    int ok = dlg_run(&d, op.colors);       /* (Enter: OK, the default button) */
+    if (ok) {
+        ab_settings = op.s;
+        if (settings_save())
+            dlg_error("The settings could not be kept in %s.", settings_path());
+    }
+    ax_free(d.form);
+    return ok;
+}
