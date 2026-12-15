@@ -2,6 +2,10 @@
 # (EmuTOS, FreeMiNT, XaAES) by AES-X's tos\hatari\run.py, as targets\tos-run.py runs a program: each case's script
 # (AESB_SCRIPT) played in AESBuilder, its trace read back from the program's output, a screen kept (OUT\CASE\main.png).
 #   py -I tos\test.py [CASE ...]
+#   py -I tos\test.py --zip [CASE ...]
+#       the Atari zip (tos\native.py zip: out-tos\AESBuilder-Atari.zip) unzipped into C:\AESBUILD of a TT of its own
+#       (tt-zip: FreeMiNT's C: as it comes, no /usr link, MINT.CNF's TPA_INITIALMEM as the zip's README says),
+#       AESBuilder started there (LAUNCH.TTP, tos\launch.c: autorun starts D:'s programs only): ZIP_CASES
 # The machine is the staged kit's (out\targets\tos-m68k: tools\stage-targets.ps1), its TT's disk made once in tt\.
 # Each case waits 30 s before it quits: the screen is kept 25 s after the start.
 # SPDX-License-Identifier: GPL-2.0-or-later
@@ -17,6 +21,10 @@ TARGETS = os.path.join(ROOT, 'out', 'targets')
 KIT = os.path.join(TARGETS, 'tos-m68k')
 PRG = os.path.join(ROOT, 'out-tos', 'AESBUILD.PRG')
 OUT = os.path.join(ROOT, 'out-tos', 'test')
+ZIP = os.path.join(ROOT, 'out-tos', 'AESBuilder-Atari.zip')
+LAUNCH = os.path.join(ROOT, 'out-tos', 'LAUNCH.TTP')
+MINT_CC = r'D:\claudelocal\m68k-mint\bin\m68k-atari-mintelf-gcc.exe'
+g_zip = False
 
 FORM = "object Form1: TForm1\r\n  Left = 0\r\n  Top = 0\r\n  Caption = 'Form1'\r\n  ClientHeight = 240\r\n" \
        "  ClientWidth = 360\r\nend\r\n"
@@ -77,6 +85,8 @@ CASES = [
     ('ask-save', 'open:/d/p/main.c;type:/* changed */;quit',
      ['open: main.c, 8 lines', 'ask save: main.c -> 1', 'saved: main.c', 'close query: 1', 'ended'],
      {'p': {'main.c': MAIN}}, 'dlg:1'),
+    # the zip's (--zip): AESBuilder in C:\AESBUILD, its SDK the usr beside it
+    ('zip-start', 'wait:20000;quit', ['~AESBUILD/usr, llvm', 'close query: 1', 'ended'], {}),
     # B13c: built on the Atari by its own GCC (tos\native.py's /usr on the TT's C:): /usr/bin/aesxcl-cc, a console
     # program's .TOS
     ('native-build', 'open:/d/n/Hello.axproj;platform:tos-m68k;cmd:Build;waitbuild;wait:20000;quit',
@@ -128,7 +138,8 @@ def case(m, c):
     shutil.rmtree(out, ignore_errors=True)
     os.makedirs(out)
     tmp = tempfile.mkdtemp(prefix='abtos-')
-    files = [PRG]
+    files = [LAUNCH] if g_zip else [PRG]
+    start = 'LAUNCH.TTP c:\\AESBUILD\\AESBUILD.PRG' if g_zip else 'AESBUILD.PRG'
     for d, content in folders.items():
         os.makedirs(os.path.join(tmp, d))
         for f, text in content.items():
@@ -139,12 +150,12 @@ def case(m, c):
     with open(script, 'w', newline='\r\n') as h:          # (the screen kept while it runs: autorun's shot)
         if inject:
             h.write('env AESW_INJECT=%s\n' % inject)
-        h.write('env AESB_SCRIPT=%s\nstart AESBUILD.PRG\nsleep 25\nshot main\nwait %d\n' % (steps, SLOW.get(name, 600)))
+        h.write('env AESB_SCRIPT=%s\nstart %s\nsleep 25\nshot main\nwait %d\n' % (steps, start, SLOW.get(name, 600)))
     import contextlib
     import io
     said = io.StringIO()
     with contextlib.redirect_stdout(said):
-        m.run(script, out, files, tt=os.path.join(KIT, 'tt'), timeout=SLOW.get(name, 600) + 300)
+        m.run(script, out, files, tt=os.path.join(KIT, 'tt-zip' if g_zip else 'tt'), timeout=SLOW.get(name, 600) + 300)
     shutil.rmtree(tmp, ignore_errors=True)
     got = []
     for f in sorted(os.listdir(out)):
@@ -162,15 +173,63 @@ def case(m, c):
     return name, missing, got
 
 
+# the zip's cases: AESBuilder in C:\AESBUILD finds its usr there (no /usr), builds C, a form, Basic and a Pascal form
+# (its run time's objects from the cache: unzipped elsewhere than /usr, the same C)
+ZIP_CASES = ('zip-start', 'native-run', 'native-forms', 'native-basic', 'native-pascal-form')
+
+
+def zip_machine(m):
+    """tt-zip: FreeMiNT's C: with the zip unzipped into C:\\AESBUILD and MINT.CNF's TPA_INITIALMEM (the README's), its
+    /usr link left commented out; C: written again when the zip is newer.  LAUNCH.TTP built (the cross GCC)"""
+    import zipfile
+    tt = os.path.join(KIT, 'tt-zip')
+    m.machine(m.disk(), tt)
+    c = os.path.join(tt, 'c')
+    if not os.path.exists(LAUNCH) or os.path.getmtime(LAUNCH) < os.path.getmtime(os.path.join(HERE, 'launch.c')):
+        import subprocess
+        if subprocess.run([MINT_CC, '-m68020-60', '-O2', os.path.join(HERE, 'launch.c'), '-o', LAUNCH]).returncode:
+            sys.exit('tos: LAUNCH.TTP not built')
+    stamp = os.path.join(tt, 'zip.stamp')
+    have = open(stamp).read() if os.path.exists(stamp) else ''
+    want = '%d %d' % (os.path.getsize(ZIP), os.path.getmtime(ZIP))
+    if have == want:
+        return
+    shutil.rmtree(os.path.join(c, 'AESBUILD'), ignore_errors=True)
+    with zipfile.ZipFile(ZIP) as z:
+        z.extractall(c)
+    cnf = os.path.join(c, 'mint', '1-19-154', 'mint.cnf')
+    with open(cnf, 'rb') as f:
+        text = f.read()
+    nl = b'\r\n' if b'\r\n' in text else b'\n'
+    lines = [l for l in text.split(nl) if not l.startswith(b'TPA_INITIALMEM=')]
+    if any(l.startswith(b'sln') and b'sys-root/usr' in l for l in lines):
+        sys.exit('tos: tt-zip has a /usr link')
+    lines.append(b'TPA_INITIALMEM=65536')
+    with open(cnf, 'wb') as f:
+        f.write(nl.join(lines))
+    m.disk().put(os.path.join(tt, 'disk.img'), 'C', c)
+    with open(stamp, 'w') as f:
+        f.write(want)
+    print('tos: %s unzipped into tt-zip\'s C:\\AESBUILD' % ZIP, flush=True)
+
+
 def main():
+    global g_zip
     want = sys.argv[1:]
+    if want[:1] == ['--zip']:
+        g_zip, want = True, want[1:] or list(ZIP_CASES)
     for f in (PRG, os.path.join(KIT, 'hatari', 'run.py'), os.path.join(KIT, 'out', 'AUTORUN.PRG')):
         if not os.path.exists(f):
             print('tos: no %s (tools\\build-tos.ps1, tools\\stage-targets.ps1)' % f)
             return 1
-    cases = [c for c in CASES if not want or c[0] in want]
+    cases = [c for c in CASES if (c[0] in want) if want] if want else [c for c in CASES if c[0] != 'zip-start']
     m = runner()
-    if os.path.exists(os.path.join(KIT, 'native', 'usr')):     # (B13c: the Atari's own compiler on its C:)
+    if g_zip:
+        if not os.path.exists(ZIP):
+            print('tos: no %s (py -I tos\\native.py zip)' % ZIP)
+            return 1
+        zip_machine(m)
+    elif os.path.exists(os.path.join(KIT, 'native', 'usr')):     # (B13c: the Atari's own compiler on its C:)
         m.machine(m.disk(), os.path.join(KIT, 'tt'))
         spec = importlib.util.spec_from_file_location('native', os.path.join(HERE, 'native.py'))
         n = importlib.util.module_from_spec(spec)

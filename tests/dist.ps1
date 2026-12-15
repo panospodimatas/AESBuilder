@@ -34,6 +34,15 @@ try {
         & "$env:SystemRoot\System32\cmd.exe" /c "`"$Dest\AESBuilder on the Atari.cmd`" --check --dir `"$t\atari`""
         if ($LASTEXITCODE -eq 0) { Write-Host 'PASS dist-atari' } else { Write-Host 'FAIL dist-atari'; $failed++ }
     }
+    # the Atari zip (tos\native.py zip): AESBUILD\ with AESBuilder, its README and its own usr (tos\test.py --zip runs it)
+    if (Test-Path "$Dest\AESBuilder on the Atari.cmd") {
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        $z = [System.IO.Compression.ZipFile]::OpenRead("$Dest\Atari\AESBuilder-Atari.zip")
+        $names = @($z.Entries | ForEach-Object { $_.FullName }); $z.Dispose()
+        $want = 'AESBUILD/AESBUILD.PRG', 'AESBUILD/README.TXT', 'AESBUILD/usr/bin/aesxcl-cc', 'AESBUILD/usr/bin/gxpascal', 'AESBUILD/examples/HELLO/main.c'
+        $lack = @($want | Where-Object { $names -notcontains $_ })
+        if (-not $lack.Count) { Write-Host 'PASS dist-atari-zip' } else { Write-Host "FAIL dist-atari-zip: no $($lack -join ', ')"; $failed++ }
+    }
 
     # everything test.ps1 checks, with the bundle's AESBuilder (a PowerShell of its own: its exit code is its result)
     & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$root\tests\test.ps1" -Exe "$Dest\AESBuilder.exe"

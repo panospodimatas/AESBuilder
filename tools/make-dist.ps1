@@ -123,6 +123,11 @@ if ($Targets -eq 'all') {
     Set-Content "$Dest\AESBuilder on the Atari.cmd" -Encoding ascii -Value @(
         '@rem AESBuilder on an Atari TT in Hatari, with its own compiler (targets\tos-atari.py; its options there)',
         '@"%~dp0python\python.exe" -I "%~dp0targets\tos-atari.py" %*')
+    # the Atari zip (tos\native.py zip): AESBUILD\ for a real Atari's C: (or an emulator's), beside AESBuilder.exe
+    $az = "$Root\out-tos\AESBuilder-Atari.zip"
+    if (-not (Test-Path $az)) { throw "no $az (py -I tos\native.py zip)" }
+    New-Item -ItemType Directory -Force "$Dest\Atari" | Out-Null
+    Copy-Item $az "$Dest\Atari\AESBuilder-Atari.zip" -Force
     # the RISC-V targets' compiler (AES-X's A12): clang (C and C++, --driver-mode=g++), lld and clang's own headers
     $la = if ($LlvmAll) { $LlvmAll } else { "$Root\out\llvm-all" }
     if (-not (Test-Path "$la\bin\clang.exe")) { throw "no $la\bin\clang.exe (tools\stage-targets.ps1 first)" }
@@ -217,7 +222,10 @@ if ($Targets -eq 'all') {
         'there and FreeMiNT''s own GCC 13.5 and binutils 2.42 (GPL) to build with -- C programs, consoles and forms.  Its',
         'first start makes the TT''s disk, Atari\AESBuilder-TT.img (C: the system, AESBuilder and the compiler; D: your',
         'drive, the examples HELLO and FORMS), which keeps what you save.  --hatari EXE: your own Hatari (2.5 or later);',
-        '--update: C: made again from a newer bundle, D: kept (targets\tos-atari.py says more).')
+        '--update: C: made again from a newer bundle, D: kept (targets\tos-atari.py says more).',
+        '',
+        'For a real Atari (or your own emulator): Atari\AESBuilder-Atari.zip -- unzip it into C:\ (the folder AESBUILD) and',
+        'start AESBUILD.PRG; its README.TXT says what FreeMiNT''s MINT.CNF needs (FS_VFAT=C, TPA_INITIALMEM=65536).')
 }
 
 $size = (Get-ChildItem $Dest -Recurse -File | Measure-Object Length -Sum).Sum

@@ -11,6 +11,10 @@
 #       and beside it AESBUILD.PRG and examples\ (the bundle's Atari: targets\tos-atari.py)
 #   py -I tos\native.py extras [--out DIR]
 #       those two again only (a newer AESBUILD.PRG)
+#   py -I tos\native.py zip [--out DIR] [--zip FILE]
+#       the Atari zip: AESBUILD\ (AESBUILD.PRG, README.TXT, examples\, usr\), unzipped into a folder on the Atari's C:
+#       (C:\AESBUILD); usr\ found beside AESBUILD.PRG, its wrappers' paths their own -- no /usr link (default
+#       out-tos\AESBuilder-Atari.zip)
 #   py -I tos\native.py install TT [--out DIR]
 #       into an Atari TT machine of AES-X's tos\hatari\run.py (out\targets\tos-m68k\tt, made by its first run):
 #       its C:'s FreeMiNT sys-root\usr, mint.cnf's "sln ... u:/usr" and TPA_INITIALMEM, C: written again when they change
@@ -24,6 +28,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -39,8 +44,13 @@ STAMP = 'AESBNATV.TXT'          # (in /usr: which make it is -- install writes C
 
 # aesxcl-cc on the Atari: the kit's link line (lib\aesxcl.txt), the Windows SDK's wrapper's name; LF, bash's
 AESXCL_CC = '''#!/bin/bash
-# aesxcl-cc (AESBuilder on TOS, B13c): FreeMiNT's GCC for the 68020-60 with AESXCL for TOS
-exec gcc -m68020-60 -I/usr/include/aesxcl "$@" -L/usr/lib -laesxcl -lscintilla -lstdc++ -lgem -lm
+# aesxcl-cc (AESBuilder on TOS, B13c): FreeMiNT's GCC for the 68020-60 with AESXCL for TOS -- the usr folder this
+# script is in, wherever it is (/usr, or the zip's AESBUILD/usr): its GCC, headers and libraries
+U=$(cd "${0%/*}/.." && pwd)
+PATH=$U/bin:$PATH
+# (GCC's built-in /usr/include and /usr/lib are not moved with it: this usr's given, after GCC's own headers)
+exec "$U/bin/gcc" -m68020-60 -B"$U/lib/" -idirafter "$U/include" -I"$U/include/aesxcl" "$@" -L"$U/lib" \\
+    -laesxcl -lscintilla -lstdc++ -lgem -lm
 '''
 
 # gxbasic and gxpascal on the Atari (B13e): AES-X's compilers for TOS (the kit's native\gxbasic.ttp, gxpascal.ttp: C
@@ -53,10 +63,15 @@ exec gcc -m68020-60 -I/usr/include/aesxcl "$@" -L/usr/lib -laesxcl -lscintilla -
 # (all the way down) byte for byte with an object -- the last build's (the same flags, the same /usr: cache/STAMP) and
 # /usr/share/gx/cache/<language>/<O1 or g>/*/'s, the seeds (make's, on Windows: the same C, the same GCC 13.5, the
 # Release flags -O1 and Debug's -g -O0: AESBuilder's Debug, its default, passes -g)
-GX_CFLAGS = r'''cflags=(-m68020-60 -std=gnu11 $opt -fwrapv -ffp-contract=off -w -D_GNU_SOURCE -D__NO_MATH_INLINES -include gxtls.h
+GX_CFLAGS = r'''cflags=(-m68020-60 -B"$U/lib/" -idirafter "$U/include" -std=gnu11 $opt -fwrapv -ffp-contract=off -w -D_GNU_SOURCE -D__NO_MATH_INLINES -include gxtls.h
         -I$G/include -I$G/include/aesxcl -I$G/include/gxcompat)
 '''
-GX_ARGS = r'''G=/usr/share/gx
+GX_ARGS = r'''U=$(cd "${0%/*}/.." && pwd)        # (the usr folder this script is in: /usr, or the zip's)
+G=$U/share/gx
+PATH=$U/bin:$PATH
+abs() {         # $1 as a full path (the compilers run in $G: their units' paths the same wherever usr is)
+    case "$1" in /*|[A-Za-z]:*) printf '%s' "$1" ;; *) printf '%s' "$PWD/$1" ;; esac
+}
 src=(); pflags=(); extra=(); out=; gen=; opt=-O1
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -64,8 +79,9 @@ while [ $# -gt 0 ]; do
     -gen) gen=$2; shift 2 ;;
     -g) opt="-g -O0"; shift ;;
     -console|-windows) shift ;;             # (on TOS a Basic or Pascal program is a GEM one always)
-    -D|-U|-I|-F|-M) pflags+=("$1" "$2"); shift 2 ;;
-    *.bas|*.BAS|*.cls|*.CLS|*.frm|*.FRM|*.dpr|*.DPR|*.pas|*.PAS|*.pp|*.lpr) src+=("$1"); shift ;;
+    -D|-U) pflags+=("$1" "$2"); shift 2 ;;
+    -I|-F|-M) pflags+=("$1" "$(abs "$2")"); shift 2 ;;
+    *.bas|*.BAS|*.cls|*.CLS|*.frm|*.FRM|*.dpr|*.DPR|*.pas|*.PAS|*.pp|*.lpr) src+=("$(abs "$1")"); shift ;;
     *) extra+=("$1"); shift ;;
     esac
 done
@@ -78,6 +94,7 @@ name=${first##*/}; name=${name%.*}
 dir=.; case "$first" in */*) dir=${first%/*} ;; esac
 [ -n "$out" ] || out="$dir/$name.PRG"
 [ -n "$gen" ] || gen="$dir/gen/$name"
+gen=$(abs "$gen")
 new=$gen/.new
 rm -rf "$new"
 mkdir -p "$new" || exit 1
@@ -131,17 +148,17 @@ echo "${0##*/}: $nc C files compiled, $nk objects kept"
 rm -f "$gen"/*.c "$gen"/*.h "$gen"/*.o "$new/.sums"
 mv "$new"/* "$gen"/ && rm -rf "$new" || exit 1
 echo "$key" > "$gen/.key"
-exec gcc "${cflags[@]}" -I"$gen" "$gen"/*.o "${extra[@]}" -o "$out" -L/usr/lib \
+exec gcc "${cflags[@]}" -I"$gen" "$gen"/*.o "${extra[@]}" -o "$out" -L"$U/lib" \
     -Wl,--wrap=nanosleep,--wrap=usleep -Wl,--start-group -lgxpgui -lgxbasic -lgx -lnprt -lgxrt -lbgi \
     -laesxcl -lscintilla -lstdc++ -lgem -lm -Wl,--end-group
 '''
 GXBASIC = ('#!/bin/bash\n# gxbasic (AESBuilder on TOS, B13e): a gxBasic program (.bas, .frm, .cls) into a GEM program\n' +
-           GX_ARGS + 'lang=basic\n/usr/bin/gxbasic.ttp -o "$new" -T tos-m68k "${src[@]}" || exit 1\n' + GX_BUILD)
+           GX_ARGS + 'lang=basic\n( cd "$G" && "$U/bin/gxbasic.ttp" -o "$new" -T tos-m68k "${src[@]}" ) || exit 1\n' + GX_BUILD)
 GXPASCAL = ('#!/bin/bash\n# gxpascal (AESBuilder on TOS, B13e): a gxPascal program (.dpr) into a GEM program\n' + GX_ARGS +
-            'lang=pascal\n/usr/bin/gxpascal.ttp -o "$new" -T tos-m68k -I $G/pascal/rtl -F $G/pascal/fpc/objects \\\n'
-            '    -F $G/pascal/fpc/fv -I $G/pascal/fpc/rtl-console "${pflags[@]}" "${src[@]}" || exit 1\n' + GX_BUILD)
+            'lang=pascal\n( cd "$G" && "$U/bin/gxpascal.ttp" -o "$new" -T tos-m68k -I pascal/rtl -F pascal/fpc/objects \\\n'
+            '    -F pascal/fpc/fv -I pascal/fpc/rtl-console "${pflags[@]}" "${src[@]}" ) || exit 1\n' + GX_BUILD)
 # the seeds (make): tos\seed\pascal\<name>\'s program into usr\share\gx\cache\pascal\<O1, g>\<name>\, its C (the units' paths
-# the Atari's) and objects; cache\STAMP the kit's (its libraries, headers, compilers: a last build's objects are kept
+# the Atari's: relative, pascal/rtl/..., the wrapper running gxpascal.ttp in usr/share/gx wherever usr is) and objects; cache\STAMP the kit's (its libraries, headers, compilers: a last build's objects are kept
 # only while it is the same)
 SEED_PASCAL = ('-I', '{P}/rtl', '-F', '{P}/fpc/objects', '-F', '{P}/fpc/fv', '-I', '{P}/fpc/rtl-console')
 SEED_CFLAGS = ('-m68020-60', '-std=gnu11', '-fwrapv', '-ffp-contract=off', '-w', '-D_GNU_SOURCE',
@@ -208,7 +225,7 @@ def seed(a, usr):
             sys.exit('native: gxpascal failed on %s' % os.path.join(sd, prog))
         for f in os.listdir(tmp):
             with open(os.path.join(tmp, f), 'rb') as fh:
-                text = fh.read().replace(P.encode(), b'/usr/share/gx/pascal')
+                text = fh.read().replace(P.encode(), b'pascal')     # (the wrapper's: the ttp run in $G)
             with open(os.path.join(dst, f), 'wb') as fh:
                 fh.write(text)
         shutil.rmtree(tmp)
@@ -306,6 +323,55 @@ def extras(a):
     return 0
 
 
+ZIP_README = """AESBuilder for the Atari (TT, Falcon: a 68020-60 or better, FreeMiNT 1.19 and XaAES)
+==========================================================================================
+
+Unzip into C:\\ (the folder AESBUILD, about 90 MB), or into any folder on a drive with long names.
+Start AESBUILD.PRG.  It designs, builds and runs native TOS programs -- C, Basic and Pascal --
+with its own compiler, GCC 13.5 for the 68020-60, in AESBUILD\\usr (nothing else to install).
+
+The Atari needs, in FreeMiNT's MINT.CNF (C:\\MINT\\1-19-xxx\\MINT.CNF), then a restart:
+
+  FS_VFAT=C               long file names on C: (FreeMiNT's own MINT.CNF has FS_VFAT=C,D already)
+  TPA_INITIALMEM=65536    GCC's cc1 asks for more memory beside it than the default 1 MB
+
+and bash at /bin/bash (FreeMiNT's sys-root has it).
+
+  AESBUILD.PRG   AESBuilder
+  examples\\      HELLO (a console program) and FORMS (a form); open the .axproj with File > Open Project
+  usr\\           GCC 13.5, binutils 2.42, MiNTLib, gemlib, fdlibm, AESXCL for TOS, gxBasic and gxPascal
+
+A 68030 compiles slowly: a C file takes seconds to minutes, and a Pascal form program's run time is
+kept ready-made (usr\\share\\gx\\cache), so only your own units are compiled.
+AESBuilder's settings (Tools > Options) are kept in AESBUILD.INF beside AESBUILD.PRG.
+"""
+
+
+def zip_(a):
+    """the Atari zip: AESBUILD\\ -- AESBUILD.PRG, README.TXT, examples\\, usr\\ (make's and extras')"""
+    usr = os.path.join(a.out, 'usr')
+    prg = os.path.join(a.out, 'AESBUILD.PRG')
+    for p in (os.path.join(usr, STAMP), prg):
+        if not os.path.exists(p):
+            sys.exit('native: no %s (native.py make)' % p)
+    z = a.zip or os.path.join(ROOT, 'out-tos', 'AESBuilder-Atari.zip')
+    tmp = z + '.tmp'
+    n = 0
+    with zipfile.ZipFile(tmp, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
+        zf.writestr('AESBUILD/README.TXT', ZIP_README.replace('\n', '\r\n'))
+        zf.write(prg, 'AESBUILD/AESBUILD.PRG')
+        for top in ('examples', 'usr'):
+            for r, ds, fs in os.walk(os.path.join(a.out, top)):
+                ds.sort()
+                for f in sorted(fs):
+                    full = os.path.join(r, f)
+                    zf.write(full, 'AESBUILD/' + os.path.relpath(full, a.out).replace('\\', '/'))
+                    n += 1
+    os.replace(tmp, z)
+    print('native: %s (%d files, %.0f MB)' % (z, n + 2, os.path.getsize(z) / 1e6))
+    return 0
+
+
 def cnf_lines(c):
     """mint.cnf for the compiler: /usr linked (FreeMiNT's line, commented out, enabled) and TPA_INITIALMEM (cc1 asks
     for more than the default 1024 KB beside it: "Fatal error: insufficient memory"); True when it changed"""
@@ -376,12 +442,15 @@ def main():
     m.add_argument('--out', default=out)
     e = sub.add_parser('extras')
     e.add_argument('--out', default=out)
+    z = sub.add_parser('zip')
+    z.add_argument('--out', default=out)
+    z.add_argument('--zip', default='')
     i = sub.add_parser('install')
     i.add_argument('tt')
     i.add_argument('--out', default=out)
     i.add_argument('--hatari', default=os.path.join(ROOT, 'out', 'targets', 'tos-m68k', 'hatari'))
     a = ap.parse_args()
-    return make(a) if a.cmd == 'make' else extras(a) if a.cmd == 'extras' else install(a)
+    return {'make': make, 'extras': extras, 'zip': zip_, 'install': install}[a.cmd](a)
 
 
 if __name__ == '__main__':

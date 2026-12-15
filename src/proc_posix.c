@@ -5,9 +5,11 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 #ifndef _WIN32
+#include <ctype.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/types.h>
@@ -211,8 +213,27 @@ const char *proc_exe_dir(void)
 {
     static char dir[AB_PATH];
     if (!dir[0]) {
+#ifdef __MINT__
+        /* (FreeMiNT: no /proc; its /kern/self/fname, C:\AESBUILD\AESBUILD.PRG -- as /c/AESBUILD/AESBUILD.PRG) */
+        char raw[AB_PATH];
+        int fd = open("/kern/self/fname", O_RDONLY);
+        ssize_t n = fd >= 0 ? read(fd, raw, sizeof(raw) - 1) : -1;
+        if (fd >= 0)
+            close(fd);
+        while (n > 0 && (raw[n - 1] == '\n' || raw[n - 1] == '\r' || raw[n - 1] == 0))
+            n--;
+        raw[n > 0 ? n : 0] = 0;
+        if (n > 2 && raw[1] == ':')
+            snprintf(dir, sizeof(dir), "/%c%s", tolower((unsigned char)raw[0]), raw + 2);
+        else
+            snprintf(dir, sizeof(dir), "%s", raw);
+        for (char *q = dir; *q; q++)
+            if (*q == '\\')
+                *q = '/';
+#else
         ssize_t n = readlink("/proc/self/exe", dir, sizeof(dir) - 1);
         dir[n > 0 ? n : 0] = 0;
+#endif
         char *s = strrchr(dir, '/');
         if (s)
             *s = 0;

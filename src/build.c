@@ -67,6 +67,12 @@ const char *build_sdk(void)
     snprintf(t, sizeof(t), "%s" AB_SEP "bin" AB_SEP "aesxcl-cc" AB_CMD, sdk);
     if (exists(t))
         return sdk;
+#ifdef __MINT__
+    snprintf(sdk, sizeof(sdk), "%s" AB_SEP "usr", proc_exe_dir());   /* the Atari zip's: usr beside AESBUILD.PRG */
+    snprintf(t, sizeof(t), "%s" AB_SEP "bin" AB_SEP "aesxcl-cc", sdk);
+    if (exists(t))
+        return sdk;
+#endif
     snprintf(sdk, sizeof(sdk), "%s", AESB_SDK);           /* the one AESBuilder was built with */
     return sdk;
 }
