@@ -177,6 +177,9 @@ if ($Targets -eq 'all') {
     $w = "$Dest\targets\web"
     Copy-Mirror "$tg\web\aesx\web" "$w\aesx\web" @('/XD', '__pycache__')
     Copy-Mirror "$tg\web\aesx\aesxcl" "$w\aesx\aesxcl" @('/XD', '__pycache__')
+    # (web\build.py imports it: the list of zlib's and SQLite's sources, which are in libnprt.a already)
+    New-Item -ItemType Directory -Force "$w\aesx\lang\src\third" | Out-Null
+    Copy-Item "$tg\web\aesx\lang\src\third\third.py" "$w\aesx\lang\src\third\third.py" -Force
     # (out\gxinc: gx's headers, B11's Basic and Pascal pages; its libraries in out\lib)
     foreach ($d in 'out\lib', 'out\gxinc', 'out\src', 'out\sysfonts', 'deps\usr') { Copy-Mirror "$tg\web\top\$d" "$w\top\$d" }
     # (no cache\sanity.txt: it names the folder Emscripten last ran from; the web target's EM_FROZEN_CACHE=1 skips it)
