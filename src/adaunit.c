@@ -16,6 +16,7 @@
 #endif
 #include "ab.h"
 #include "xfm.h"
+#include "intel.h"
 #include <Scintilla.h>
 
 #define MARK_BEGIN "--  AESBuilder: made from the form; changes here are lost"
@@ -253,7 +254,9 @@ static int write_text(const char *path, const char *text)
     if (!f)
         return -1;
     fputs(text, f);
-    return fclose(f) ? -1 : 0;
+    int bad = fclose(f) != 0;
+    intel_written(path);
+    return bad ? -1 : 0;
 }
 
 struct buf {

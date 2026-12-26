@@ -791,6 +791,8 @@ static void command_held(const char *n)
         intel_signature();
     else if (!strcmp(n, "FindDeclaration"))
         intel_definition();
+    else if (!strcmp(n, "FormatSource"))
+        intel_format();
     else if (!strcmp(n, "GotoLine")) {
         int line = c ? ax_code_line(c) : 1;
         if (c && dlg_goto(&line))
@@ -937,6 +939,7 @@ static void menus(void)
     item(m, "Sep8", "-", NULL);
     item(m, "Complete", "Code &Completion", "Ctrl+Space");
     item(m, "Parameters", "Code &Parameters", "Shift+Ctrl+Space");
+    item(m, "FormatSource", "F&ormat Source", "Ctrl+D");
     m = menu(MainMenu1, "ViewMenu", "&View");
     item(m, "ViewInspector", "&Object Inspector", "F11");
     item(m, "ViewStructure", "&Structure", "Shift+Alt+F11");

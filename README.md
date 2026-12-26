@@ -20,7 +20,7 @@ C++Builder's (`Unit1.cpp`, `Unit1.h` with its `__published` section kept by the 
 projects as VB6's on gxBasic (`Form1.frm` beside `Form1.xfm`, `Button1_Click`); Pascal projects as Delphi's on
 gxPascal (`Project1.dpr`, `Unit1.pas` with its class and uses kept by the IDE, `TForm1.Button1Click`);
 Ada projects on gxAda (`hello.adb`, the package `Unit1` in `unit1.ads` and `unit1.adb`, `Button1_Click`), if gxAda is there;
-code intelligence by clangd (errors as typed, completion, parameters, Alt+Up); the integrated debugger (lldb-dap:
+code intelligence by clangd, for Ada by AdaCore's Ada Language Server (errors as typed, completion, parameters, Alt+Up); the integrated debugger (lldb-dap:
 breakpoints, stepping, local variables, call stack); laid out as C++Builder is; a bundle that runs on a PC with no
 compiler (AESBuilder, the SDK and a trimmed llvm-mingw in one folder). See [doc/plan.md](doc/plan.md).
 

@@ -29,18 +29,21 @@ struct doc {
     char path[AB_PATH];
     char *uri;
     int version, dirty, answered;   /* answered: its diagnostics have come since its last change */
-    char *sent;                     /* the text clangd has */
+    int again;                      /* (Ada) to be sent as it is: a file it uses has changed */
+    char *sent;                     /* the text the server has; NULL another (completion_ask) */
     long long due;                  /* its change sent then */
     struct diag *d;
     int nd;
 };
 
 static Lsp *g_lsp;
-static int g_lang;                  /* the server's language: 0 C and C++ (clangd), 1 Pascal, 2 Basic (gxlsp) */
+static int g_lang;                  /* the server's language: 0 C and C++ (clangd), 1 Pascal, 2 Basic (gxlsp), 3 Ada (AdaCore's) */
 static AxControl *g_timer;
 static struct doc *D;
 static int nd, capd;
-static int g_comp, g_sig, g_def;    /* the requests waiting: their ids */
+static int g_comp, g_sig, g_def, g_fmt;     /* the requests waiting: their ids */
+static int g_fmt_version;           /* the text that was asked to be formatted */
+static int g_comp_plain;            /* (Ada) the completion asked for the text as it is */
 static AxControl *g_comp_code;
 static intptr_t g_comp_start, g_comp_word;  /* where the completion was asked: the caret, its word's start */
 
@@ -61,6 +64,11 @@ static struct doc *doc_of(const AxControl *code)
     return NULL;
 }
 
+static struct doc *shown_doc(void)
+{
+    return g_lsp && lsp_ready(g_lsp) ? doc_of(editor_current()) : NULL;
+}
+
 static struct doc *doc_of_uri(const char *uri)
 {
     char *p = lsp_path(uri);
@@ -75,7 +83,7 @@ static struct doc *doc_of_uri(const char *uri)
 /* the server's name, for the status bar and the trace */
 static const char *server(void)
 {
-    return g_lang ? "gxlsp" : "clangd";
+    return g_lang == 3 ? "Ada Language Server" : g_lang ? "gxlsp" : "clangd";
 }
 
 /* a file the server reads: the project's language's code */
@@ -88,6 +96,8 @@ static int is_code(const char *path)
         return !_stricmp(e, ".pas") || !_stricmp(e, ".dpr") || !_stricmp(e, ".pp") || !_stricmp(e, ".inc");
     if (g_lang == 2)
         return !_stricmp(e, ".bas") || !_stricmp(e, ".frm") || !_stricmp(e, ".cls");
+    if (g_lang == 3)
+        return !_stricmp(e, ".adb") || !_stricmp(e, ".ads");
     return !_stricmp(e, ".c") || !_stricmp(e, ".h") || !_stricmp(e, ".cpp") || !_stricmp(e, ".hpp") ||
            !_stricmp(e, ".cc") || !_stricmp(e, ".cxx");
 }
@@ -95,17 +105,19 @@ static int is_code(const char *path)
 static const char *lang_id(const char *path)
 {
     if (g_lang)
-        return g_lang == 1 ? "pascal" : "vb";
+        return g_lang == 1 ? "pascal" : g_lang == 2 ? "vb" : "ada";
     const char *e = strrchr(path_name(path), '.');
     return e && (!_stricmp(e, ".c") || !_stricmp(e, ".h")) && !project_is_cpp(ab_project) ? "c" : "cpp";
 }
 
-/* ---- positions: UTF-8 bytes, as the server was asked ------------------------------------------------------------- */
+/* ---- positions: UTF-8 bytes, as the server was asked; Ada's knows only UTF-16 units --------------------------------- */
 
 static void pos_json(JBuf *b, AxControl *c, intptr_t pos)
 {
     intptr_t line = S(c, SCI_LINEFROMPOSITION, pos, 0);
-    jb_add(b, "{\"line\":%d,\"character\":%d}", (int)line, (int)(pos - S(c, SCI_POSITIONFROMLINE, line, 0)));
+    intptr_t start = S(c, SCI_POSITIONFROMLINE, line, 0);
+    jb_add(b, "{\"line\":%d,\"character\":%d}", (int)line,
+           (int)(g_lang == 3 ? S(c, SCI_COUNTCODEUNITS, start, pos) : pos - start));
 }
 
 static intptr_t pos_of(AxControl *c, const Json *p)
@@ -114,6 +126,10 @@ static intptr_t pos_of(AxControl *c, const Json *p)
     intptr_t start = S(c, SCI_POSITIONFROMLINE, line, 0), end = S(c, SCI_GETLINEENDPOSITION, line, 0);
     if (start < 0)
         return S(c, SCI_GETLENGTH, 0, 0);
+    if (g_lang == 3) {
+        intptr_t at = ch ? S(c, SCI_POSITIONRELATIVECODEUNITS, start, ch) : start;
+        return at > end || (ch && !at) ? end : at;      /* (0: past the text's end) */
+    }
     return start + ch > end ? end : start + ch;
 }
 
@@ -130,14 +146,8 @@ static char *text_doc_pos(struct doc *d, intptr_t pos)
 
 /* ---- the documents ------------------------------------------------------------------------------------------- */
 
-static void send_change(struct doc *d)
+static void send_text(struct doc *d, const char *text)
 {
-    const char *text = ax_text(d->code);
-    d->dirty = 0;
-    if (d->sent && !strcmp(d->sent, text))
-        return;                             /* (the same text: the server says nothing new about it) */
-    free(d->sent);
-    d->sent = _strdup(text);
     JBuf b = { 0 };
     d->version++;
     jb_add(&b, "{\"textDocument\":{\"uri\":");
@@ -147,8 +157,28 @@ static void send_change(struct doc *d)
     jb_add(&b, "}]}");
     lsp_notify(g_lsp, "textDocument/didChange", b.s);
     jb_free(&b);
-    d->dirty = 0;
     d->answered = 0;
+}
+
+static void send_change(struct doc *d)
+{
+    const char *text = ax_text(d->code);
+    int same = d->sent && !strcmp(d->sent, text), again = d->again;     /* (again: see Tick) */
+    d->dirty = d->again = 0;
+    if (same && !again)
+        return;                             /* (the same text: the server says nothing new about it) */
+    if (!same) {
+        free(d->sent);
+        d->sent = _strdup(text);
+    }
+    send_text(d, text);
+}
+
+/* the server has this text of the editor's */
+static void send_now(struct doc *d)
+{
+    if (d->dirty || !d->sent)
+        send_change(d);
 }
 
 static void CodeChange(AxControl *s, void *data)
@@ -170,16 +200,48 @@ static int in_comment_or_string(AxControl *c, intptr_t pos)
     if (g_lang == 2)                        /* (its vb lexer) */
         return st == SCE_B_COMMENT || st == SCE_B_STRING || st == SCE_B_STRINGEOL || st == SCE_B_COMMENTBLOCK ||
                st == SCE_B_DOCLINE || st == SCE_B_DOCBLOCK;
+    if (g_lang == 3)
+        return st == SCE_ADA_COMMENTLINE || st == SCE_ADA_STRING || st == SCE_ADA_STRINGEOL ||
+               st == SCE_ADA_CHARACTER || st == SCE_ADA_CHARACTEREOL;
     return st == SCE_C_COMMENT || st == SCE_C_COMMENTLINE || st == SCE_C_COMMENTDOC || st == SCE_C_STRING ||
            st == SCE_C_CHARACTER || st == SCE_C_COMMENTLINEDOC || st == SCE_C_STRINGEOL;
 }
 
+/* Ada's server completes a name of its own (not A.B's B) only where it sees an expression: none at a statement's start
+ * or after ":=".  So it is asked with the name in brackets, "AESB (Form)", in a text that the editor does not show; the
+ * true text goes back to it with the answer (send_now).  -> the caret there */
+#define ASK 6                               /* "AESB (" */
+static int completion_ask(struct doc *d, intptr_t word_start, intptr_t pos, JBuf *at)
+{
+    const char *text = ax_text(d->code);
+    char before = word_start > 0 ? text[word_start - 1] : 0;
+    if (g_lang != 3 || g_comp_plain || pos <= word_start || before == '.' || before == '\'')
+        return 0;
+    size_t n = strlen(text);
+    char *t = malloc(n + ASK + 2);
+    memcpy(t, text, (size_t)word_start);
+    memcpy(t + word_start, "AESB (", ASK);
+    memcpy(t + word_start + ASK, text + word_start, (size_t)(pos - word_start));
+    t[pos + ASK] = ')';
+    memcpy(t + pos + ASK + 1, text + pos, n - (size_t)pos + 1);
+    free(d->sent);
+    d->sent = NULL;
+    send_text(d, t);
+    free(t);
+    intptr_t line = S(d->code, SCI_LINEFROMPOSITION, pos, 0);
+    jb_add(at, "{\"textDocument\":{\"uri\":");
+    jb_str(at, d->uri);
+    jb_add(at, "},\"position\":{\"line\":%d,\"character\":%d}}", (int)line,
+           (int)S(d->code, SCI_COUNTCODEUNITS, S(d->code, SCI_POSITIONFROMLINE, line, 0), pos) + ASK);
+    return 1;
+}
+
 static void request_completion(struct doc *d, intptr_t word_start)
 {
-    if (d->dirty)
-        send_change(d);
+    send_now(d);
     intptr_t pos = S(d->code, SCI_GETCURRENTPOS, 0, 0);
-    char *p = text_doc_pos(d, pos);
+    JBuf at = { 0 };
+    char *p = completion_ask(d, word_start, pos, &at) ? at.s : text_doc_pos(d, pos);
     g_comp = lsp_request(g_lsp, "textDocument/completion", p);
     free(p);
     g_comp_code = d->code, g_comp_start = pos, g_comp_word = word_start;
@@ -187,8 +249,7 @@ static void request_completion(struct doc *d, intptr_t word_start)
 
 static void request_signature(struct doc *d)
 {
-    if (d->dirty)
-        send_change(d);
+    send_now(d);
     char *p = text_doc_pos(d, S(d->code, SCI_GETCURRENTPOS, 0, 0));
     g_sig = lsp_request(g_lsp, "textDocument/signatureHelp", p);
     free(p);
@@ -210,7 +271,7 @@ void intel_notify(AxControl *c, int code, intptr_t a, intptr_t b)
             intptr_t ws = S(c, SCI_WORDSTARTPOSITION, pos, 1);
             if (pos - ws >= 2 && !S(c, SCI_AUTOCACTIVE, 0, 0) && !(g_comp && g_comp_word == ws))
                 request_completion(d, ws);
-        } else if (ch == '.' || (!g_lang && ch == '>' && pos >= 2 && S(c, SCI_GETCHARAT, pos - 2, 0) == '-')) {
+        } else if (ch == '.' || (g_lang == 3 && ch == '\'') || (!g_lang && ch == '>' && pos >= 2 && S(c, SCI_GETCHARAT, pos - 2, 0) == '-')) {
             request_completion(d, pos);
         } else if (ch == '(' || (ch == ',' && S(c, SCI_CALLTIPACTIVE, 0, 0))) {
             request_signature(d);
@@ -299,8 +360,7 @@ void intel_saved(AxControl *code)
     struct doc *d = doc_of(code);
     if (!d || !g_lsp)
         return;
-    if (d->dirty)
-        send_change(d);
+    send_now(d);
     JBuf b = { 0 };
     jb_add(&b, "{\"textDocument\":{\"uri\":");
     jb_str(&b, d->uri);
@@ -318,7 +378,15 @@ static void on_diagnostics(const Json *params)
         return;
     if (json_num(json_get(params, "version"), d->version) != d->version)
         return;                             /* (about an older text) */
+    if (!d->sent)
+        return;                             /* (about completion_ask's) */
     AxControl *c = d->code;
+    const Json *given = json_get(params, "diagnostics");
+    for (int i = 0; g_lang == 3 && i < json_count(given); i++) {
+        const char *m = json_str(json_get(json_at(given, i), "message"));
+        if (m && strstr(m, "'AESB'"))
+            return;                         /* (completion_ask's too, come late) */
+    }
     free_diags(d);
     intptr_t len = S(c, SCI_GETLENGTH, 0, 0);
     S(c, SCI_SETINDICATORCURRENT, IND_ERROR, 0);
@@ -392,8 +460,8 @@ static void on_completion(const Json *result)
     int shown = 0;
     char firsts[200] = "";
     for (int i = 0; i < n && shown < 400; i++) {
-        const char *w = item_word(list[i]);
-        if (!w || !*w)
+        const char *w = item_word(list[i]), *lab = json_str(json_get(list[i], "label"));
+        if (!w || !*w || (g_lang == 3 && lab && strstr(lab, " (invisible)")))   /* (Ada's: one that needs a "with") */
             continue;
         size_t wl = strcspn(w, "\n(");
         int dup = 0;                        /* (overloads: one name once) */
@@ -411,6 +479,17 @@ static void on_completion(const Json *result)
         shown++;
     }
     free(list);
+    if (g_lang == 3 && !g_comp_plain) {
+        int asked_other = !d->sent;
+        send_now(d);
+        if (asked_other && !shown && pos > g_comp_word) {   /* (none in brackets: "with Ad") */
+            g_comp_plain = 1;
+            request_completion(d, g_comp_word);
+            g_comp_plain = 0;
+            jb_free(&words);
+            return;
+        }
+    }
     ab_trace("completion: %d items: %s", shown, firsts);
     if (shown) {
         S(c, SCI_AUTOCSETSEPARATOR, '\n', 0);
@@ -476,15 +555,69 @@ static void on_definition(const Json *result)
     free(path);
 }
 
+/* the text formatted by the server: its edits put in, the last first, as one step to undo */
+static void on_format(const Json *answer)
+{
+    struct doc *d = shown_doc();
+    const Json *list = json_get(answer, "result");
+    if (!d || d->dirty || d->version != g_fmt_version) {
+        ab_trace("format: the text has changed");
+        return;
+    }
+    if (!list || list->type != JS_ARRAY) {
+        const char *m = json_str(json_path(answer, "error.message"));
+        ab_status("Not formatted: correct the errors first");
+        ab_trace("format: refused, %s", m ? m : "no answer");
+        return;
+    }
+    AxControl *c = d->code;
+    int n = json_count(list), crlf = S(c, SCI_GETEOLMODE, 0, 0) == SC_EOL_CRLF;
+    struct edit { intptr_t from, to; char *text; } *e = calloc((size_t)n + 1, sizeof(*e));
+    for (int i = 0; i < n; i++) {
+        const Json *x = json_at(list, i);
+        const char *t = json_str(json_get(x, "newText"));
+        char *w = e[i].text = malloc((t ? strlen(t) : 0) * 2 + 1);
+        for (; t && *t; t++) {
+            if (*t == '\r')
+                continue;
+            if (*t == '\n' && crlf)
+                *w++ = '\r';
+            *w++ = *t;
+        }
+        *w = 0;
+        e[i].from = pos_of(c, json_path(x, "range.start"));
+        e[i].to = pos_of(c, json_path(x, "range.end"));
+    }
+    intptr_t line = S(c, SCI_LINEFROMPOSITION, S(c, SCI_GETCURRENTPOS, 0, 0), 0);
+    S(c, SCI_BEGINUNDOACTION, 0, 0);
+    for (int i = n - 1; i >= 0; i--) {      /* (the server gives them in the text's order, none over another) */
+        S(c, SCI_SETTARGETRANGE, e[i].from, e[i].to);
+        S(c, SCI_REPLACETARGET, strlen(e[i].text), e[i].text);
+        free(e[i].text);
+    }
+    S(c, SCI_ENDUNDOACTION, 0, 0);
+    free(e);
+    S(c, SCI_GOTOLINE, line, 0);
+    ab_status(n ? "Formatted" : "Formatted: nothing to change");
+    ab_trace("format: %s, %d changes", path_name(d->path), n);
+}
+
 static void Tick(AxControl *s, void *data)
 {
     (void)s, (void)data;
     if (!g_lsp)
         return;
     long long now = now_ms();
+    static const AxControl *front;
+    if (g_lang == 3 && editor_current() != front) {     /* (its server looks at a text only when it is sent, one at a */
+        front = editor_current();                       /* time: a file shown again, for what others have changed) */
+        struct doc *d = doc_of(front);
+        if (d)
+            d->again = 1, d->due = now + 200;
+    }
     if (lsp_ready(g_lsp))
         for (int i = 0; i < nd; i++)
-            if (D[i].dirty && now >= D[i].due)
+            if ((D[i].dirty || D[i].again) && now >= D[i].due && D[i].sent)
                 send_change(&D[i]);
     Json *m;
     for (int k = 0; k < 32 && (m = lsp_next(g_lsp)) != NULL; k++) {
@@ -503,6 +636,9 @@ static void Tick(AxControl *s, void *data)
         } else if (id >= 0 && id == g_def) {
             g_def = 0;
             on_definition(json_get(m, "result"));
+        } else if (id >= 0 && id == g_fmt) {
+            g_fmt = 0;
+            on_format(m);
         }
         json_free(m);
     }
@@ -510,11 +646,15 @@ static void Tick(AxControl *s, void *data)
     if (lsp_ready(g_lsp) && !was_ready) {
         was_ready = 1;
         ab_trace("intel: %s ready", server());
-        ab_status(g_lang ? "gxlsp ready" : "clangd ready");
+        char t[60];
+        snprintf(t, sizeof(t), "%s ready", server());
+        ab_status(t);
     }
     if (lsp_ended(g_lsp)) {
         ab_trace("intel: %s ended", server());
-        ab_status(g_lang ? "gxlsp ended" : "clangd ended");
+        char t[60];
+        snprintf(t, sizeof(t), "%s ended", server());
+        ab_status(t);
         lsp_stop(g_lsp);
         g_lsp = NULL;
         was_ready = 0;
@@ -703,6 +843,123 @@ static void start_gxlsp(const AbProject *p)
         ab_trace("intel: gxlsp could not be started");
 }
 
+static int ascii(const char *s)
+{
+    for (; *s; s++)
+        if ((unsigned char)*s > 126)
+            return 0;
+    return 1;
+}
+
+static int write_file(const char *path, const char *text)
+{
+    FILE *f = fopen(path, "wb");
+    int ok = f && fputs(text, f) >= 0;
+    if (f)
+        ok &= fclose(f) == 0;
+    return ok ? 0 : -1;
+}
+
+/* a path in a GNAT project file */
+static void gpr_dir(JBuf *b, const char *path)
+{
+    jb_add(b, ", \"");
+    for (; *path; path++)
+        jb_add(b, "%c", *path == '\\' ? '/' : *path);
+    jb_add(b, "\"");
+}
+
+/* Ada's server: AdaCore's Ada Language Server, in gxAda's folder (lsp\).  It reads GNAT project files, so gen\ada gets
+ * one (code.gpr: where the program's sources, its forms' Layout packages and AESXCL's units are), the description of
+ * gxAda for it (code.cgpr: the target's run-time library) and its settings (als.json); its own files (.als) go there too */
+static void start_ada(const AbProject *p)
+{
+    char gen[AB_PATH], file[AB_PATH], tool[AB_PATH], dir[AB_PATH], cmd[AB_PATH * 2];
+    const char *home = build_gxada();
+    snprintf(tool, sizeof(tool), "%s" AB_SEP "lsp" AB_SEP "ada_language_server" AB_EXE, home);
+    struct stat st;
+    if (!*home || stat(tool, &st)) {
+        ab_trace("intel: no Ada Language Server at %s", tool);
+        ab_status("No Ada Language Server: code completion is off");
+        return;
+    }
+    if (!ascii(p->dir) || !ascii(home)) {   /* (it cannot open them) */
+        ab_trace("intel: none, the folder's name has letters other than English ones");
+        ab_status("Code completion for Ada needs a folder with only English letters in its name");
+        return;
+    }
+    if (build_gen_dir(gen, sizeof(gen)))
+        return;
+    const AbTarget *t = p->active[0] ? target_find(p->active) : NULL;
+    const char *target = t ? t->name : AB_NATIVE_NAME;
+    snprintf(file, sizeof(file), "%s" AB_SEP "rts" AB_SEP "%s", home, target);
+    if (stat(file, &st))                    /* (gxAda does not build for it: its code is read as this PC's) */
+        target = AB_NATIVE_NAME;
+
+    JBuf b = { 0 };
+    jb_add(&b, "project Code is\n   for Languages use (\"Ada\");\n   for Object_Dir use \".\";\n   for Source_Dirs use (\".\"");
+    gpr_dir(&b, p->dir);
+    for (int i = 0; i < p->nfiles; i++) {
+        project_file(p, i, file, sizeof(file));
+        char *log = NULL;
+        const char *e = strrchr(path_name(file), '.');
+        if (e && (!_stricmp(e, ".xfm") || !_stricmp(e, ".dfm")))
+            ada_layout(file, gen, &log);    /* (the program names the form's Layout package) */
+        free(log);
+        if (!is_code(file))
+            continue;
+        snprintf(dir, sizeof(dir), "%.*s", (int)(path_name(file) - file > 0 ? path_name(file) - file - 1 : 0), file);
+        if (*dir && !path_same(dir, p->dir) && ascii(dir))
+            gpr_dir(&b, dir);
+    }
+    snprintf(dir, sizeof(dir), "%s/aesxcl/ada", home);
+    gpr_dir(&b, dir);
+    snprintf(dir, sizeof(dir), "%s/aesxcl/%s/ada", home, target);
+    if (!stat(dir, &st))
+        gpr_dir(&b, dir);
+    jb_add(&b, ");\nend Code;\n");
+    snprintf(file, sizeof(file), "%s" AB_SEP "code.gpr", gen);
+    int bad = write_file(file, b.s);
+    jb_free(&b);
+
+    memset(&b, 0, sizeof(b));
+    jb_add(&b, "configuration project Default is\n   for Target use \"%s\";\n   for Canonical_Target use \"%s\";\n"
+           "   for Default_Language use \"Ada\";\n   for Toolchain_Version (\"Ada\") use \"GNAT 17\";\n", target, target);
+    jb_add(&b, "   for Runtime_Dir (\"Ada\") use \"");
+    for (const char *s = home; *s; s++)
+        jb_add(&b, "%c", *s == '\\' ? '/' : *s);
+    jb_add(&b, "/rts/%s\";\n   package Compiler is\n      for Language_Kind (\"Ada\") use \"unit_based\";\n"
+           "      for Dependency_Kind (\"Ada\") use \"ALI_File\";\n      for Driver (\"Ada\") use \"gxada\";\n   end Compiler;\n"
+           "   package Naming is\n      for Spec_Suffix (\"Ada\") use \".ads\";\n      for Body_Suffix (\"Ada\") use \".adb\";\n"
+           "      for Casing use \"lowercase\";\n      for Dot_Replacement use \"-\";\n   end Naming;\nend Default;\n", target);
+    snprintf(file, sizeof(file), "%s" AB_SEP "code.cgpr", gen);
+    bad |= write_file(file, b.s);
+    jb_free(&b);
+
+    memset(&b, 0, sizeof(b));
+    jb_add(&b, "{\"projectFile\":");
+    snprintf(file, sizeof(file), "%s" AB_SEP "code.gpr", gen);
+    jb_str(&b, file);
+    jb_add(&b, ",\"gprConfigurationFile\":");
+    snprintf(file, sizeof(file), "%s" AB_SEP "code.cgpr", gen);
+    jb_str(&b, file);
+    jb_add(&b, ",\"defaultCharset\":\"UTF-8\"}\n");
+    snprintf(file, sizeof(file), "%s" AB_SEP "als.json", gen);
+    bad |= write_file(file, b.s);
+    jb_free(&b);
+    if (bad) {
+        ab_trace("intel: gen" AB_SEP "ada could not be written");
+        return;
+    }
+    _putenv_s("ALS_HOME", gen);             /* (else it writes its .als folder in the user's own) */
+    snprintf(cmd, sizeof(cmd), "\"%s\" --config gen" AB_SEP "ada" AB_SEP "als.json", tool);
+    g_lsp = lsp_start(cmd, p->dir);
+    if (g_lsp)
+        ab_trace("intel: Ada Language Server started, for %s", target);
+    else
+        ab_trace("intel: Ada Language Server could not be started");
+}
+
 void intel_project(const AbProject *p)
 {
     if (g_lsp) {
@@ -710,20 +967,19 @@ void intel_project(const AbProject *p)
             intel_close(D[nd - 1].code);
         lsp_stop(g_lsp);
         g_lsp = NULL;
-        g_comp = g_sig = g_def = 0;
+        g_comp = g_sig = g_def = g_fmt = 0;
     }
     if (!p)
         return;
-    if (project_is_ada(p)) {                /* (no server for Ada yet) */
-        g_lang = 0;
-        ab_trace("intel: none for Ada");
-        return;
-    }
-    g_lang = project_is_pascal(p) ? 1 : project_is_basic(p) ? 2 : 0;
+    g_lang = project_is_ada(p) ? 3 : project_is_pascal(p) ? 1 : project_is_basic(p) ? 2 : 0;
     if (!g_timer) {
         g_timer = ax_create(AX_TIMER, ab_form, "IntelTimer");
         ax_set_interval(g_timer, 30);
         ax_on_timer(g_timer, Tick, NULL);
+    }
+    if (g_lang == 3) {
+        start_ada(p);
+        return;
     }
     if (g_lang) {                           /* Pascal or Basic: AES-X's gxlsp */
         start_gxlsp(p);
@@ -776,23 +1032,36 @@ void intel_files(const AbProject *p)
         intel_retarget(p);
 }
 
+/* (Ada) a file has been written that is not open: its server reads it again, then the one shown */
+void intel_written(const char *path)
+{
+    if (!g_lsp || g_lang != 3 || !is_code(path))
+        return;
+    char *uri = lsp_uri(path);
+    JBuf b = { 0 };
+    jb_add(&b, "{\"changes\":[{\"uri\":");
+    jb_str(&b, uri);
+    jb_add(&b, ",\"type\":2}]}");
+    lsp_notify(g_lsp, "workspace/didChangeWatchedFiles", b.s);
+    jb_free(&b);
+    free(uri);
+    struct doc *d = doc_of(editor_current());
+    if (d)
+        d->again = 1, d->due = now_ms() + 300;
+}
+
 int intel_running(void) { return g_lsp != NULL; }
 
 int intel_busy(void)
 {
     if (!g_lsp)
         return 0;
-    if (!lsp_ready(g_lsp) || g_comp || g_sig || g_def)
+    if (!lsp_ready(g_lsp) || g_comp || g_sig || g_def || g_fmt)
         return 1;
     for (int i = 0; i < nd; i++)
-        if (D[i].dirty || !D[i].answered)
+        if (D[i].dirty || D[i].again || !D[i].answered)
             return 1;
     return 0;
-}
-
-static struct doc *shown_doc(void)
-{
-    return g_lsp && lsp_ready(g_lsp) ? doc_of(editor_current()) : NULL;
 }
 
 void intel_complete(void)
@@ -814,9 +1083,27 @@ void intel_definition(void)
     struct doc *d = shown_doc();
     if (!d)
         return;
-    if (d->dirty)
-        send_change(d);
+    send_now(d);
     char *p = text_doc_pos(d, S(d->code, SCI_GETCURRENTPOS, 0, 0));
     g_def = lsp_request(g_lsp, "textDocument/definition", p);
     free(p);
+}
+
+/* the file shown, in Ada's usual layout (the server's gnatformat) */
+void intel_format(void)
+{
+    struct doc *d = g_lang == 3 ? shown_doc() : NULL;
+    if (!d) {
+        ab_status("Format Source is for Ada, with its language server");
+        ab_trace("format: not for this file");
+        return;
+    }
+    send_now(d);
+    JBuf b = { 0 };
+    jb_add(&b, "{\"textDocument\":{\"uri\":");
+    jb_str(&b, d->uri);
+    jb_add(&b, "},\"options\":{\"tabSize\":3,\"insertSpaces\":true}}");
+    g_fmt = lsp_request(g_lsp, "textDocument/formatting", b.s);
+    g_fmt_version = d->version;
+    jb_free(&b);
 }

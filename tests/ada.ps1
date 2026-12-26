@@ -180,5 +180,46 @@ Invoke-Case 'ada-debug' ("open:$t\adad\Hello.axproj;open:$t\adad\unit1.adb;goto:
     '~n = 21, what = "tea", text = "tea!", long = "unbounded tea"', '~ref = "heap"', '~part = 55', "debug: at unit1.adb:$($at + 1)",
     "debug: at unit1.adb:$h", 'output: handled', 'debug: exited 0', 'debug: ended', 'ended')
 
+# code help (AdaCore's Ada Language Server, in gxAda's lsp): a clean project; a component's and AESXCL's names after a
+# dot, a call's parameters, a name of the program's own at a statement's start, an attribute; Find Declaration in the
+# form's package and in AESXCL's; Format Source, undone in one step; an error as typed
+$gx = if ($env:GXADA_HOME) { $env:GXADA_HOME } else { ([regex]'AESB_GXADA "(.*)"').Match((Get-Content "$out\sdkpath.h" -Raw)).Groups[1].Value.Replace('\\', '\') }
+if (Test-Path "$gx\lsp\ada_language_server.exe") {
+    $done = 'waitintel;wait:300;autocomplete;'; $checked = 'wait:700;waitintel;wait:300;'
+    Remove-Item "$t\adai", "$t\adag" -Recurse -Force -ErrorAction SilentlyContinue
+    Invoke-Case 'ada-intel' ("newproject:$t\adai|Hello|ada;open:$t\adai\unit1.adb;waitintel;goto:6;type:`n;goto:6;type:Form1.Label1.Set_Cap;cmd:Complete;" +
+        "$($done)type: (;cmd:Parameters;waitintel;type:Integer'Ima;cmd:Complete;$($done)type: (1))\;;" +
+        "goto:7;type:For;cmd:Complete;$($done)type:.Clos;cmd:Complete;$($done)type:\;`n;$($checked)goto:7;line;goto:7,3;cmd:FindDeclaration;" +
+        "waitintel;open:$t\adai\unit1.adb;goto:7,8;cmd:FindDeclaration;waitintel;open:$t\adai\unit1.adb;goto:6;cmd:FormatSource;waitintel;" +
+        "goto:6;line;cmd:Undo;goto:6;line;goto:7,7;type:Wrong_;$($checked)state;cmd:SaveAll;quit") @(
+        'intel: Ada Language Server ready', 'diagnostics: unit1.adb 0 errors, 0 warnings', 'completion: 1 items: Set_Caption',
+        'signature: procedure Set_Caption (Self : in out Control; Value : String), parameter 2', 'completion: 1 items: Image',
+        '~completion: 3 items: Form1 ', 'completion: 1 items: Close', 'line: 7 [Form1.Close;]', 'definition: unit1.ads:14',
+        '~definition: aesxcl-forms.ads:', 'format: unit1.adb, 1 changes', "line: 6 [      Form1.Label1.Set_Caption (Integer'Image (1));]",
+        "line: 6 [Form1.Label1.Set_Caption (Integer'Image (1));]", "diagnostics: unit1.adb 1 errors, 0 warnings: 7:7 cannot find name 'Wrong_Close'",
+        'ended')
+
+    # places after Greek letters (the server counts UTF-16 units, one letter here takes two); a component put on the form
+    # while unit1.ads is not open: the body, with its name in it already, is right again
+    New-AdaProject "$t\adag" ([ordered]@{ 'hello.adb' = "with Unit1;`nprocedure Hello is`nbegin`n   Unit1.Work;`nend Hello;`n"
+        'unit1.ads' = "package Unit1 is`n   procedure Work;`nend Unit1;`n"
+        'unit1.adb' = ("with Ada.Text_IO;`npackage body Unit1 is`n   procedure Work is`n      Total : Integer := 1;`n   begin`n" +
+            "      Ada.Text_IO.Put_Line (`"$([char]0x393)$([char]0x3b5)$([char]0x3b9)$([char]::ConvertFromUtf32(0x1F600))`" & Wrong'Image & T);`n   end Work;`nend Unit1;`n") }) 0
+    Invoke-Case 'ada-intel-greek' ("open:$t\adag\Hello.axproj;open:$t\adag\unit1.adb;$($checked)replace:Wrong'Image|Total'Image;$($checked)" +
+        "replace: & T)| & Tot);$($checked)cmd:SaveAll;quit") @("~: 6:38 cannot find name 'Wrong'", "~: 6:52 cannot find name 'T'", 'ended')
+    Remove-Item "$t\adaf" -Recurse -Force -ErrorAction SilentlyContinue
+    Invoke-Case 'ada-intel-form' ("newproject:$t\adaf|Hello|ada;open:$t\adaf\unit1.adb;waitintel;goto:6;type:Edit1.Hide\;;$($checked)undo;" +
+        "replace:Edit1.Hide|Form1.Edit1.Hide;$($checked)open:$t\adaf\Unit1.xfm;tool:TEdit;dz:click:24,50;cmd:SaveAll;open:$t\adaf\unit1.adb;$($checked)state;quit") @(
+        "~cannot find name 'Edit1'", 'ended')
+    $o = @(Get-Content "$t\ada-intel-form.out" | Where-Object { $_.StartsWith('diagnostics: unit1.adb') })
+    Test-That 'ada-intel-form-known' ($o.Count -and $o[-1] -eq 'diagnostics: unit1.adb 0 errors, 0 warnings') ($o -join '; ')
+
+    # a folder the server cannot open: said, nothing else changes
+    $g = "$t\ada$([char]0xe9)"
+    Remove-Item $g -Recurse -Force -ErrorAction SilentlyContinue
+    Copy-Item "$t\adag" $g -Recurse
+    Invoke-Case 'ada-intel-folder' 'state;quit' @('~intel: none, the folder', 'ended') -argv @("`"$g\Hello.axproj`"")
+} else { Write-Host "SKIP ada-intel (no lsp in $gx)" }
+
 if ($failed) { Write-Host "$failed failed (Ada)"; exit 1 }
 Write-Host 'Ada: all passed'

@@ -639,12 +639,22 @@ How it works (`src\adaunit.c`):
   with it. A target without a kit says so (`gxAda has no ...`).
 - **Debugger.** lldb-dap as for the others, with gxAda's script for Ada's strings and decimal types. gxAda's `-g` was changed
   for it. The compiler's own variables are left out, and the stack shows `unit1.work`.
+- **Code help** (2026-12-26). AdaCore's Ada Language Server (its ready Windows build, a separate program under the GPL-3.0),
+  from gxAda's `lsp\` folder: errors as typed, completion, a call's parameters, Find Declaration, and Search > Format Source
+  (Ctrl+D). `intel.c` gives it a GNAT project in `gen\ada` (`code.gpr`, `code.cgpr`, `als.json`) made for the active target.
+  What had to be worked around:
+  - It completes a bare name only inside an expression, not at a statement's start. So AESBuilder asks with the name in
+    brackets behind a dummy call, in a text the editor does not show.
+  - It counts places in UTF-16 units, not in bytes as clangd does.
+  - It looks at a file only when the text is sent, so a file is sent again when its tab comes to the front.
+  - It cannot open a folder with other than English letters in its name. Code help is off there, and the status bar says why.
+  - Names that need a `with` first are left out of the list.
+  - Its very first start took 40 s here, while it read gxAda's sources. Later starts take under a second.
 - **Editor.** Ada's colours are AESXCL's `AX_LANG_ADA` (AES-X, branch `gxada`); with an older AESXCL, Ada is plain text.
 
 Tests: `tests\ada.ps1` (`test.ps1` runs it too).
 
 Not done:
 
-- **Code help.** AdaCore's Ada Language Server has a ready Windows build. Not downloaded; to be asked.
-- **The bundle.** gxAda with all its targets is 2.5 GB; which of them go in is to be decided.
+- **The bundle.** gxAda (with its language server) and all its targets is 2.6 GB; which of them go in is to be decided.
 - **AESBuilder on GemX.** gxAda runs on Windows only.
