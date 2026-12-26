@@ -36,6 +36,7 @@ the web as AES-X's shells arrive (its phases A7 to A10).
 | B10 | AESBuilder on GemX: an app in `/Applications`, its compilers and cross kits in GemX's Developer component, projects in `~/Developer` (see "B10" below); after B9 | AESBuilder on GemX designs, builds, runs and debugs a forms program and cross-builds for every target B9 has |
 | B11 | Basic and Pascal for every target (see "B11" below; AES-X's A11 makes their run times for each) | a Basic and a Pascal project, console and forms, build for every installed target |
 | B13 | AESBuilder on Atari TOS: a GEM program for the TT and Falcon (68020-60, FreeMiNT, XaAES) that builds native TOS programs only (see "B13" below); after B9l | AESBuilder on the Atari designs, builds and runs a TOS program |
+| B15 | Ada on gxAda (AES-X's): projects, forms, every target gxAda has, the debugger, code help (see "B15" below) | an Ada project, console and forms, is designed, built, run and debugged |
 | B14 | Colours, themes and the editor's and shell's font: one colour-scheme format for AESBuilder, GemX's Notepad and console (see "B14" below) | a font and a scheme chosen show in all three without a restart |
 
 ## Progress
@@ -614,3 +615,36 @@ AESBUILD.PRG), from the same scheme files.
   its `spike\build.ps1` into `spike\out\sdk`.
 - Scintilla 5.6.7 and Lexilla 5.5.4 built with llvm-mingw: `D:\claudelocal\scintilla-llvm\<arch>`.
 - NappBuilder (the IDE this one follows): `C:\Users\panos\ClaudeSpace\NappBuilder`.
+
+## B15: Ada (gxAda's stage 4, asked 2026-12-26)
+
+On gxAda, AES-X's Ada compiler (`lang\doc\gxada.md` there), which has AESXCL's Ada units. File > New > Forms Application - Ada
+makes a project of four files:
+
+- `hello.adb`: the program, `Unit1.Layout.Load; AESXCL.Application.Run (Unit1.Form1);`. A new form adds its own two lines.
+- `Unit1.xfm`: the form.
+- `unit1.ads`: the package `Unit1` (GNAT wants file names in lower case). Between two comment lines it is the IDE's: the
+  form's type with a field for each component, the form, and its handlers' declarations. The rest is the program's.
+- `unit1.adb`: the handlers' bodies, `Button1_Click`. The designer adds a new one before the package's end.
+
+How it works (`src\adaunit.c`):
+
+- **A form is part of the program.** Each build makes a child package, `gen\ada\unit1-layout.ads` and `.adb`: the form's text,
+  and its names bound to the package's components and handlers. No `.xfm` ships with the program, and the compiler checks
+  that every handler exists and has the right parameters.
+- **Names.** Ada refuses some names that a form takes: `Exit` becomes `Exit_Item`, `my__name` becomes `my_name`.
+- **What AESXCL for Ada lacks.** `TCodeEdit` has no Ada type, so it shows but the program does not reach it. `OnDestroy` and
+  `OnStatusChange` are left out of the program with a warning.
+- **Build.** One command, `gxada`, for every target it has a kit for. The project's `cflags` are its options, and C files go
+  with it. A target without a kit says so (`gxAda has no ...`).
+- **Debugger.** lldb-dap as for the others, with gxAda's script for Ada's strings and decimal types. gxAda's `-g` was changed
+  for it. The compiler's own variables are left out, and the stack shows `unit1.work`.
+- **Editor.** Ada's colours are AESXCL's `AX_LANG_ADA` (AES-X, branch `gxada`); with an older AESXCL, Ada is plain text.
+
+Tests: `tests\ada.ps1` (`test.ps1` runs it too).
+
+Not done:
+
+- **Code help.** AdaCore's Ada Language Server has a ready Windows build. Not downloaded; to be asked.
+- **The bundle.** gxAda with all its targets is 2.5 GB; which of them go in is to be decided.
+- **AESBuilder on GemX.** gxAda runs on Windows only.

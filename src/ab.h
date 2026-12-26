@@ -53,7 +53,7 @@ void ab_trace(const char *fmt, ...);        /* what happens, on stdout (the test
 void ab_status(const char *s);              /* the status bar's message */
 void ab_update(void);                       /* the caption, the project list, the menus' states */
 int ab_open_project(const char *path);      /* 0 done */
-int ab_new_project(const char *dir, const char *name, int lang);   /* made and opened (lang 0 C, 1 C++, 2 Basic, 3 Pascal); 0 done */
+int ab_new_project(const char *dir, const char *name, int lang);   /* made and opened (lang 0 C, 1 C++, 2 Basic, 3 Pascal, 4 Ada); 0 done */
 int ab_close_project(void);                 /* 0 cancelled (a file kept unsaved) */
 void ab_command(const char *name);          /* a menu item's action, by its name */
 
@@ -64,6 +64,7 @@ AbProject *project_create_empty(const char *dir, const char *name);     /* the f
 int project_is_cpp(const AbProject *p);     /* its sources are C++ (a .cpp among them) */
 int project_is_basic(const AbProject *p);   /* its sources are Basic (a .frm or .bas among them) */
 int project_is_pascal(const AbProject *p);  /* its sources are Pascal (a .dpr or .pas among them) */
+int project_is_ada(const AbProject *p);     /* its sources are Ada (an .adb or .ads among them) */
 int project_save(AbProject *p);
 void project_free(AbProject *p);
 int project_add(AbProject *p, const char *path);    /* a file (relative or full); its index, -1 already there */
@@ -97,6 +98,8 @@ int build_busy(void);
 int build_gen(void);                        /* the project's forms as C, not built (for clangd) */
 void build_open_message(int i);             /* the file at the message's line */
 const char *build_sdk(void);                /* the SDK's folder */
+const char *build_gxada(void);              /* gxAda's folder; "" none */
+int build_gen_dir(char *out, size_t n);     /* the project's gen\ada, made */
 
 /* proc_win.c: a program started, its output read as it comes */
 typedef struct AbProc AbProc;
@@ -194,6 +197,21 @@ int pas_add_handler(const char *form_path, const struct XfmObj *root, const char
 int pas_new_unit(const char *form_path, const char *form);
 void pas_add_form_to_main(const char *form_path, const char *form);
 int pas_new_project(const char *dir, const char *name, char *out, size_t n);    /* 0 made: the .axproj in out */
+
+/* adaunit.c: Ada forms (the package Unit1, unit1.ads and unit1.adb, beside Unit1.xfm; the program hello.adb) */
+int ada_unit(const char *form_path);        /* the form's unit is Ada */
+void ada_name(const char *name, char *out, size_t n);   /* a name as Ada takes it (Exit: Exit_Item) */
+void ada_unit_path(const char *form_path, int spec, char *out, size_t n);   /* its unit1.adb, or unit1.ads */
+int ada_form_of(const char *unit, char *out, size_t n);     /* the form of a unit's .adb or .ads; 0 none */
+const char *ada_params(const char *event);
+int ada_handler_name(const struct XfmObj *o, const char *event, char *out, size_t n);  /* Button1_Click, Form_Create */
+int ada_sync_unit(const char *form_path, const struct XfmObj *root);    /* unit1.ads: the form's part, the withs */
+int ada_add_handler(const char *form_path, const struct XfmObj *root, const char *event, const char *handler);
+int ada_new_unit(const char *form_path, const char *form);
+int ada_main(const AbProject *p, char *out, size_t n);      /* the program's .adb; 0 none */
+void ada_add_form_to_main(const char *form_path, const char *form);
+int ada_new_project(const char *dir, const char *name, char *out, size_t n);    /* 0 made: the .axproj in out */
+int ada_layout(const char *form_path, const char *gen, char **log);     /* at a build: gen's unit1-layout.ads, .adb */
 
 /* dock.c: the IDE's panes (Structure, Inspector, Projects, Palette, Messages) */
 AxControl *dock_pane(AxControl *parent, const char *name, const char *title, int align, int size, int splitter);

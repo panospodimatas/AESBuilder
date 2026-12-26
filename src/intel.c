@@ -714,6 +714,11 @@ void intel_project(const AbProject *p)
     }
     if (!p)
         return;
+    if (project_is_ada(p)) {                /* (no server for Ada yet) */
+        g_lang = 0;
+        ab_trace("intel: none for Ada");
+        return;
+    }
     g_lang = project_is_pascal(p) ? 1 : project_is_basic(p) ? 2 : 0;
     if (!g_timer) {
         g_timer = ax_create(AX_TIMER, ab_form, "IntelTimer");

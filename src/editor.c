@@ -214,6 +214,14 @@ static int load_text(struct page *p, int hdr)
         ax_code_set_language(code, AX_LANG_BASIC);    /* VB6's code */
     else if (ext && (!_stricmp(ext, ".pas") || !_stricmp(ext, ".dpr") || !_stricmp(ext, ".pp")))
         ax_code_set_language(code, AX_LANG_PASCAL);   /* Delphi's */
+#ifdef AX_CODE_ADA
+    else if (ext && (!_stricmp(ext, ".adb") || !_stricmp(ext, ".ads")))
+        ax_code_set_language(code, AX_LANG_ADA);
+#endif
+    if (ext && (!_stricmp(ext, ".adb") || !_stricmp(ext, ".ads"))) {   /* (GNAT's layout) */
+        ax_code_send(code, SCI_SETTABWIDTH, 3, 0);
+        ax_code_send(code, SCI_SETINDENT, 3, 0);
+    }
     editor_style(code);
     *slot = code;
     ax_set_visible(code, p->view == (hdr ? 2 : 0));
@@ -411,6 +419,12 @@ static AxControl *open_held(const char *path)
         snprintf(form, sizeof(form), "%s", path);
         code_unit_path(path, unit, sizeof(unit));   /* Form1.c, or a C++ form's Unit1.cpp */
         want = 1;
+    } else if (e && (!_stricmp(e, ".adb") || !_stricmp(e, ".ads"))) {
+        snprintf(unit, sizeof(unit), "%s", path);
+        if (ada_form_of(path, form, sizeof(form)) && !_stricmp(e, ".ads")) {    /* a part of its unit's page */
+            ada_unit_path(form, 0, unit, sizeof(unit));
+            want = 2;
+        }
     } else {
         snprintf(unit, sizeof(unit), "%s", path);
         if (e && (!_stricmp(e, ".c") || !_stricmp(e, ".cpp") || !_stricmp(e, ".h") || !_stricmp(e, ".frm") ||
@@ -433,6 +447,8 @@ static AxControl *open_held(const char *path)
         const char *ue = strrchr(path_name(unit), '.');
         if (ue && !_stricmp(ue, ".cpp"))
             with_ext(unit, ".h", h, sizeof(h));
+        if (ue && !_stricmp(ue, ".adb"))
+            with_ext(unit, ".ads", h, sizeof(h));   /* (an Ada form's: its specification) */
     }
     struct page *p = g_as_text ? NULL : find_page(path);
     if (!p && !g_as_text && want != 1 && form[0])
@@ -508,7 +524,9 @@ static int save_page(struct page *p)
             dlg_error("%s could not be saved.", p->form_path);
             bad = 1;
         } else {
-            if (p->h_path[0])
+            if (ada_unit(p->form_path))
+                ada_sync_unit(p->form_path, designer_root(p->dz));     /* unit1.ads's form made again */
+            else if (p->h_path[0])
                 cpp_sync_header(p->form_path, designer_root(p->dz));   /* Unit1.h's __published made again */
             else if (pas_unit(p->form_path))
                 pas_sync_unit(p->form_path, designer_root(p->dz));     /* Unit1.pas's class and uses */

@@ -10,26 +10,7 @@ $t = Join-Path $out 't'
 if (-not $Exe) { $Exe = "$out\aesbuilder.exe" }
 $failed = 0
 
-function Invoke-Case($name, $script, [string[]]$expect, [string]$inject = '', [string[]]$argv = @(), [int]$timeout = 60000)
-{
-    $env:AESB_SCRIPT = $script
-    if ($inject) { $env:AESW_INJECT = $inject }
-    $more = @{}; if ($argv.Count) { $more.ArgumentList = $argv }
-    $p = Start-Process $Exe @more -PassThru -WorkingDirectory $t -RedirectStandardOutput "$t\$name.out" -RedirectStandardError "$t\$name.err"
-    $done = $p.WaitForExit($timeout)
-    if (-not $done) { $p.Kill() }
-    Remove-Item Env:AESB_SCRIPT, Env:AESW_INJECT -ErrorAction SilentlyContinue
-    Get-Process Hello -ErrorAction SilentlyContinue | Stop-Process -Force
-    $got = @(Get-Content "$t\$name.out")
-    $missing = @($expect | Where-Object { $e = $_; -not ($got | Where-Object { $_ -eq $e -or ($e.StartsWith('~') -and $_.Contains($e.Substring(1))) }) })
-    if ($done -and $missing.Count -eq 0) {
-        Write-Host "PASS $name"
-    } else {
-        Write-Host "FAIL $name (ended: $done)"
-        $missing | ForEach-Object { Write-Host "   missing: $_" }
-        $script:failed++
-    }
-}
+. "$PSScriptRoot\common.ps1"             # Invoke-Case
 
 function New-Project($dir, $main)
 {
@@ -878,6 +859,10 @@ if (Test-Path "$tg\web\top\out\lib\libaxxcl.a") {
     if ($got -and $got.StatusCode -eq 200 -and $got.Content.Contains('index.js') -and ($o -contains 'run: web at http://127.0.0.1:8765/index.html') -and
         -not $after) { Write-Host 'PASS web-run' } else { Write-Host "FAIL web-run: fetched $($got.StatusCode), up after: $after"; $failed++ }
 } else { Write-Host 'SKIP web (no out\targets\web: tools\stage-targets.ps1)' }
+
+# Ada (tests\ada.ps1; alone: .\tests\ada.ps1)
+& "$PSScriptRoot\ada.ps1" -Exe $Exe
+if ($LASTEXITCODE) { $failed++ }
 
 if ($failed) { Write-Host "$failed failed"; exit 1 }
 Write-Host 'all passed'

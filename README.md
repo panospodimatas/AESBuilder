@@ -7,7 +7,8 @@ build, run, debug) for AESXCL programs: components modelled on the VCL's, on the
 operating system's own look, from one source (AES-X).
 
 AESBuilder is itself an AESXCL program in C. Forms are `.xfm` files in Delphi's text form format (Delphi's
-text `.dfm` files open too); C comes first, then C++ (C++Builder's model), Pascal (Delphi's) and Basic (VB6's).
+text `.dfm` files open too); C comes first, then C++ (C++Builder's model), Pascal (Delphi's), Basic (VB6's) and
+Ada.
 
 <p align="center"><a href="https://panospodimatas.github.io/GemX/aesbuilder/"><img src="https://panospodimatas.github.io/GemX/images/gemx-desktop.png" alt="The GemX Desktop with Calendar, Notepad and Activity open: AES-X programs, the kind AESBuilder makes" width="90%"></a></p>
 <p align="center"><em>The kind of program you build: GemX's Calendar, Notepad and Activity are AES-X programs.</em></p>
@@ -18,6 +19,7 @@ Inspector, Structure view); forms made as C at each build, handlers' stubs in ea
 C++Builder's (`Unit1.cpp`, `Unit1.h` with its `__published` section kept by the IDE, `TForm1::Button1Click`); Basic
 projects as VB6's on gxBasic (`Form1.frm` beside `Form1.xfm`, `Button1_Click`); Pascal projects as Delphi's on
 gxPascal (`Project1.dpr`, `Unit1.pas` with its class and uses kept by the IDE, `TForm1.Button1Click`);
+Ada projects on gxAda (`hello.adb`, the package `Unit1` in `unit1.ads` and `unit1.adb`, `Button1_Click`), if gxAda is there;
 code intelligence by clangd (errors as typed, completion, parameters, Alt+Up); the integrated debugger (lldb-dap:
 breakpoints, stepping, local variables, call stack); laid out as C++Builder is; a bundle that runs on a PC with no
 compiler (AESBuilder, the SDK and a trimmed llvm-mingw in one folder). See [doc/plan.md](doc/plan.md).
@@ -25,14 +27,16 @@ compiler (AESBuilder, the SDK and a trimmed llvm-mingw in one folder). See [doc/
 ## Building and testing
 
 ```
-.\build.ps1 [-Sdk <the AESXCL SDK's folder>] [-Console]
-.\tests\test.ps1
+.\build.ps1 [-Sdk <the AESXCL SDK's folder>] [-GxAda <gxAda's folder>] [-Console]
+.\tests\test.ps1                                 # .\tests\ada.ps1: Ada's part alone
 .\tools\make-dist.ps1 [-Dest <folder>] [-Zip]     # the bundle (D:\claudelocal\dist\AESBuilder)
 .\tests\dist.ps1                                 # the bundle as on a PC with no compiler
 ```
 
 The SDK comes from AES-X (`spike\build.ps1` makes `spike\out\sdk`). AESBuilder finds it at run time
 through `AESXCL_SDK`, else an `sdk` folder beside `aesbuilder.exe`, else the one it was built with.
+gxAda, for Ada projects, comes from AES-X too (`lang\doc\gxada.md`): `GXADA_HOME`, else `sdk\ada` beside `aesbuilder.exe`,
+else the folder it was built with (`-GxAda`). The bundle does not have it yet.
 
 `aesbuilder [project.axproj | file ...]` opens what it is given. A project file is plain text:
 
