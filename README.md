@@ -36,7 +36,16 @@ compiler (AESBuilder, the SDK and a trimmed llvm-mingw in one folder). See [doc/
 The SDK comes from AES-X (`spike\build.ps1` makes `spike\out\sdk`). AESBuilder finds it at run time
 through `AESXCL_SDK`, else an `sdk` folder beside `aesbuilder.exe`, else the one it was built with.
 gxAda, for Ada projects, comes from AES-X too (`lang\doc\gxada.md`): `GXADA_HOME`, else `sdk\ada` beside `aesbuilder.exe`,
-else the folder it was built with (`-GxAda`). The bundle does not have it yet.
+else the folder it was built with (`-GxAda`). `tools\make-packages.py`'s
+AESBuilder has it.
+
+AESBuilder comes with the compilers of its own system, for C, C++, Basic, Pascal and Ada. **Tools > Options > Compilers**
+downloads and installs those for the other systems, from AES-X's GitHub releases:
+
+```
+py tools\make-packages.py                        # AESBuilder and one zip per system, from make-dist.ps1 -Targets all
+.\tests\packages.ps1 [-All]                      # downloaded and installed from a server on this PC
+```
 
 `aesbuilder [project.axproj | file ...]` opens what it is given. A project file is plain text:
 

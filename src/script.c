@@ -5,6 +5,7 @@
  *   type:TEXT        typed at the caret of the file shown (Scintilla's own insertion)
  *   goto:LINE[,COL]  the caret to that line (and column) of the file shown
  *   waitbuild        until the build has ended
+ *   waitpackages     until packages.c's work has (packages:list, packages:NAME, packages:stop)
  *   msg:I            the messages' line I opened (as a double click does)
  *   state            the state traced: the project, the pages, the file shown, its caret
  *   quit             the main form closed
@@ -74,6 +75,8 @@ static void step_held(void)
         return;
     if (!end && !strncmp(step, "waitbuild", 9) && build_busy())
         return;
+    if (!strncmp(step, "waitpackages", 12) && packages_busy())
+        return;
     static long long debug_since;
     int stop_wait = !strncmp(step, "waitstop", 8) && debug_active() && !debug_paused();
     int end_wait = !strncmp(step, "waitend", 7) && debug_active();
@@ -124,7 +127,14 @@ static void step_held(void)
             editor_open(full);
     } else if (!strncmp(step, "cmd:", 4))
         ab_command(step + 4);
-    else if (!strncmp(step, "type:", 5)) {
+    else if (!strncmp(step, "packages:", 9)) {
+        if (!strcmp(step + 9, "list"))
+            packages_list();
+        else if (!strcmp(step + 9, "stop"))
+            packages_stop();
+        else
+            packages_install(step + 9);
+    } else if (!strncmp(step, "type:", 5)) {
         if (c)
             ax_code_send(c, SCI_REPLACESEL, 0, (intptr_t)(step + 5));
     } else if (!strncmp(step, "replace:", 8)) {     /* replace:OLD|NEW, every one in the file shown */

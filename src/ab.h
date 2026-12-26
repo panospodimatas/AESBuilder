@@ -117,6 +117,16 @@ int proc_io_read(AbProcIo *p, char *buf, int n);                /* bytes now (0 
 void proc_io_free(AbProcIo *p, int kill);                       /* its input closed; kill: ended if it lingers */
 const char *ab_llvm(void);                  /* llvm-mingw's folder (clang, clangd) */
 
+long long proc_disk_free(const char *dir);  /* bytes; -1 not known (Windows) */
+
+/* packages.c: other systems' compilers, downloaded and installed (Windows) */
+void dlg_packages(void);                    /* its window: Tools > Options > Compilers */
+void packages_list(void);                   /* the list read; it and an install go on by a timer */
+void packages_install(const char *name);
+void packages_stop(void);
+int packages_busy(void);
+void ab_platforms_changed(void);            /* main.c: a target installed: the lists made again */
+
 /* dialogs.c */
 int dlg_find(char *what, size_t n, int *flags);     /* 1 OK */
 int dlg_goto(int *line);

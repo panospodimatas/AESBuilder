@@ -37,6 +37,7 @@ the web as AES-X's shells arrive (its phases A7 to A10).
 | B11 | Basic and Pascal for every target (see "B11" below; AES-X's A11 makes their run times for each) | a Basic and a Pascal project, console and forms, build for every installed target |
 | B13 | AESBuilder on Atari TOS: a GEM program for the TT and Falcon (68020-60, FreeMiNT, XaAES) that builds native TOS programs only (see "B13" below); after B9l | AESBuilder on the Atari designs, builds and runs a TOS program |
 | B15 | Ada on gxAda (AES-X's): projects, forms, every target gxAda has, the debugger, code help (see "B15" below) | an Ada project, console and forms, is designed, built, run and debugged |
+| B16 | AESBuilder with its own system's compilers only; the others downloaded and installed by it (see "B16" below) | on a PC with no compiler: a system chosen in Options is installed, and a program in each language is built for it |
 | B14 | Colours, themes and the editor's and shell's font: one colour-scheme format for AESBuilder, GemX's Notepad and console (see "B14" below) | a font and a scheme chosen show in all three without a restart |
 
 ## Progress
@@ -658,5 +659,32 @@ Tests: `tests\ada.ps1` (`test.ps1` runs it too).
 
 Not done:
 
-- **The bundle.** gxAda (with its language server) and all its targets is 2.6 GB; which of them go in is to be decided.
 - **AESBuilder on GemX.** gxAda runs on Windows only.
+
+## B16: other systems' compilers, downloaded (asked 2026-12-26)
+
+The user: AESBuilder has by default only its own system's compilers, for all languages. In the settings a person downloads
+the cross compilers for any supported system, and AESBuilder installs them. All of them are on AES-X's GitHub.
+
+- **Packages** (`tools\make-packages.py`, from the full bundle and gxAda's folder). `AESBuilder-windows-x64-VERSION.zip` is
+  AESBuilder with C, C++, Basic, Pascal and Ada for Windows x64. Every other system is one zip with its files for all its
+  languages, unpacked over AESBuilder's folder. What several systems share is a package of its own that comes with them:
+  `llvm-all` (RISC-V's LLVM) and `python` (the web's and the Atari's). `packages.txt` lists them with sizes and SHA-256.
+- **gxAda** is in `sdk\ada`. Its settings there name the bundle's own folders: `targets\NAME\sysroot`, and `llvm\` for Windows
+  x86 and arm64, so nothing is there twice.
+- **The place**: `github.com/panospodimatas/AES-X/releases/download/kits-1/`. The tag's number is the packages' format, so a
+  later AESBuilder with other needs reads another one. `AESB_PACKAGES` names another place (http only for this PC).
+- **`src\packages.c`**: Windows's own `curl.exe` and `tar.exe` do the work, a timer looks after them. A stopped download goes
+  on where it was. A package is unpacked only when its SHA-256 is the list's. While it is unpacked `targets\NAME.part` is
+  there, and the system counts as not installed. `targets\NAME.pkg` keeps the version, so a newer one shows as such.
+- **The window**: Tools > Options > Compilers. A build for a system that is not installed says where to get it.
+
+Tests: `tests\packages.ps1` (native only, with nothing but Windows's folders on the PATH; no server, a damaged package, a
+stopped one, an unfinished one, an install; `-All`: every system, a program built in each language).
+
+Not done:
+
+- **The upload** to AES-X's releases; each needs the user's yes.
+- **Removing** an installed system in AESBuilder.
+- **AESBuilder on GemX**: its kits are still the system's (its Developer component).
+- Ada has no Atari TOS and no web; GemX has a kit for x64 only.

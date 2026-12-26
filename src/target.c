@@ -308,6 +308,13 @@ int target_installed(const AbTarget *t, char *missing, size_t n)
             snprintf(missing, n, "this target is not made yet");
         return 0;
     }
+    char part[AB_PATH];                     /* (packages.c: its files not all there yet) */
+    snprintf(part, sizeof(part), "%s" AB_SEP "%s.part", target_dir(), t->name);
+    if (exists(part)) {
+        if (missing)
+            snprintf(missing, n, "the end of its installation");
+        return 0;
+    }
     return target_has(t, "needs", missing, n);
 }
 

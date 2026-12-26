@@ -923,6 +923,9 @@ static int cross_command(const AbTarget *t, char *cmd, size_t n)
     if (!target_installed(t, missing, sizeof(missing))) {
         snprintf(v, sizeof(v), "%s is not installed: %s is missing.", t->title, missing);
         add(v, NULL, 0, 0, -1);
+#ifdef _WIN32
+        add("Tools > Options > Compilers downloads and installs it.", NULL, 0, 0, -1);
+#endif
         ab_trace("build: %s not installed", t->name);
         return -1;
     }

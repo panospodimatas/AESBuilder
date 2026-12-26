@@ -374,6 +374,14 @@ static void platform_from_project(void)
     platform_show(at);
 }
 
+void ab_platforms_changed(void)             /* one installed (packages.c): "(not installed)" gone from the lists */
+{
+    platform_list();
+    platform_show(g_plat);
+    list_files();
+    ab_update();
+}
+
 /* a target chosen: the project's active one (added to it, the project saved) */
 int ab_set_platform(const char *name)
 {
@@ -840,7 +848,9 @@ static void command_held(const char *n)
                      ab_settings.colors[0] ? ab_settings.colors : "-", ab_settings.system ? ", the system's" : "");
         } else
             ab_trace("options: cancelled");
-    } else if (!strcmp(n, "About"))
+    } else if (!strcmp(n, "Compilers"))     /* (Options' button; the tests) */
+        dlg_packages();
+    else if (!strcmp(n, "About"))
         form_alert(1, "[1][AESBuilder|An IDE for AESXCL programs:|VCL-style components on the AES,|"
                       "in each system's own look.][  OK  ]");
     ab_update();
@@ -1033,6 +1043,8 @@ static void CloseQuery(AxControl *s, int *can, void *d)
 {
     (void)s, (void)d;
     *can = editor_close_all(1);
+    if (*can)
+        packages_stop();
     ab_trace("close query: %d", *can);
 }
 

@@ -183,6 +183,15 @@ void proc_io_free(AbProcIo *p, int kill)
     free(p);
 }
 
+long long proc_disk_free(const char *dir)
+{
+    ULARGE_INTEGER n;
+    wchar_t *w = wide(dir);
+    BOOL ok = GetDiskFreeSpaceExW(w, &n, NULL, NULL);
+    free(w);
+    return ok ? (long long)n.QuadPart : -1;
+}
+
 /* the folder AESBuilder's program is in */
 const char *proc_exe_dir(void)
 {

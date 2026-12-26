@@ -296,6 +296,14 @@ static void OptionsSystem(AxControl *c, void *data)
     options_show();
 }
 
+#ifdef _WIN32
+static void OptionsCompilers(AxControl *c, void *data)
+{
+    (void)c, (void)data;
+    dlg_packages();
+}
+#endif
+
 int dlg_options(void)
 {
     struct dlg d;
@@ -368,6 +376,12 @@ int dlg_options(void)
     ax_set_read_only(op.preview, 1);
     d.y += 140;
     options_show();
+#ifdef _WIN32
+    AxControl *cb = ax_create(AX_BUTTON, d.form, "Compilers");  /* (beside OK) */
+    ax_set_caption(cb, "Co&mpilers...");
+    ax_set_bounds(cb, 16, d.y + 8, 120, 28);
+    ax_on_click(cb, OptionsCompilers, NULL);
+#endif
     int ok = dlg_run(&d, op.colors);       /* (Enter: OK, the default button) */
     if (ok) {
         ab_settings = op.s;
