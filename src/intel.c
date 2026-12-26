@@ -171,7 +171,10 @@ static void send_change(struct doc *d)
         free(d->sent);
         d->sent = _strdup(text);
     }
+    int asked = same && g_fmt && g_fmt_version == d->version;
     send_text(d, text);
+    if (asked)
+        g_fmt_version = d->version;         /* (the text to be formatted, sent once more: its answer still fits) */
 }
 
 /* the server has this text of the editor's */
