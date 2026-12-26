@@ -154,8 +154,8 @@ static int has_event(const char *event)
 {
     return listed("OnCreate OnClick OnDblClick OnChange OnEnter OnExit OnResize OnShow OnHide OnTimer OnSelect OnDropDown "
                   "OnCloseUp OnClickCheck OnScroll OnPopup OnMoved OnColumnClick OnSectionResize OnExpanded OnCollapsed "
-                  "OnFind OnReplace OnExecute OnUpdate OnPaint OnLanguageChange OnKeyPress OnKeyDown OnMouseDown "
-                  "OnMouseMove OnMouseUp OnMouseOver OnClose OnCloseQuery OnDrawCell", event);
+                  "OnFind OnReplace OnExecute OnUpdate OnPaint OnLanguageChange OnActivate OnDeactivate OnKeyPress OnKeyDown "
+                  "OnKeyUp OnMouseDown OnMouseMove OnMouseUp OnMouseOver OnClose OnCloseQuery OnDrawCell", event);
 }
 
 /* an event's parameters: AESXCL's handler types */
@@ -164,6 +164,7 @@ const char *ada_params(const char *event)
     static const char *const T[][2] = {
         { "OnKeyPress", "(Sender : in out Component'Class; Key : in out Wide_Wide_Character)" },
         { "OnKeyDown", "(Sender : in out Component'Class; Key : in out Key_Code; Shift : Shift_State)" },
+        { "OnKeyUp", "(Sender : in out Component'Class; Key : in out Key_Code; Shift : Shift_State)" },
         { "OnMouseDown", "(Sender : in out Component'Class; Button : Mouse_Button; Shift : Shift_State; X, Y : Integer)" },
         { "OnMouseUp", "(Sender : in out Component'Class; Button : Mouse_Button; Shift : Shift_State; X, Y : Integer)" },
         { "OnMouseMove", "(Sender : in out Component'Class; Button : Mouse_Button; Shift : Shift_State; X, Y : Integer)" },
@@ -176,6 +177,18 @@ const char *ada_params(const char *event)
         if (!strcmp(T[i][0], event))
             return T[i][1];
     return "(Sender : in out Component'Class)";
+}
+
+/* a class's events (dclass.c's) and AESXCL's newer ones, which the Inspector offers for Ada: a key's OnKeyUp where there
+ * is OnKeyDown, a form's OnActivate and OnDeactivate */
+const char *ada_events(const char *events)
+{
+    static char out[400];
+    if (!events)
+        return NULL;
+    snprintf(out, sizeof(out), "%s%s%s", events, strstr(events, "OnKeyDown") ? " OnKeyUp" : "",
+             strstr(events, "OnCloseQuery") ? " OnActivate OnDeactivate" : "");
+    return out;
 }
 
 /* a component's Ada type ("Controls.Check_Box"); NULL none: the form has it, the program does not reach it */

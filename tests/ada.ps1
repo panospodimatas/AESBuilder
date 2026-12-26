@@ -96,6 +96,25 @@ Invoke-Case 'ada-components' ("open:$t\ada4\Hello.axproj;open:$t\ada4\Unit1.xfm;
 $o = Invoke-Program "$t\ada4" 'wait:1500;close'
 Test-That 'ada-components-run' $o.Contains("Say `"hi`" $([char]0x393)$([char]0x3b5)$([char]0x3b9)$([char]0x3ac) 7") $o
 
+# AESXCL's newer events, offered by the Object Inspector for Ada: a key let go, a form's window on top and not any more;
+# each handler with its parameters, the program built and told of them
+Remove-Item "$t\ada8" -Recurse -Force -ErrorAction SilentlyContinue
+Invoke-Case 'ada-events' ("newproject:$t\ada8|Hello|ada;open:$t\ada8\Unit1.xfm;tool:TEdit;dz:click:24,50;insp:OnKeyUp;prop:OnKeyUp=Edit1_Key_Up;" +
+    "open:$t\ada8\Unit1.xfm;sel:Form1;insp:OnActivate;insp:OnKeyUp;prop:OnActivate=Form_Activate;open:$t\ada8\Unit1.xfm;sel:Form1;" +
+    "prop:OnDeactivate=Form_Deactivate;cmd:SaveAll;open:$t\ada8\unit1.adb;replace:package body Unit1 is|with Ada.Text_IO\; package body Unit1 is;" +
+    "cmd:SaveAll;quit") @(
+    'insp: OnKeyUp = ', 'insp: OnActivate = ', '~stub: Edit1_Key_Up made in unit1.adb', '~stub: Form_Activate made in unit1.adb',
+    '~stub: Form_Deactivate made in unit1.adb', 'ended')
+$u = Get-Content "$t\ada8\unit1.ads" -Raw
+Test-That 'ada-events-spec' ($u.Contains("procedure Edit1_Key_Up (Sender : in out Component'Class; Key : in out Key_Code; Shift : Shift_State);") -and
+    $u.Contains("procedure Form_Activate (Sender : in out Component'Class);") -and $u.Contains("procedure Form_Deactivate (Sender : in out Component'Class);")) $u
+$b = [IO.File]::ReadAllText("$t\ada8\unit1.adb")            # (each handler says that it was called)
+$b = [regex]::Replace($b, "(?s)(procedure (Edit1_Key_Up|Form_Activate|Form_Deactivate) .*?\r?\n   begin\r?\n)      null;", "`$1      Ada.Text_IO.Put_Line (`"`$2`");")
+[IO.File]::WriteAllText("$t\ada8\unit1.adb", $b)
+Invoke-Case 'ada-events-build' "open:$t\ada8\Hello.axproj;cmd:Build;waitbuild;quit" @('build: ok, 0 warnings', 'ended')
+$o = Invoke-Program "$t\ada8" 'wait:1500;clickw:40,62;wait:300;type:a;wait:500;close'
+Test-That 'ada-events-run' ($o.Contains('Form_Activate') -and $o.Contains('Edit1_Key_Up')) $o
+
 # a compiler's error at its line, shown; put right and built again; the form file's own error at its line; a program
 # without windows with a C file and its options; no program in the project
 New-AdaProject "$t\ada5" ([ordered]@{ 'hello.adb' = "with Ada.Text_IO;`nprocedure Hello is`n   function Twice (N : Integer) return Integer with Import, Convention => C, External_Name => `"twice`";`nbegin`n" +

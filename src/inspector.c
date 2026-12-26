@@ -97,7 +97,7 @@ static void rows(void)
         }
         dc_props(cd, add_prop, NULL);
     } else {
-        for (const char *s = cd->events; s && *s && nr < 160;) {
+        for (const char *s = ab_project && project_is_ada(ab_project) ? ada_events(cd->events) : cd->events; s && *s && nr < 160;) {
             size_t k = strcspn(s, " ");
             memset(&R[nr], 0, sizeof(R[nr]));
             snprintf(R[nr].name, sizeof(R[nr].name), "%.*s", (int)k, s);

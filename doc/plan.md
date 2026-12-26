@@ -637,6 +637,8 @@ How it works (`src\adaunit.c`):
   `OnStatusChange` are left out of the program with a warning.
 - **Build.** One command, `gxada`, for every target it has a kit for. The project's `cflags` are its options, and C files go
   with it. A target without a kit says so (`gxAda has no ...`).
+- **Newer events** (2026-12-26). `OnKeyUp`, and a form's `OnActivate` and `OnDeactivate`: in the Object Inspector of Ada
+  projects only (`ada_events`). The other languages' lists do not have them.
 - **Debugger.** lldb-dap as for the others, with gxAda's script for Ada's strings and decimal types. gxAda's `-g` was changed
   for it. The compiler's own variables are left out, and the stack shows `unit1.work`.
 - **Code help** (2026-12-26). AdaCore's Ada Language Server (its ready Windows build, a separate program under the GPL-3.0),

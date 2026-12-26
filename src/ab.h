@@ -204,6 +204,7 @@ void ada_name(const char *name, char *out, size_t n);   /* a name as Ada takes i
 void ada_unit_path(const char *form_path, int spec, char *out, size_t n);   /* its unit1.adb, or unit1.ads */
 int ada_form_of(const char *unit, char *out, size_t n);     /* the form of a unit's .adb or .ads; 0 none */
 const char *ada_params(const char *event);
+const char *ada_events(const char *events); /* a class's events in the Object Inspector: with those only Ada's forms have */
 int ada_handler_name(const struct XfmObj *o, const char *event, char *out, size_t n);  /* Button1_Click, Form_Create */
 int ada_sync_unit(const char *form_path, const struct XfmObj *root);    /* unit1.ads: the form's part, the withs */
 int ada_add_handler(const char *form_path, const struct XfmObj *root, const char *event, const char *handler);
