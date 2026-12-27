@@ -678,6 +678,11 @@ the cross compilers for any supported system, and AESBuilder installs them. All 
   on where it was. A package is unpacked only when its SHA-256 is the list's. While it is unpacked `targets\NAME.part` is
   there, and the system counts as not installed. `targets\NAME.pkg` keeps the version, so a newer one shows as such.
 - **The window**: Tools > Options > Compilers. A build for a system that is not installed says where to get it.
+- **Licences and sources** (`tools\licences.py`). Each package has `licences\NAME`: `PARTS.txt` (each part, its version,
+  licence and source) and the licences' texts. The GPL and LGPL parts' source archives, at the versions the binaries were
+  made from, go beside the packages as `sources-GROUP.tar`; `tools\sources.tsv` has their addresses and SHA-256.
+  What no build needs is not in the packages: GNU make, `gendef`, Python's own packages, Hatari's `capsimg.dll` (its terms
+  are not free; `tools\capsimg.c` stands in for it, as Hatari does not start without one) and the plug-ins of GemX's programs.
 
 Tests: `tests\packages.ps1` (native only, with nothing but Windows's folders on the PATH; no server, a damaged package, a
 stopped one, an unfinished one, an install; `-All`: every system, a program built in each language).

@@ -43,11 +43,17 @@ function Build-All($sys, $which) {              # a new project in each language
     }
 }
 $all5 = 'c', 'cpp', 'basic', 'pascal', 'ada'
+function Test-Licences($sys) {                  # each part of an installed package has its licence's text
+    $f = "$home1\licences\$sys\PARTS.txt"; $n = 0; $miss = @()
+    if (Test-Path $f) { foreach ($m in [regex]::Matches([IO.File]::ReadAllText($f), '(?m)^    texts:   (.+?)\r?$')) { $n++
+        if (-not (Test-Path "$home1\licences\$sys\$($m.Groups[1].Value)\*")) { $miss += $m.Groups[1].Value } } }
+    if ($n -and -not $miss.Count) { Write-Host "PASS licences-$sys ($n parts)" } else { Write-Host "FAIL licences-${sys}: $n parts, no text for: $miss"; $script:failed++ }
+}
 $bad = "http://127.0.0.1:$Port/damaged/"
 try {
     if ($Systems.Count) { $All = $true; $Only = 'install-' }
     # AESBuilder's own system: every language; nothing else is there
-    if (-not $Only -or 'native' -match $Only) { Build-All 'windows-x64' $all5 }
+    if (-not $Only -or 'native' -match $Only) { Build-All 'windows-x64' $all5; Test-Licences 'windows-x64' }
     $lin = 'platform: linux-x64, not installed: ' + "$home1\targets\linux-x64\sysroot\usr\include\stdio.h"
     Case 'packages-none' "newproject:$t\none|Hello;platform:linux-x64;cmd:Build;waitbuild;quit" @($lin, 'build: linux-x64 not installed', 'ended')
     # no server; a list for a newer AESBuilder; a damaged package: said, nothing installed
@@ -61,7 +67,7 @@ try {
     if (-not $Only -or 'packages-install' -match $Only) {
         if (@(Get-Content "$Work\server.log" | Where-Object { $_ -match '/linux-x64.* bytes=[1-9]\d*- 206' }).Count) { Write-Host 'PASS packages-resume' } else { Write-Host 'FAIL packages-resume'; $failed++ }
         if (@(Get-ChildItem "$home1\targets\.download" -Filter *.zip).Count) { Write-Host 'FAIL packages-clean'; $failed++ } else { Write-Host 'PASS packages-clean' }
-        Build-All 'linux-x64' $all5
+        Build-All 'linux-x64' $all5; Test-Licences 'linux-x64'
     }
     # half unpacked (AESBuilder ended meanwhile): not installed, until it is installed again
     Set-Content "$home1\targets\linux-x64.part" ''
@@ -76,6 +82,14 @@ try {
                  elseif ($n -like 'windows-*') { 'c', 'cpp', 'ada' } else { $all5 }
             if ($n -eq 'web') { foreach ($x in $l) { Build-All $n @($x) } }     # (Emscripten: one build at a time)
             else { Build-All $n $l }
+            Test-Licences $n
+            if ($n -eq 'tos-m68k') {            # (and run: Hatari, EmuTOS and FreeMiNT are the package's)
+                New-Item -ItemType Directory -Force "$t\tos-run" | Out-Null; $env:AXL_TOS_VIDEO = 'dummy'
+                Set-Content "$t\tos-run\Hello.axproj" "name = Hello`r`noutput = Hello.exe`r`ncflags = -O1 -Wall`r`ngui = 0`r`nfile = main.c`r`n" -NoNewline -Encoding ascii
+                Set-Content "$t\tos-run\main.c" "#include <stdio.h>`r`nint main(void) { printf(`"hello from the package\n`"); return 0; }`r`n" -NoNewline -Encoding ascii
+                Case 'install-run-tos' "open:$t\tos-run\Hello.axproj;platform:tos-m68k;cmd:RunNoDebug;waitbuild;wait:500;waitrun;quit" @('~build: ok', 'remote: hello from the package', '~run: ended, 0', 'ended')
+                Remove-Item Env:AXL_TOS_VIDEO
+            }
         }
     }
 } finally { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue }

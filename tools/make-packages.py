@@ -2,6 +2,7 @@
 Tools > Options > Compilers to download (src/packages.c) from AES-X's GitHub releases.
     py tools\\make-packages.py [--from FOLDER] [--ada FOLDER] [--exe FILE] [--to FOLDER] [--only NAME ...] [--version V]
 --from: a full bundle (tools\\make-dist.ps1 -Targets all); --ada: gxAda's folder.  Nothing in them is changed.
+What no build needs is left out (LEFT); each package has its parts' licences (tools\\licences.py).
 Makes, in --to:
     AESBuilder-windows-x64-V.zip    AESBuilder and Windows x64's compilers: C, C++, Basic, Pascal, Ada
     NAME-V.zip                      a system's files for the same languages, unpacked over AESBuilder's folder
@@ -10,10 +11,21 @@ Makes, in --to:
 A package whose files are as they were is not made again.
 SPDX-License-Identifier: GPL-2.0-or-later
 """
-import argparse, fnmatch, hashlib, json, os, re, time, zipfile
+import argparse, fnmatch, hashlib, json, os, re, subprocess, sys, tempfile, time, zipfile
 from concurrent.futures import ProcessPoolExecutor
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import licences  # noqa: E402
+
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# GNU make, gendef and GemX's build tools (AESBuilder never runs them); Python's own packages; Hatari's reader of IPF
+# floppy images (its terms are not free: tools\capsimg.c in its place); GemX's programs' plug-ins, that no program links;
+# pages built with the web kit where it was tried
+LEFT = ['llvm/bin/mingw32-make.exe', 'llvm/bin/gendef.exe', 'llvm/bin/gemx-host*', 'llvm/share/make/*', 'llvm/share/gendef/*',
+        'llvm/share/widl/*', 'python/Lib/site-packages/*', 'python/Scripts/*', '*/hatari-*/capsimg.dll',
+        'targets/web/top/out/obj/page_*'] + [
+        f'targets/gemx-*/sysroot/usr/lib/{d}/*' for d in ('claws-mail', 'geany', 'gnumeric', 'goffice', 'enchant-2', 'gtk-3.0',
+        'gstreamer-1.0', 'gio', 'gbm', 'dri', 'gdk-pixbuf-2.0', 'engines-3', 'ossl-modules', 'slang', 'wpe-webkit-2.0', 'libxo', 'bash')]
 ARCH = {'windows-x86': ('i686', 'i386'), 'windows-arm64': ('aarch64', 'aarch64')}
 
 
@@ -38,6 +50,15 @@ def ada_cfg(text):
     return text
 
 
+def capsimg(src):
+    """tools/capsimg.c as a DLL: Hatari does not start without one"""
+    with tempfile.TemporaryDirectory() as d:
+        subprocess.run([f'{src}/llvm/bin/clang.exe', '--target=x86_64-w64-mingw32', '-shared', '-Os', '-s', '-Wall', '-Wl,--no-insert-timestamp',
+                        f'{HERE}/tools/capsimg.c', '-o', f'{d}/capsimg.dll'], check=True)
+        with open(f'{d}/capsimg.dll', 'rb') as f:
+            return f.read()
+
+
 def packages(src, ada, exe):
     """{name: (title, needs, {name in the zip: a path, or bytes})}"""
     p = {}
@@ -59,8 +80,6 @@ def packages(src, ada, exe):
     n.update((k, v) for k, v in walk(f'{HERE}/targets', 'targets') if not k.endswith('.remote'))
     for sub in ('bin', 'libexec', 'lldb', 'lsp', 'mingw', 'aesxcl/ada', 'rts/windows-x64', 'aesxcl/windows-x64'):
         n.update((k, v) for k, v in walk(f'{ada}/{sub}', f'sdk/ada/{sub}') if not k.endswith(('.old', '.new')))
-    for k, v in {'COPYING3.txt': 'gcc/COPYING3', 'COPYING.RUNTIME.txt': 'gcc/COPYING.RUNTIME', 'LLVM-LICENSE.txt': 'llvm/LICENSE.TXT'}.items():
-        n[f'sdk/ada/licences/{k}'] = f'{ada}/../src/{v}'
     n['sdk/ada/targets/windows-x64.cfg'] = f'{ada}/targets/windows-x64.cfg'
     # gxAda's command, for this folder's own
     n['sdk/bin/gxada.cmd'] = b'@"%~dp0..\\ada\\bin\\gxada.exe" %*\r\n'
@@ -84,10 +103,16 @@ def packages(src, ada, exe):
             f.update(walk(f'{src}/Atari', 'Atari'))
             f['AESBuilder on the Atari.cmd'] = f'{src}/AESBuilder on the Atari.cmd'
             # (its machine's disk is made by a first Run, on the user's PC)
-            f = {k: v for k, v in f.items() if not fnmatch.fnmatch(k, 'targets/tos-m68k/tt/*') and not k.endswith('.img')}
+            f = {k: v for k, v in f.items() if not fnmatch.fnmatch(k, 'targets/tos-m68k/tt/*')}
         p[name] = (re.search(r'^title\s*=\s*(.+?)\s*$', ini, re.M).group(1), needs, f)
     p['llvm-all'] = ('LLVM for RISC-V', [], dict(walk(f'{src}/llvm-all', 'llvm-all')))
     p['python'] = ('Python', [], dict(walk(f'{src}/python', 'python')))
+    left = re.compile('|'.join(fnmatch.translate(x) for x in LEFT))
+    for name in p:
+        title, needs, f = p[name]
+        p[name] = title, needs, {k: v for k, v in f.items() if not left.match(k)} | licences.texts(name)
+        if name == 'tos-m68k':
+            p[name][2][next(k for k in f if k.endswith('/capsimg.dll'))] = capsimg(src)
     return p
 
 

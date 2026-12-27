@@ -44,6 +44,7 @@ downloads and installs those for the other systems, from AES-X's GitHub releases
 
 ```
 py tools\make-packages.py                        # AESBuilder and one zip per system, from make-dist.ps1 -Targets all
+py tools\licences.py sources                     # the source archives that go beside them (their GPL and LGPL parts')
 .\tests\packages.ps1 [-All]                      # downloaded and installed from a server on this PC
 ```
 

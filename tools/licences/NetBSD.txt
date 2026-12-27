@@ -1,0 +1,442 @@
+   Legal Mumbo-Jumbo
+     All product names mentioned herein are trademarks or regis-
+     tered trademarks of their respective owners.
+
+     The following notices are required to satisfy the license
+     terms of the software that we have mentioned in this docu-
+     ment:
+
+     NetBSD is a registered trademark of The NetBSD Foundation,
+     Inc.
+     This product includes software developed by the University
+     of California, Berkeley and its contributors.
+     This product includes software developed by the NetBSD Foun-
+     dation.
+     This product includes software developed by The NetBSD Foun-
+     dation, Inc. and its contributors.
+     This product includes software developed for the NetBSD
+     Project.  See https://www.NetBSD.org/ for information about
+     NetBSD.
+     This product includes cryptographic software written by Eric
+     Young (eay@cryptsoft.com)
+     This product includes cryptographic software written by Eric
+     Young (eay@mincom.oz.au)
+     This product includes software designed by William Allen
+     Simpson.
+     This product includes software developed at Ludd, University
+     of Lulea.
+     This product includes software developed at Ludd, University
+     of Lulea, Sweden and its contributors.
+     This product includes software developed at the Information
+     Technology Division, US Naval Research Laboratory.
+     This product includes software developed by Aaron Brown and
+     Harvard University.
+     This product includes software developed by Adam Ciarcinski
+     for the NetBSD project.
+     This product includes software developed by Adam Glass.
+     This product includes software developed by Adam Glass and
+     Charles M.  Hannum.
+     This product includes software developed by Alex Zepeda.
+     This product includes software developed by Alex Zepeda, and
+     Colin Wood for the NetBSD Project.
+     This product includes software developed by Allen Briggs.
+     This product includes software developed by Amancio Hasty
+     and Roger Hardiman
+     This product includes software developed by Ben Gray.
+     This product includes software developed by Berkeley Soft-
+     ware Design, Inc.
+     This product includes software developed by Bill Paul.
+     This product includes software developed by Bodo Moeller.
+     This product includes software developed by Boris Popov.
+     This product includes software developed by Brini.
+     This product includes software developed by Bruce M. Simp-
+     son.
+     This product includes software developed by Causality Lim-
+     ited.
+     This product includes software developed by Charles Hannum.
+     This product includes software developed by Charles M. Han-
+     num.
+     This product includes software developed by Charles M. Han-
+     num, by the University of Vermont and State Agricultural
+     College and Garrett A.  Wollman, by William F. Jolitz, and
+     by the University of California, Berkeley, Lawrence Berkeley
+     Laboratory, and its contributors.
+     This product includes software developed by Christian E.
+     Hopps.
+     This product includes software developed by Christian E.
+     Hopps, Ezra Story, Kari Mettinen, Markus Wild, Lutz Vieweg
+     and Michael Teske.
+     This product includes software developed by Christopher G.
+     Demetriou.
+     This product includes software developed by Christopher G.
+     Demetriou for the NetBSD Project.
+     This product includes software developed by Chuck Silvers.
+     This product includes software developed by Cisco Systems,
+     Inc.
+     This product includes software developed by Colin Wood.
+     This product includes software developed by Colin Wood for
+     the NetBSD Project.
+     This product includes software developed by Computing Ser-
+     vices at Carnegie Mellon University (http://www.cmu.edu/com-
+     puting/).
+     This product includes software developed by Daan Vreeken.
+     This product includes software developed by Daishi Kato
+     This product includes software developed by Daniel Widenfalk
+     and Michael L. Hitch.
+     This product includes software developed by Daniel Widenfalk
+     for the NetBSD Project.
+     This product includes software developed by David Jones and
+     Gordon Ross
+     This product includes software developed by David Miller.
+     This product includes software developed by Dean Huxley.
+     This product includes software developed by Emmanuel Dreyfus
+     This product includes software developed by Eric S. Hvozda.
+     This product includes software developed by Eric S. Raymond
+     This product includes software developed by Eric Young
+     (eay@cryptsoft.com)
+     This product includes software developed by Eric Young
+     (eay@mincom.oz.au)
+     This product includes software developed by Ezra Story.
+     This product includes software developed by Ezra Story and
+     by Kari Mettinen.
+     This product includes software developed by Ezra Story, by
+     Kari Mettinen and by Bernd Ernesti.
+     This product includes software developed by Ezra Story, by
+     Kari Mettinen, and Michael Teske.
+     This product includes software developed by Ezra Story, by
+     Kari Mettinen, Michael Teske and by Bernd Ernesti.
+     This product includes software developed by Frank van der
+     Linden for the NetBSD Project.
+     This product includes software developed by Gardner
+     Buchanan.
+     This product includes software developed by Garrett D'Amore.
+     This product includes software developed by Gary Thomas.
+     This product includes software developed by Gordon Ross
+     This product includes software developed by Harvard Univer-
+     sity.
+     This product includes software developed by Harvard Univer-
+     sity and its contributors.
+     This product includes software developed by Hellmuth
+     Michaelis and Joerg Wunsch
+     This product includes software developed by Henrik Vester-
+     gaard Draboel.
+     This product includes software developed by Herb Peyerl.
+     This product includes software developed by Hidetoshi
+     Shimokawa.
+     This product includes software developed by Hubert Feyrer
+     for the NetBSD Project.
+     This product includes software developed by Ian W. Dall.
+     This product includes software developed by Intel Corpora-
+     tion and its contributors.
+     This product includes software developed by Internet Initia-
+     tive Japan Inc.
+     This product includes software developed by Internet
+     Research Institute, Inc.
+     This product includes software developed by James R. Maynard
+     III.
+     This product includes software developed by Jared D.
+     McNeill.
+     This product includes software developed by Jason L. Wright
+     This product includes software developed by Jason R. Thorpe
+     for And Communications, http://www.and.com/
+     This product includes software developed by Joachim Koenig-
+     Baltes.
+     This product includes software developed by Jochen Pohl for
+     The NetBSD Project.
+     This product includes software developed by Joerg Wunsch
+     This product includes software developed by John Birrell.
+     This product includes software developed by John P. Wit-
+     tkoski.
+     This product includes software developed by John Polstra.
+     This product includes software developed by Jonathan R.
+     Stone for the NetBSD Project.
+     This product includes software developed by Jonathan Stone.
+     This product includes software developed by Jonathan Stone
+     and Jason R. Thorpe for the NetBSD Project.
+     This product includes software developed by Jonathan Stone
+     for the NetBSD Project.
+     This product includes software developed by Julian High-
+     field.
+     This product includes software developed by K. Kobayashi
+     This product includes software developed by K. Kobayashi and
+     H. Shimokawa
+     This product includes software developed by Kazuhisa
+     Shimizu.
+     This product includes software developed by Kazuki Sakamoto.
+     This product includes software developed by Kenneth Stailey.
+     This product includes software developed by Kiyoshi Ikehara.
+     This product includes software developed by Klaus Burkert,by
+     Bernd Ernesti, by Michael van Elst, and by the University of
+     California, Berkeley and its contributors.
+     This product includes software developed by Kyma Systems.
+     This product includes software developed by Leo Weppelman
+     and Waldi Ravens.
+     This product includes software developed by Lloyd Parkes.
+     This product includes software developed by Lutz Vieweg.
+     This product includes software developed by Marc Horowitz.
+     This product includes software developed by Marcus Comstedt.
+     This product includes software developed by Mark Brinicombe.
+     This product includes software developed by Mark Brinicombe
+     for the NetBSD Project.
+     This product includes software developed by Mark Tinguely
+     and Jim Lowe
+     This product includes software developed by Markus Wild.
+     This product includes software developed by Marshall M. Mid-
+     den.
+     This product includes software developed by Masanobu Saitoh.
+     This product includes software developed by Masaru Oki.
+     This product includes software developed by Matt DeBergalis
+     This product includes software developed by Matthew Fre-
+     dette.
+     This product includes software developed by Michael Smith.
+     This product includes software developed by Microsoft
+     This product includes software developed by Mika Kortelainen
+     This product includes software developed by Mike Pritchard.
+     This product includes software developed by Mike Pritchard
+     and contributors.
+     This product includes software developed by Minoura Makoto.
+     This product includes software developed by MINOURA Makoto,
+     Takuya Harakawa.
+     This product includes software developed by Niels Provos.
+     This product includes software developed by Niklas Hal-
+     lqvist.
+     This product includes software developed by Niklas Hal-
+     lqvist, Brandon Creighton and Job de Haas.
+     This product includes software developed by Paolo Abeni.
+     This product includes software developed by Paul Kranenburg.
+     This product includes software developed by Paul Mackerras.
+     This product includes software developed by Paul Mackerras
+     <paulus@samba.org>.
+     This product includes software developed by Pedro Roque Mar-
+     ques <pedro_m@yahoo.com>
+     This product includes software developed by Per Fogelstrom.
+     This product includes software developed by Peter Galbavy.
+     This product includes software developed by Phase One, Inc.
+     This product includes software developed by Philip A. Nel-
+     son.
+     This product includes software developed by QUALCOMM Incor-
+     porated.
+     This product includes software developed by Ravikanth.
+     This product includes software developed by RiscBSD.
+     This product includes software developed by Roar Thronaes.
+     This product includes software developed by Rodney W.
+     Grimes.
+     This product includes software developed by Roger Hardiman
+     This product includes software developed by Rolf Grossmann.
+     This product includes software developed by Ross Harvey.
+     This product includes software developed by Ross Harvey for
+     the NetBSD Project.
+     This product includes software developed by Scott Bartram.
+     This product includes software developed by Scott Stevens.
+     This product includes software developed by Shingo WATANABE.
+     This product includes software developed by Softweyr LLC,
+     the University of California, Berkeley, and its contribu-
+     tors.
+     This product includes software developed by Stephan Thesing.
+     This product includes software developed by Steven M.
+     Bellovin
+     This product includes software developed by Takashi Hamada.
+     This product includes software developed by Takumi Nakamura.
+     This product includes software developed by Tatoku Ogaito
+     for the NetBSD Project.
+     This product includes software developed by Tommi Komulainen
+     <Tommi.Komulainen@iki.fi>.
+     This product includes software developed by TooLs GmbH.
+     This product includes software developed by Trimble Naviga-
+     tion, Ltd.
+     This product includes software developed by Waldi Ravens.
+     This product includes software developed by WIDE Project and
+     its contributors.
+     This product includes software developed by Winning Strate-
+     gies, Inc.
+     This product includes software developed by Yen Yen Lim and
+     North Dakota State University
+     This product includes software developed by Zembu Labs, Inc.
+     This product includes software developed by the Alice Group.
+     This product includes software developed by the Computer
+     Systems Engineering Group at Lawrence Berkeley Laboratory.
+     This product includes software developed by the Computer
+     Systems Laboratory at the University of Utah.
+     This product includes software developed by the Harvard Uni-
+     versity and its contributors.
+     This product includes software developed by the Kungliga
+     Tekniska Hoegskolan and its contributors.
+     This product includes software developed by the Network
+     Research Group at Lawrence Berkeley Laboratory.
+     This product includes software developed by the OpenSSL
+     Project for use in the OpenSSL Toolkit.
+     (http://www.OpenSSL.org/)
+     This product includes software developed by the PocketBSD
+     project and its contributors.
+     This product includes software developed by the RiscBSD ker-
+     nel team
+     This product includes software developed by the RiscBSD
+     team.
+     This product includes software developed by the SMCC Tech-
+     nology Development Group at Sun Microsystems, Inc.
+     This product includes software developed by the University
+     of California, Lawrence Berkeley Laboratories.
+     This product includes software developed by the University
+     of California, Lawrence Berkeley Laboratory.
+     This product includes software developed by the University
+     of California, Lawrence Berkeley Laboratory and its contrib-
+     utors.
+     This product includes software developed by the University
+     of Vermont and State Agricultural College and Garrett A.
+     Wollman.
+     This product includes software developed by the University
+     of Vermont and State Agricultural College and Garrett A.
+     Wollman, by William F.  Jolitz, and by the University of
+     California, Berkeley, Lawrence Berkeley Laboratory, and its
+     contributors.
+     This product includes software developed by the Urbana-Cham-
+     paign Independent Media Center.
+     This product includes software developed for the FreeBSD
+     project
+     This product includes software developed for the NetBSD
+     Project by Allegro Networks, Inc., and Wasabi Systems, Inc.
+     This product includes software developed for the NetBSD
+     Project by Bernd Ernesti.
+     This product includes software developed for the NetBSD
+     Project by Christopher G. Demetriou.
+     This product includes software developed for the NetBSD
+     Project by Eiji Kawauchi.
+     This product includes software developed for the NetBSD
+     Project by Frank van der Linden
+     This product includes software developed for the NetBSD
+     Project by Genetec Corporation.
+     This product includes software developed for the NetBSD
+     Project by Jason R. Thorpe.
+     This product includes software developed for the NetBSD
+     Project by John M. Vinopal.
+     This product includes software developed for the NetBSD
+     Project by Jonathan Stone.
+     This product includes software developed for the NetBSD
+     Project by Kyma Systems LLC.
+     This product includes software developed for the NetBSD
+     Project by Matthias Drochner.
+     This product includes software developed for the NetBSD
+     Project by Perry E. Metzger.
+     This product includes software developed for the NetBSD
+     Project by Piermont Information Systems Inc.
+     This product includes software developed for the NetBSD
+     Project by Shigeyuki Fukushima.
+     This product includes software developed for the NetBSD
+     Project by SUNET, Swedish University Computer Network.
+     This product includes software developed for the NetBSD
+     Project by Wasabi Systems, Inc.
+     This product includes software developed or owned by Caldera
+     International, Inc.
+     This product includes software developed under OpenBSD by
+     Per Fogelstrom.
+     This product includes software developed under OpenBSD by
+     Per Fogelstrom Opsycon AB for RTMX Inc, North Carolina, USA.
+     This software was developed by Holger Veit and Brian Moore
+     for use with "386BSD" and similar operating systems.  "Simi-
+     lar operating systems" includes mainly non-profit oriented
+     systems for research and education, including but not
+     restricted to "NetBSD", "FreeBSD", "Mach" (by CMU).
+     The Institute of Electrical and Electronics Engineers and
+     The Open Group, have given us permission to reprint portions
+     of their documentation.
+
+     In the following statement, the phrase ``this text'' refers
+     to portions of the system documentation.
+
+     Portions of this text are reprinted and reproduced in
+     electronic form in NetBSD, from IEEE Std 1003.1, 2004
+     Edition, Standard for Information Technology -- Portable
+     Operating System Interface (POSIX), The Open Group Base
+     Specifications Issue 6, Copyright (C) 2001-2004 by the
+     Institute of Electrical and Electronics Engineers, Inc and
+     The Open Group.  In the event of any discrepancy between
+     these versions and the original IEEE and The Open Group
+     Standard, the original IEEE and The Open Group Standard is
+     the referee document.
+
+     The original Standard can be obtained online at
+     http://www.opengroup.org/unix/online.html.
+
+     This notice shall appear on any product containing this
+     material.
+
+     In the following statement, "This software" refers to the
+     parallel port driver:
+           This software is a component of "386BSD" developed by
+           William F. Jolitz, TeleMuse.
+
+     Some files have the following copyright:
+           Mach Operating System
+           Copyright (c) 1991,1990,1989 Carnegie Mellon Univer-
+           sity
+           All Rights Reserved.
+
+           Permission to use, copy, modify and distribute this
+           software and its documentation is hereby granted, pro-
+           vided that both the copyright notice and this permis-
+           sion notice appear in all copies of the software, de-
+           rivative works or modified versions, and any portions
+           thereof, and that both notices appear in supporting
+           documentation.
+
+           CARNEGIE MELLON ALLOWS FREE USE OF THIS SOFTWARE IN
+           ITS CONDITION.  CARNEGIE MELLON DISCLAIMS ANY LIABIL-
+           ITY OF ANY KIND FOR ANY DAMAGES WHATSOEVER RESULTING
+           FROM THE USE OF THIS SOFTWARE.
+
+           Carnegie Mellon requests users of this software to
+           return to
+           Software Distribution Coordinator  or  Software.Dis-
+           tribution@CS.CMU.EDU
+           School of Computer Science
+           Carnegie Mellon University
+           Pittsburgh PA 15213-3890
+
+           any improvements or extensions that they make and
+           grant Carnegie the rights to redistribute these
+           changes.
+
+     Some files have the following copyright:
+           Copyright (c) 1994, 1995 Carnegie-Mellon University.
+           All rights reserved.
+
+           Author: Chris G. Demetriou
+
+           Permission to use, copy, modify and distribute this
+           software and its documentation is hereby granted, pro-
+           vided that both the copyright notice and this permis-
+           sion notice appear in all copies of the software, de-
+           rivative works or modified versions, and any portions
+           thereof, and that both notices appear in supporting
+           documentation.
+           CARNEGIE MELLON ALLOWS FREE USE OF THIS SOFTWARE IN
+           ITS "AS IS" CONDITION.  CARNEGIE MELLON DISCLAIMS ANY
+           LIABILITY OF ANY KIND FOR ANY DAMAGES WHATSOEVER
+           RESULTING FROM THE USE OF THIS SOFTWARE.
+
+           Carnegie Mellon requests users of this software to
+           return to
+           Software Distribution Coordinator  or  Software.Dis-
+           tribution@CS.CMU.EDU
+           School of Computer Science
+           Carnegie Mellon University
+           Pittsburgh PA 15213-3890
+
+           any improvements or extensions that they make and
+           grant Carnegie the rights to redistribute these
+           changes.
+
+     Some files have the following copyright:
+           Copyright 1996 The Board of Trustees of The Leland
+           Stanford Junior University. All Rights Reserved.
+
+           Permission to use, copy, modify, and distribute this
+           software and its documentation for any purpose and
+           without fee is hereby granted, provided that the above
+           copyright notice appear in all copies.  Stanford Uni-
+           versity makes no representations about the suitability
+           of this software for any purpose.  It is provided "as
+           is" without express or implied warranty.
+
+   The End
+NetBSD/amd64 11.1                Nov 02, 2026                NetBSD/amd64 11.1
