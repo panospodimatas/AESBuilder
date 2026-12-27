@@ -1,6 +1,6 @@
 # AESBuilder
 
-🌐 **Website: [panospodimatas.github.io/GemX/aesbuilder](https://panospodimatas.github.io/GemX/aesbuilder/)** · 🗺️ **[Roadmap](https://panospodimatas.github.io/GemX/#roadmap)**
+🌐 **Website: [gemxos.eu/aesbuilder](https://gemxos.eu/aesbuilder/)** · 🗺️ **[Roadmap](https://gemxos.eu/#roadmap)**
 
 An IDE in the manner of C++Builder and NappBuilder (code editor, form designer, Object Inspector,
 build, run, debug) for AESXCL programs: the VCL's components on the AES and VDI, in each operating
@@ -9,7 +9,7 @@ system's own look, from one source (AES-X).
 AESBuilder is itself an AESXCL program in C. Forms are `.xfm` files in Delphi's text form format (Delphi's
 text `.dfm` files open too); C comes first, then C++ (C++Builder's model), Pascal (Delphi's) and Basic (VB6's).
 
-<p align="center"><a href="https://panospodimatas.github.io/GemX/aesbuilder/"><img src="https://panospodimatas.github.io/GemX/images/gemx-desktop.png" alt="The GemX Desktop with Calendar, Notepad and Activity open: AES-X programs, the kind AESBuilder makes" width="90%"></a></p>
+<p align="center"><a href="https://gemxos.eu/aesbuilder/"><img src="https://gemxos.eu/images/gemx-desktop.png" alt="The GemX Desktop with Calendar, Notepad and Activity open: AES-X programs, the kind AESBuilder makes" width="90%"></a></p>
 <p align="center"><em>The kind of program you build: GemX's Calendar, Notepad and Activity are AES-X programs.</em></p>
 
 Status: B8 (Windows): projects (`.axproj`), Scintilla editor pages, Build and Run with the AESXCL SDK,
