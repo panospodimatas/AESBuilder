@@ -1,19 +1,23 @@
 # test.py: AESBuilder on Atari TOS (B13a) -- out-tos\AESBUILD.PRG (tools\build-tos.ps1) run on an Atari TT in Hatari
 # (EmuTOS, FreeMiNT, XaAES) by AES-X's tos\hatari\run.py, as targets\tos-run.py runs a program: each case's script
 # (AESB_SCRIPT) played in AESBuilder, its trace read back from the program's output, a screen kept (OUT\CASE\main.png).
-#   py -I tos\test.py [CASE ...]
-#   py -I tos\test.py --zip [CASE ...]
+#   py -I tos\test.py [--zip] [--jobs N] [CASE ...]
+#   --zip
 #       the Atari zip (tos\native.py zip: out-tos\AESBuilder-Atari.zip) unzipped into C:\AESBUILD of a TT of its own
 #       (tt-zip: FreeMiNT's C: as it comes, no /usr link, MINT.CNF's TPA_INITIALMEM as the zip's README says),
 #       AESBuilder started there (LAUNCH.TTP, tos\launch.c: autorun starts D:'s programs only): ZIP_CASES
+#   --jobs N: N Hatari at once, each with a copy of the machine (about 0.6 GB of memory and 0.5 GB of disk each)
 # The machine is the staged kit's (out\targets\tos-m68k: tools\stage-targets.ps1), its TT's disk made once in tt\.
 # Each case waits 30 s before it quits: the screen is kept 25 s after the start.
 # SPDX-License-Identifier: GPL-2.0-or-later
+import concurrent.futures
 import importlib.util
+import io
 import os
 import shutil
 import sys
 import tempfile
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -131,7 +135,7 @@ def runner():
 SLOW = {'native-pascal': 1200, 'native-pascal-form': 1200}
 
 
-def case(m, c):
+def case(m, c, tt):
     name, steps, expect, folders = c[:4]
     inject = c[4] if len(c) > 4 else ''
     out = os.path.join(OUT, name)
@@ -151,11 +155,7 @@ def case(m, c):
         if inject:
             h.write('env AESW_INJECT=%s\n' % inject)
         h.write('env AESB_SCRIPT=%s\nstart %s\nsleep 25\nshot main\nwait %d\n' % (steps, start, SLOW.get(name, 600)))
-    import contextlib
-    import io
-    said = io.StringIO()
-    with contextlib.redirect_stdout(said):
-        m.run(script, out, files, tt=os.path.join(KIT, 'tt-zip' if g_zip else 'tt'), timeout=SLOW.get(name, 600) + 300)
+    m.run(script, out, files, tt=tt, timeout=SLOW.get(name, 600) + 300)
     shutil.rmtree(tmp, ignore_errors=True)
     got = []
     for f in sorted(os.listdir(out)):
@@ -213,11 +213,29 @@ def zip_machine(m):
     print('tos: %s unzipped into tt-zip\'s C:\\AESBUILD' % ZIP, flush=True)
 
 
+def lanes(tt, n):
+    """N copies of the machine TT (a Hatari each: they write to their disks), a queue of them"""
+    import queue
+    q = queue.Queue()
+    for i in range(n):
+        d = '%s-lane%d' % (tt, i)
+        shutil.rmtree(d, ignore_errors=True)
+        shutil.copytree(tt, d)
+        q.put(d)
+    return q
+
+
 def main():
     global g_zip
     want = sys.argv[1:]
-    if want[:1] == ['--zip']:
-        g_zip, want = True, want[1:] or list(ZIP_CASES)
+    jobs = 1
+    if '--jobs' in want:
+        i = want.index('--jobs')
+        jobs = int(want[i + 1])
+        del want[i:i + 2]
+    if '--zip' in want:
+        want.remove('--zip')
+        g_zip, want = True, want or list(ZIP_CASES)
     for f in (PRG, os.path.join(KIT, 'hatari', 'run.py'), os.path.join(KIT, 'out', 'AUTORUN.PRG')):
         if not os.path.exists(f):
             print('tos: no %s (tools\\build-tos.ps1, tools\\stage-targets.ps1)' % f)
@@ -237,15 +255,28 @@ def main():
         n.install(type('A', (), {'tt': os.path.join(KIT, 'tt'), 'out': os.path.join(KIT, 'native'),
                                  'hatari': os.path.join(KIT, 'hatari')}))
     failed = 0
-    for c in cases:
-        name, missing, got = case(m, c)
-        if missing:
-            failed += 1
-            print('FAIL %s' % name, flush=True)
+    tt = os.path.join(KIT, 'tt-zip' if g_zip else 'tt')
+    q = lanes(tt, min(jobs, len(cases)))
+    cases.sort(key=lambda c: -SLOW.get(c[0], 'native' in c[0]))     # (the long ones first)
+
+    def one(c):
+        d = q.get()
+        t0 = time.time()
+        try:
+            return case(m, c, d) + (time.time() - t0,)
+        finally:
+            q.put(d)
+    said, sys.stdout = sys.stdout, io.StringIO()                    # (run.py's own lines)
+    with concurrent.futures.ThreadPoolExecutor(jobs) as ex:
+        for f in concurrent.futures.as_completed([ex.submit(one, c) for c in cases]):
+            name, missing, got, took = f.result()
+            print('%s %s (%.0f s)' % ('FAIL' if missing else 'PASS', name, took), file=said, flush=True)
             for e in missing:
-                print('   missing: ' + e, flush=True)
-        else:
-            print('PASS %s' % name, flush=True)
+                print('   missing: ' + e, file=said, flush=True)
+            failed += bool(missing)
+    sys.stdout = said
+    while not q.empty():
+        shutil.rmtree(q.get(), ignore_errors=True)
     print('%d failed' % failed if failed else 'all passed')
     return 1 if failed else 0
 
