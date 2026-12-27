@@ -4,7 +4,8 @@ Tools > Options > Compilers to download (src/packages.c) from AES-X's GitHub rel
 --from: a full bundle (tools\\make-dist.ps1 -Targets all); --ada: gxAda's folder.  Nothing in them is changed.
 What no build needs is left out (LEFT); each package has its parts' licences (tools\\licences.py).
 Makes, in --to:
-    AESBuilder-windows-x64-V.zip    AESBuilder and Windows x64's compilers: C, C++, Basic, Pascal, Ada
+    AESBuilder-windows-x64-V.zip    AESBuilder and Windows x64's compilers: C, C++, Basic, Pascal, Ada -- and the web's, with
+                                    the packages web's and python's files in it: nothing to download for this PC itself
     NAME-V.zip                      a system's files for the same languages, unpacked over AESBuilder's folder
     llvm-all-V.zip, python-V.zip    what several systems share (packages.txt's "needs")
     packages.txt                    the list AESBuilder reads: title, file, size, unpacked, sha256, needs
@@ -20,12 +21,38 @@ import licences  # noqa: E402
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # GNU make, gendef and GemX's build tools (AESBuilder never runs them); Python's own packages; Hatari's reader of IPF
 # floppy images (its terms are not free: tools\capsimg.c in its place); GemX's programs' plug-ins, that no program links;
-# pages built with the web kit where it was tried
+# pages built with the web kit where it was tried; what Emscripten kept of earlier links (it makes it again; it names the
+# maker's own folders); Emscripten's tests, its Python's own packages, npm and the Closure compiler, which AES-X's web\build.py
+# does not ask for
 LEFT = ['llvm/bin/mingw32-make.exe', 'llvm/bin/gendef.exe', 'llvm/bin/gemx-host*', 'llvm/share/make/*', 'llvm/share/gendef/*',
         'llvm/share/widl/*', 'python/Lib/site-packages/*', 'python/Scripts/*', '*/hatari-*/capsimg.dll',
-        'targets/web/top/out/obj/page_*'] + [
+        'targets/web/top/out/obj/page_*'] + [f'targets/web/emsdk/{x}/*' for x in (
+        'python/*/Lib/site-packages', 'python/*/Lib/ensurepip', 'python/*/Scripts', 'test', 'bazel', 'docker', 'upstream/emscripten/test', 'upstream/emscripten/docs', 'upstream/emscripten/cache/js_output',
+        'upstream/emscripten/node_modules/google-closure-compiler*', 'node/*/node_modules/npm')] + [
         f'targets/gemx-*/sysroot/usr/lib/{d}/*' for d in ('claws-mail', 'geany', 'gnumeric', 'goffice', 'enchant-2', 'gtk-3.0',
         'gstreamer-1.0', 'gio', 'gbm', 'dri', 'gdk-pixbuf-2.0', 'engines-3', 'ossl-modules', 'slang', 'wpe-webkit-2.0', 'libxo', 'bash')]
+# Emscripten's programs that its emcc runs; the rest are clang and lld again by other names, and tools for people
+WEBBIN = {'clang', 'clang++', 'wasm-ld', 'llvm-ar', 'llvm-dwarfdump', 'llvm-nm', 'llvm-objcopy', 'llvm-ranlib', 'llvm-strip', 'wasm-as', 'wasm-dis',
+          'wasm-emscripten-finalize', 'wasm-metadce', 'wasm-opt', 'wasm-split', 'wasm2js'}
+README = """AESBuilder: an IDE in the manner of C++Builder for AESXCL programs (the VCL's components on the AES, in each
+system's own look) -- C, C++ (C++Builder's units), Basic (VB6's code), Pascal (Delphi's units) and Ada on the
+same .xfm forms.
+
+Unpack the zip into a folder of your own and start AESBuilder.exe.  Nothing to install and nothing to download:
+the compilers for Windows x64 (C, C++, Basic, Pascal, Ada) and for the web (C, C++, Basic, Pascal) are in it.
+Choose the system to build for in the tool bar's platform list.
+
+Other systems (GemX, Linux, FreeBSD, NetBSD, Windows x86 and arm64, Atari TOS): Tools > Options > Compilers
+downloads and installs their compilers into this folder, from AES-X's page on GitHub.
+
+From a command line: sdk\\bin\\aesxcl-cc.cmd, aesxcl-c++.cmd, gxbasic.cmd, gxpascal.cmd, gxada.cmd.
+To run a program on another machine: a file targets\\NAME.remote (host = ..., user = ..., key = ..., dir = ...; it
+uses Windows's OpenSSH).
+
+Licences: AESBuilder and AESXCL are GPL-2.0-or-later.  Each part's name, version, licence and where its source is:
+licences\\windows-x64\\PARTS.txt, licences\\web\\PARTS.txt and licences\\python\\PARTS.txt.
+"""
+INSIDE = ('web', 'python')     # (packages that are in AESBuilder's own zip too)
 ARCH = {'windows-x86': ('i686', 'i386'), 'windows-arm64': ('aarch64', 'aarch64')}
 
 
@@ -48,6 +75,11 @@ def ada_cfg(text):
     if left:
         raise SystemExit(f'a folder of this PC is left in gxAda\'s settings: {left}')
     return text
+
+
+def left_out(k, pattern=re.compile('|'.join(fnmatch.translate(x) for x in LEFT))):
+    at, name = k.rpartition('/')[::2]
+    return pattern.match(k) or at == 'targets/web/emsdk/upstream/bin' and name.removesuffix('.exe') not in WEBBIN
 
 
 def capsimg(src):
@@ -74,7 +106,7 @@ def packages(src, ada, exe):
                 theirs[k] = name
     n.update((k, v) for k, v in llvm.items() if k not in theirs)
     n['AESBuilder.exe'] = exe
-    n['README.txt'] = f'{src}/README.txt'
+    n['README.txt'] = README.replace('\n', '\r\n').encode('ascii')
     n.update(walk(f'{src}/fonts', 'fonts'))
     n.update((k, v) for k, v in walk(f'{src}/sdk', 'sdk') if not k.startswith('sdk/ada/'))
     n.update((k, v) for k, v in walk(f'{HERE}/targets', 'targets') if not k.endswith('.remote'))
@@ -107,12 +139,14 @@ def packages(src, ada, exe):
         p[name] = (re.search(r'^title\s*=\s*(.+?)\s*$', ini, re.M).group(1), needs, f)
     p['llvm-all'] = ('LLVM for RISC-V', [], dict(walk(f'{src}/llvm-all', 'llvm-all')))
     p['python'] = ('Python', [], dict(walk(f'{src}/python', 'python')))
-    left = re.compile('|'.join(fnmatch.translate(x) for x in LEFT))
     for name in p:
         title, needs, f = p[name]
-        p[name] = title, needs, {k: v for k, v in f.items() if not left.match(k)} | licences.texts(name)
+        p[name] = title, needs, {k: v for k, v in f.items() if not left_out(k)} | licences.texts(name)
         if name == 'tos-m68k':
             p[name][2][next(k for k in f if k.endswith('/capsimg.dll'))] = capsimg(src)
+    for name in INSIDE:
+        # (Emscripten runs on the package python there, by targets\web.ini; an AESBuilder of before that needs the web's own)
+        p['windows-x64'][2].update((k, v) for k, v in p[name][2].items() if not k.startswith('targets/web/emsdk/python/'))
     return p
 
 
@@ -159,11 +193,16 @@ if __name__ == '__main__':
     o = a.parse_args()
     os.makedirs(o.to, exist_ok=True)
     p = packages(o.src.replace('\\', '/'), o.ada.replace('\\', '/'), o.exe)
-    jobs = [(n, *p[n], o.to, o.version) for n in p if not o.only or n in o.only]
-    jobs.sort(key=lambda j: -len(j[3]))
+    names = [n for n in p if not o.only or n in o.only]
+    first = [n for n in INSIDE if n in names or 'windows-x64' in names]
     with ProcessPoolExecutor(o.jobs) as ex:
-        for r, s in ex.map(make, jobs):
-            print(f'{r["size"] / 1e6:8.1f} MB zipped {r["unpacked"] / 1e6:8.1f} unpacked {r["files"]:6} files {s:5.0f} s  {r["file"]}', flush=True)
+        def work(names):
+            for r, s in ex.map(make, [(n, *p[n], o.to, o.version) for n in sorted(names, key=lambda n: -len(p[n][2]))]):
+                print(f'{r["size"] / 1e6:8.1f} MB zipped {r["unpacked"] / 1e6:8.1f} unpacked {r["files"]:6} files {s:5.0f} s  {r["file"]}', flush=True)
+                if r['name'] in INSIDE:     # (as if AESBuilder had installed it: its window sees when a newer one is there)
+                    p['windows-x64'][2][f'targets/{r["name"]}.pkg'] = f'{r["version"]}\n'.encode()
+        work(first)
+        work([n for n in names if n not in first])
     made = [json.load(open(f'{o.to}/{n}.json', encoding='utf-8')) for n in p if os.path.exists(f'{o.to}/{n}.json')]
     with open(f'{o.to}/packages.txt', 'w', encoding='utf-8', newline='\n') as f:
         f.write('; AESBuilder\'s packages (tools/make-packages.py)\nformat = 1\n')

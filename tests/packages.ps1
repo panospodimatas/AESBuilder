@@ -1,4 +1,4 @@
-# The packages' test (tools\make-packages.py first): AESBuilder with its own system's compilers only, as on a PC with no
+# The packages' test (tools\make-packages.py first): AESBuilder with its own system's compilers and the web's only, as on a PC with no
 # compiler, and other systems' downloaded and installed by it (src\packages.c) from a server on this PC.
 #   .\tests\packages.ps1 [-Packages <their folder>] [-Work <a folder, made again>] [-Only <a case's name>] [-All]
 #       [-Systems <names>] [-Port <n>]
@@ -42,7 +42,7 @@ function Build-All($sys, $which) {              # a new project in each language
         else { Write-Host "FAIL $sys-$($r[0])"; $out | Select-Object -Last 6 | ForEach-Object { "   $_" }; $script:failed++ }
     }
 }
-$all5 = 'c', 'cpp', 'basic', 'pascal', 'ada'
+$all5 = 'c', 'cpp', 'basic', 'pascal', 'ada'; $web4 = 'c', 'cpp', 'basic', 'pascal'
 function Test-Licences($sys) {                  # each part of an installed package has its licence's text
     $f = "$home1\licences\$sys\PARTS.txt"; $n = 0; $miss = @()
     if (Test-Path $f) { foreach ($m in [regex]::Matches([IO.File]::ReadAllText($f), '(?m)^    texts:   (.+?)\r?$')) { $n++
@@ -52,8 +52,14 @@ function Test-Licences($sys) {                  # each part of an installed pack
 $bad = "http://127.0.0.1:$Port/damaged/"
 try {
     if ($Systems.Count) { $All = $true; $Only = 'install-' }
-    # AESBuilder's own system: every language; nothing else is there
-    if (-not $Only -or 'native' -match $Only) { Build-All 'windows-x64' $all5; Test-Licences 'windows-x64' }
+    # AESBuilder's own system and the web: every language, nothing downloaded; nothing else is there
+    if (-not $Only -or 'native' -match $Only) {
+        Build-All 'windows-x64' $all5
+        foreach ($x in $web4) { Build-All 'web' @($x) }                         # (Emscripten: one build at a time)
+        foreach ($x in 'windows-x64', 'web', 'python') { Test-Licences $x }
+        if ((Test-Path "$home1\targets\.download") -or (Select-String -Path "$Work\server.log" -Pattern '\.zip' -Quiet)) {
+            Write-Host 'FAIL native-no-download'; $failed++ } else { Write-Host 'PASS native-no-download' }
+    }
     $lin = 'platform: linux-x64, not installed: ' + "$home1\targets\linux-x64\sysroot\usr\include\stdio.h"
     Case 'packages-none' "newproject:$t\none|Hello;platform:linux-x64;cmd:Build;waitbuild;quit" @($lin, 'build: linux-x64 not installed', 'ended')
     # no server; a list for a newer AESBuilder; a damaged package: said, nothing installed
@@ -77,8 +83,10 @@ try {
         $names = @(Select-String -Path "$Packages\packages.txt" -Pattern '^\[(.+)\]$' | ForEach-Object { $_.Matches[0].Groups[1].Value } |
             Where-Object { $_ -notin 'windows-x64', 'linux-x64', 'llvm-all', 'python' -and (-not $Systems.Count -or $_ -in $Systems) })
         foreach ($n in $names) {
+            # (the web is in AESBuilder's zip: taken out, as in an AESBuilder of before that)
+            if ($n -eq 'web') { Remove-Item "$home1\targets\web", "$home1\targets\web.pkg", "$home1\python", "$home1\targets\python.pkg" -Recurse -Force }
             Case "install-$n" "packages:list;waitpackages;packages:$n;waitpackages;platform:$n;quit" @('packages: 1 system installed.', "platform: $n", 'ended') -ms 300000
-            $l = if ($n -eq 'web') { 'c', 'cpp', 'basic', 'pascal' } elseif ($n -eq 'tos-m68k') { 'c', 'basic', 'pascal' }
+            $l = if ($n -eq 'web') { $web4 } elseif ($n -eq 'tos-m68k') { 'c', 'basic', 'pascal' }
                  elseif ($n -like 'windows-*') { 'c', 'cpp', 'ada' } else { $all5 }
             if ($n -eq 'web') { foreach ($x in $l) { Build-All $n @($x) } }     # (Emscripten: one build at a time)
             else { Build-All $n $l }

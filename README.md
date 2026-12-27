@@ -39,7 +39,8 @@ gxAda, for Ada projects, comes from AES-X too (`lang\doc\gxada.md`): `GXADA_HOME
 else the folder it was built with (`-GxAda`). `tools\make-packages.py`'s
 AESBuilder has it.
 
-AESBuilder comes with the compilers of its own system, for C, C++, Basic, Pascal and Ada. **Tools > Options > Compilers**
+On Windows, AESBuilder is one zip to unpack into a folder: the compilers for Windows x64 (C, C++, Basic, Pascal and Ada)
+and for the web (C, C++, Basic and Pascal) are in it, and nothing has to be downloaded for them. **Tools > Options > Compilers**
 downloads and installs those for the other systems, from AES-X's GitHub releases:
 
 ```

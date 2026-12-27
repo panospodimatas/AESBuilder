@@ -667,7 +667,8 @@ The user: AESBuilder has by default only its own system's compilers, for all lan
 the cross compilers for any supported system, and AESBuilder installs them. All of them are on AES-X's GitHub.
 
 - **Packages** (`tools\make-packages.py`, from the full bundle and gxAda's folder). `AESBuilder-windows-x64-VERSION.zip` is
-  AESBuilder with C, C++, Basic, Pascal and Ada for Windows x64. Every other system is one zip with its files for all its
+  AESBuilder with C, C++, Basic, Pascal and Ada for Windows x64, and (since 2026-12-28) with C, C++, Basic and Pascal for
+  the web. Every other system is one zip with its files for all its
   languages, unpacked over AESBuilder's folder. What several systems share is a package of its own that comes with them:
   `llvm-all` (RISC-V's LLVM) and `python` (the web's and the Atari's). `packages.txt` lists them with sizes and SHA-256.
 - **gxAda** is in `sdk\ada`. Its settings there name the bundle's own folders: `targets\NAME\sysroot`, and `llvm\` for Windows
@@ -683,6 +684,13 @@ the cross compilers for any supported system, and AESBuilder installs them. All 
   made from, go beside the packages as `sources-GROUP.tar`; `tools\sources.tsv` has their addresses and SHA-256.
   What no build needs is not in the packages: GNU make, `gendef`, Python's own packages, Hatari's `capsimg.dll` (its terms
   are not free; `tools\capsimg.c` stands in for it, as Hatari does not start without one) and the plug-ins of GemX's programs.
+- **What a person gets on each system** (the user, 2026-12-27): on Windows one zip with every compiler for Windows x64 and the
+  web, nothing downloaded for the PC itself; on GemX the compilers are the system's own; for the others a script or a guide
+  tells how to install their compilers. The compilers for other systems stay downloads.
+- **The web in the Windows zip**: the web package's and python's files, each package's `.pkg` and licences too, so the window
+  shows the web as installed, and says when a newer one is there. Of Emscripten only the programs that `emcc` runs are packed
+  (`WEBBIN`): the web package went from 679 MB to 268 MB. Its own Python is not in the Windows zip: `targets\web.ini` gives
+  Emscripten the package `python` (`EMSDK_PYTHON`). The web package keeps it, for an AESBuilder whose `web.ini` is older.
 
 Tests: `tests\packages.ps1` (native only, with nothing but Windows's folders on the PATH; no server, a damaged package, a
 stopped one, an unfinished one, an install; `-All`: every system, a program built in each language).
