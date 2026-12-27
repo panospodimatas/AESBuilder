@@ -2,6 +2,7 @@
  *   wait:MS          nothing for so long
  *   open:PATH        a project or a file opened
  *   cmd:NAME         a menu item's action (ab_command)
+ *   menu:NAME        whether the menus have that item
  *   type:TEXT        typed at the caret of the file shown (Scintilla's own insertion)
  *   goto:LINE[,COL]  the caret to that line (and column) of the file shown
  *   waitbuild        until the build has ended
@@ -127,6 +128,8 @@ static void step_held(void)
             editor_open(full);
     } else if (!strncmp(step, "cmd:", 4))
         ab_command(step + 4);
+    else if (!strncmp(step, "menu:", 5))
+        ab_trace("menu: %s %s", step + 5, ax_find(ab_form, step + 5) ? "is there" : "is not there");
     else if (!strncmp(step, "packages:", 9)) {
         if (!strcmp(step + 9, "list"))
             packages_list();

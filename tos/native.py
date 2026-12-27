@@ -12,7 +12,7 @@
 #   py -I tos\native.py extras [--out DIR]
 #       those two again only (a newer AESBUILD.PRG)
 #   py -I tos\native.py zip [--out DIR] [--zip FILE]
-#       the Atari zip: AESBUILD\ (AESBUILD.PRG, README.TXT, examples\, usr\), unzipped into a folder on the Atari's C:
+#       the Atari zip: AESBUILD\ (AESBUILD.PRG, README.TXT, examples\, licences\, usr\), unzipped into a folder on the Atari's C:
 #       (C:\AESBUILD); usr\ found beside AESBUILD.PRG, its wrappers' paths their own -- no /usr link (default
 #       out-tos\AESBuilder-Atari.zip)
 #   py -I tos\native.py install TT [--out DIR]
@@ -339,16 +339,22 @@ and bash at /bin/bash (FreeMiNT's sys-root has it).
 
   AESBUILD.PRG   AESBuilder
   examples\\      HELLO (a console program) and FORMS (a form); open the .axproj with File > Open Project
+  licences\\     each part's name, version, licence and where its source is: PARTS.txt
   usr\\           GCC 13.5, binutils 2.42, MiNTLib, gemlib, fdlibm, AESXCL for TOS, gxBasic and gxPascal
 
 A 68030 compiles slowly: a C file takes seconds to minutes, and a Pascal form program's run time is
 kept ready-made (usr\\share\\gx\\cache), so only your own units are compiled.
 AESBuilder's settings (Tools > Options) are kept in AESBUILD.INF beside AESBUILD.PRG.
+
+AESBuilder and AESXCL are GPL-2.0-or-later.
 """
 
 
 def zip_(a):
-    """the Atari zip: AESBUILD\\ -- AESBUILD.PRG, README.TXT, examples\\, usr\\ (make's and extras')"""
+    """the Atari zip: AESBUILD\\ -- AESBUILD.PRG, README.TXT, examples\\, usr\\ (make's and extras'), licences\\
+    (tools\\licences.py: PARTS.txt and each part's texts)"""
+    sys.path.insert(0, os.path.join(ROOT, 'tools'))
+    import licences
     usr = os.path.join(a.out, 'usr')
     prg = os.path.join(a.out, 'AESBUILD.PRG')
     for p in (os.path.join(usr, STAMP), prg):
@@ -360,6 +366,9 @@ def zip_(a):
     with zipfile.ZipFile(tmp, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
         zf.writestr('AESBUILD/README.TXT', ZIP_README.replace('\n', '\r\n'))
         zf.write(prg, 'AESBUILD/AESBUILD.PRG')
+        for k, b in sorted(licences.texts('AESBuilder-Atari').items()):
+            zf.writestr(k.replace('licences/AESBuilder-Atari/', 'AESBUILD/licences/', 1), b)
+            n += 1
         for top in ('examples', 'usr'):
             for r, ds, fs in os.walk(os.path.join(a.out, top)):
                 ds.sort()

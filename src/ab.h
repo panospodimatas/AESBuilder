@@ -99,6 +99,7 @@ int build_gen(void);                        /* the project's forms as C, not bui
 void build_open_message(int i);             /* the file at the message's line */
 const char *build_sdk(void);                /* the SDK's folder */
 const char *build_gxada(void);              /* gxAda's folder; "" none */
+int build_has_ada(void);                    /* its compiler is there: Ada projects can be built */
 int build_gen_dir(char *out, size_t n);     /* the project's gen\ada, made */
 
 /* proc_win.c: a program started, its output read as it comes */

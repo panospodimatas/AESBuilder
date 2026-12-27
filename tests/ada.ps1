@@ -37,6 +37,10 @@ function New-AdaProject($dir, $files, $gui = 1, $flags = '-O1')
     [IO.File]::WriteAllText("$dir\Hello.axproj", "name = Hello`r`noutput = Hello.exe`r`ncflags = $flags`r`ngui = $gui`r`n$list")
 }
 
+# File > New has Ada only where its compiler is
+Invoke-Case 'ada-menu' 'menu:NewProjectAda;menu:NewProjectPascal;quit' @('menu: NewProjectAda is there', 'menu: NewProjectPascal is there', 'ended')
+Invoke-Case 'ada-menu-none' 'menu:NewProjectAda;menu:NewProjectPascal;quit' @('menu: NewProjectAda is not there', 'menu: NewProjectPascal is there', 'ended') -env @{ GXADA_HOME = "$t\no-gxada" }
+
 # a new project: its four files, its specification made from the form; built, run without its .xfm, its button clicked
 Remove-Item "$t\ada1", "$t\ada1run" -Recurse -Force -ErrorAction SilentlyContinue
 Invoke-Case 'ada-project' ("newproject:$t\ada1|Hello|ada;state;open:$t\ada1\unit1.adb;" +

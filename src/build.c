@@ -654,6 +654,14 @@ const char *build_gxada(void)
     return home;
 }
 
+int build_has_ada(void)
+{
+    char t[AB_PATH];
+    const char *home = build_gxada();
+    snprintf(t, sizeof(t), "%s" AB_SEP "bin" AB_SEP "gxada" AB_EXE, home);
+    return *home && exists(t);
+}
+
 int build_gen_dir(char *out, size_t n)
 {
     snprintf(out, n, "%s" AB_SEP "gen" AB_SEP "ada", ab_project->dir);

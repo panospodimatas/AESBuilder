@@ -108,8 +108,8 @@ def gemx(part, spdx='its text', src=None):
 FONTS = lambda: [('Noto Sans, Fira Code, GNU Unifont', '', 'OFL-1.1', files(*glob.glob(f'{ALL}/targets/linux-x64/fonts/OFL-*.TXT')), None)]
 EDITOR = lambda: [('Scintilla, Lexilla', '', 'HPND', {**{'Scintilla.txt': next(iter(folder(GEMX + 'src/pkg/scintilla').values()))},
                                                       **{'Lexilla.txt': next(iter(folder(GEMX + 'src/pkg/lexilla').values()))}}, None)]
-FPC = lambda: [("Free Pascal's units", '3.2.2', 'LGPL-2.1-or-later WITH its linking exception',
-                files(D + 'ref/fpc-3.2.2-src/COPYING.LGPL', D + 'ref/fpc-3.2.2-src/COPYING.FPC'), "sdk/pascal and AES-X's lang folder: they are given as source")]
+FPC = lambda at='sdk/pascal': [("Free Pascal's units", '3.2.2', 'LGPL-2.1-or-later WITH its linking exception',
+                files(D + 'ref/fpc-3.2.2-src/COPYING.LGPL', D + 'ref/fpc-3.2.2-src/COPYING.FPC'), at + " and AES-X's lang folder: they are given as source")]
 
 
 def debian(cpu, suite):
@@ -207,6 +207,11 @@ def atari():
         yield n, v, l, texts, a
 
 
+# what of those is in AESBuilder's zip for the Atari (tos\native.py zip): the compiler that runs there, its libraries
+# (GMP to isl and zlib are linked into GCC's cc1) and AESXCL's with its editor
+ON_ATARI = ('GCC on the Atari', 'GNU binutils on the Atari', 'GMP', 'MPFR', 'MPC', 'isl', 'zlib', 'MiNTLib', 'fdlibm', 'gemlib')
+
+
 def gemx_kit():
     spdx = {'cairo': 'LGPL-2.1 OR MPL-1.1', 'fribidi': 'LGPL-2.1-or-later', 'e2fsprogs': 'GPL-2.0-only and LGPL-2.0-only', 'util-linux': 'LGPL-2.1-or-later (libblkid)'}
     yield 'GemX', subprocess.run(['git', '-C', D + 'wt/GemX-x28', 'rev-parse', 'HEAD'], capture_output=True, text=True).stdout.strip(), 'GPL-2.0-or-later', files(D + 'wt/GemX-x28/LICENSE'), 'https://github.com/panospodimatas/GemX (that commit)'
@@ -237,7 +242,7 @@ LLVMTEXT = lambda v: [('LLVM, Clang, LLD, LLDB', v, 'Apache-2.0 WITH LLVM-except
 def parts(name):
     r = []
     if name not in ('llvm-all', 'python'):
-        r += own() + FPC()
+        r += own() + FPC(*['usr/share/gx/pascal'] * (name == 'AESBuilder-Atari'))
     if name == 'windows-x64':
         r += [*FONTS(), *EDITOR(), *LLVMTEXT('llvm-mingw 20261020'), *mingw('x86_64'), *ada()]
     elif name in ('windows-x86', 'windows-arm64'):
@@ -250,6 +255,9 @@ def parts(name):
         r += [*FONTS(), ('Emscripten, LLVM, Node.js, Python', '', "each one's, in targets/web/emsdk", files(f'{ALL}/targets/web/emsdk/LICENSE'), None), *crossed('cairo', 'fribidi', 'freetype', 'pixman', 'libpng', 'zlib-ng')]
     elif name == 'tos-m68k':
         r += atari()
+    elif name == 'AESBuilder-Atari':
+        t = {p[0]: p for p in atari()}
+        r += [*EDITOR(), *(t[n] for n in ON_ATARI)]
     elif name.startswith('gemx-'):
         r += gemx_kit()
     elif name == 'linux-riscv32':
@@ -276,7 +284,7 @@ def texts(name):
         where = f'licences/{name}/' + re.sub(r'[^\w.+-]+', '-', part).strip('-')
         for k, v in t.items():
             out[f'{where}/{k}'] = v
-        if src and src.startswith(('http', 'sdk/')):
+        if src and src.startswith(('http', 'sdk/', 'usr/')):
             s = src
         elif src:
             w = [(sources()[x][0], x) for x in src.split(' + ')]       # (a name that sources.tsv has not: an error here)
@@ -341,7 +349,7 @@ if __name__ == '__main__':
     a.add_argument('--fetch', action='store_true')
     o = a.parse_args()
     if o.what == 'check':
-        for n in o.names or [f[:-4] for f in sorted(os.listdir(HERE + '/targets')) if f.endswith('.ini')] + ['windows-x64', 'llvm-all', 'python']:
+        for n in o.names or [f[:-4] for f in sorted(os.listdir(HERE + '/targets')) if f.endswith('.ini')] + ['windows-x64', 'llvm-all', 'python', 'AESBuilder-Atari']:
             t = texts(n)
             print(f'{n}: {t[f"licences/{n}/PARTS.txt"].count(b"licence:")} parts, {len(t) - 1} texts, {sum(map(len, t.values())) / 1e6:.1f} MB', flush=True)
         sys.exit()

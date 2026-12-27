@@ -691,6 +691,9 @@ the cross compilers for any supported system, and AESBuilder installs them. All 
   shows the web as installed, and says when a newer one is there. Of Emscripten only the programs that `emcc` runs are packed
   (`WEBBIN`): the web package went from 679 MB to 268 MB. Its own Python is not in the Windows zip: `targets\web.ini` gives
   Emscripten the package `python` (`EMSDK_PYTHON`). The web package keeps it, for an AESBuilder whose `web.ini` is older.
+- **Ada in the menu** (2026-12-28): File > New has it only where `gxada` is (`build_has_ada`), so not on GemX and the Atari.
+- **The Atari zip's licences** (2026-12-28): `AESBUILD\licences`, `PARTS.txt` and the texts of what runs or links there
+  (`ON_ATARI` in `tools\licences.py`). Its sources are in the release's `sources-atari.tar`.
 
 Tests: `tests\packages.ps1` (native only, with nothing but Windows's folders on the PATH; no server, a damaged package, a
 stopped one, an unfinished one, an install; `-All`: every system, a program built in each language).

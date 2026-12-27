@@ -916,7 +916,8 @@ static void menus(void)
     ax_set_image_index(item(s, "NewProjectCpp", "Forms Application - C&++...", NULL), IC_PROJECT);
     ax_set_image_index(item(s, "NewProjectPascal", "Forms Application - &Pascal...", NULL), IC_PROJECT);
     ax_set_image_index(item(s, "NewProjectBasic", "Forms Application - &Basic...", NULL), IC_PROJECT);
-    ax_set_image_index(item(s, "NewProjectAda", "Forms Application - &Ada...", NULL), IC_PROJECT);
+    if (build_has_ada())                    /* (GemX and the Atari have no gxAda) */
+        ax_set_image_index(item(s, "NewProjectAda", "Forms Application - &Ada...", NULL), IC_PROJECT);
     ax_set_image_index(item(s, "NewForm", "F&orm...", NULL), IC_NEWFORM);
     ax_set_image_index(item(s, "NewFile", "&Unit...", "Ctrl+N"), IC_NEW);
     ax_set_image_index(item(m, "Open", "&Open...", "Ctrl+O"), IC_OPEN);
