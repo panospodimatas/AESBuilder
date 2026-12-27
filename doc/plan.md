@@ -689,7 +689,7 @@ stopped one, an unfinished one, an install; `-All`: every system, a program buil
 
 Not done:
 
-- **The upload** to AES-X's releases; each needs the user's yes.
+- **A new version** of the packages: each upload to AES-X's releases needs the user's yes (the first: `kits-1`, 2026-12-27).
 - **Removing** an installed system in AESBuilder.
 - **AESBuilder on GemX**: its kits are still the system's (its Developer component).
 - Ada has no Atari TOS and no web; GemX has a kit for x64 only.
