@@ -96,7 +96,8 @@ GCCL = 'GPL-3.0-or-later WITH GCC-exception-3.1'
 def own():
     """AES-X's and AESBuilder's, in every package"""
     rev = lambda d, *of: subprocess.run(['git', '-C', d, 'log', '-1', '--format=%H', '--', *of], capture_output=True, text=True, check=True).stdout.strip()
-    return [('AES-X', rev(AESX), 'GPL-2.0-or-later', files(f'{AESX}/LICENSE'), 'https://github.com/panospodimatas/AES-X (that commit)'),
+    # (AESX_COMMIT: the one the bundle was built from, when AES-X's folder is further on)
+    return [('AES-X', os.environ.get('AESX_COMMIT') or rev(AESX), 'GPL-2.0-or-later', files(f'{AESX}/LICENSE'), 'https://github.com/panospodimatas/AES-X (that commit)'),
             ('AESBuilder', rev(HERE, 'src', 'targets'), 'GPL-2.0-or-later', files(f'{HERE}/LICENSE'), 'https://github.com/panospodimatas/AESBuilder (that commit)')]
 
 

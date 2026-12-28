@@ -194,13 +194,19 @@ if __name__ == '__main__':
     os.makedirs(o.to, exist_ok=True)
     p = packages(o.src.replace('\\', '/'), o.ada.replace('\\', '/'), o.exe)
     names = [n for n in p if not o.only or n in o.only]
-    first = [n for n in INSIDE if n in names or 'windows-x64' in names]
+    first = [n for n in INSIDE if n in names]
+    # (as if AESBuilder had installed them: its window sees when a newer one is there.  One that --only leaves out is the
+    # one made before: its PARTS.txt names a commit, which alone would make it a newer one)
+    pkg = lambda r: p['windows-x64'][2].update({f'targets/{r["name"]}.pkg': f'{r["version"]}\n'.encode()})
+    if 'windows-x64' in names:
+        for n in set(INSIDE) - set(first):
+            pkg(json.load(open(f'{o.to}/{n}.json', encoding='utf-8')))
     with ProcessPoolExecutor(o.jobs) as ex:
         def work(names):
             for r, s in ex.map(make, [(n, *p[n], o.to, o.version) for n in sorted(names, key=lambda n: -len(p[n][2]))]):
                 print(f'{r["size"] / 1e6:8.1f} MB zipped {r["unpacked"] / 1e6:8.1f} unpacked {r["files"]:6} files {s:5.0f} s  {r["file"]}', flush=True)
-                if r['name'] in INSIDE:     # (as if AESBuilder had installed it: its window sees when a newer one is there)
-                    p['windows-x64'][2][f'targets/{r["name"]}.pkg'] = f'{r["version"]}\n'.encode()
+                if r['name'] in INSIDE:
+                    pkg(r)
         work(first)
         work([n for n in names if n not in first])
     made = [json.load(open(f'{o.to}/{n}.json', encoding='utf-8')) for n in p if os.path.exists(f'{o.to}/{n}.json')]
