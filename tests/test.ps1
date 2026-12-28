@@ -860,9 +860,5 @@ if (Test-Path "$tg\web\top\out\lib\libaxxcl.a") {
         -not $after) { Write-Host 'PASS web-run' } else { Write-Host "FAIL web-run: fetched $($got.StatusCode), up after: $after"; $failed++ }
 } else { Write-Host 'SKIP web (no out\targets\web: tools\stage-targets.ps1)' }
 
-# Ada (tests\ada.ps1; alone: .\tests\ada.ps1)
-& "$PSScriptRoot\ada.ps1" -Exe $Exe
-if ($LASTEXITCODE) { $failed++ }
-
 if ($failed) { Write-Host "$failed failed"; exit 1 }
 Write-Host 'all passed'

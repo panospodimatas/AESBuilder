@@ -1,10 +1,10 @@
 """AESBuilder's packages: AESBuilder with its own system's compilers, and one zip per other system, for AESBuilder's
 Tools > Options > Compilers to download (src/packages.c) from AES-X's GitHub releases.
-    py tools\\make-packages.py [--from FOLDER] [--ada FOLDER] [--exe FILE] [--to FOLDER] [--only NAME ...] [--version V]
---from: a full bundle (tools\\make-dist.ps1 -Targets all); --ada: gxAda's folder.  Nothing in them is changed.
+    py tools\\make-packages.py [--from FOLDER] [--exe FILE] [--to FOLDER] [--only NAME ...] [--version V]
+--from: a full bundle (tools\\make-dist.ps1 -Targets all).  Nothing in it is changed.
 What no build needs is left out (LEFT); each package has its parts' licences (tools\\licences.py).
 Makes, in --to:
-    AESBuilder-windows-x64-V.zip    AESBuilder and Windows x64's compilers: C, C++, Basic, Pascal, Ada -- and the web's, with
+    AESBuilder-windows-x64-V.zip    AESBuilder and Windows x64's compilers: C, C++, Basic, Pascal -- and the web's, with
                                     the packages web's and python's files in it: nothing to download for this PC itself
     NAME-V.zip                      a system's files for the same languages, unpacked over AESBuilder's folder
     llvm-all-V.zip, python-V.zip    what several systems share (packages.txt's "needs")
@@ -35,17 +35,17 @@ LEFT = ['llvm/bin/mingw32-make.exe', 'llvm/bin/gendef.exe', 'llvm/bin/gemx-host*
 WEBBIN = {'clang', 'clang++', 'wasm-ld', 'llvm-ar', 'llvm-dwarfdump', 'llvm-nm', 'llvm-objcopy', 'llvm-ranlib', 'llvm-strip', 'wasm-as', 'wasm-dis',
           'wasm-emscripten-finalize', 'wasm-metadce', 'wasm-opt', 'wasm-split', 'wasm2js'}
 README = """AESBuilder: an IDE in the manner of C++Builder for AESXCL programs (the VCL's components on the AES, in each
-system's own look) -- C, C++ (C++Builder's units), Basic (VB6's code), Pascal (Delphi's units) and Ada on the
+system's own look) -- C, C++ (C++Builder's units), Basic (VB6's code) and Pascal (Delphi's units) on the
 same .xfm forms.
 
 Unpack the zip into a folder of your own and start AESBuilder.exe.  Nothing to install and nothing to download:
-the compilers for Windows x64 (C, C++, Basic, Pascal, Ada) and for the web (C, C++, Basic, Pascal) are in it.
+the compilers for Windows x64 and for the web (C, C++, Basic, Pascal) are in it.
 Choose the system to build for in the tool bar's platform list.
 
 Other systems (GemX, Linux, FreeBSD, NetBSD, Windows x86 and arm64, Atari TOS): Tools > Options > Compilers
 downloads and installs their compilers into this folder, from AES-X's page on GitHub.
 
-From a command line: sdk\\bin\\aesxcl-cc.cmd, aesxcl-c++.cmd, gxbasic.cmd, gxpascal.cmd, gxada.cmd.
+From a command line: sdk\\bin\\aesxcl-cc.cmd, aesxcl-c++.cmd, gxbasic.cmd, gxpascal.cmd.
 To run a program on another machine: a file targets\\NAME.remote (host = ..., user = ..., key = ..., dir = ...; it
 uses Windows's OpenSSH).
 
@@ -64,19 +64,6 @@ def walk(top, under=''):
             yield '/'.join(x for x in (under, '' if r == '.' else r, f) if x), os.path.join(d, f)
 
 
-def ada_cfg(text):
-    """gxAda's settings with the bundle's own folders: a system's files are targets\\NAME\\sysroot, Windows x86's
-    and arm64's are llvm-mingw's"""
-    text = re.sub(r'D:/claudelocal/sysroots/([\w-]+)', r'${home}/../../targets/\1/sysroot', text)
-    for cpu, name in (('x86_64', 'x64'), ('aarch64', 'arm64'), ('arm', 'arm32'), ('i386', 'x32'), ('riscv32', 'riscv32'), ('riscv64', 'riscv64')):
-        text = re.sub(rf'D:/claudelocal/gemx/sysroot/{cpu}(?![\w])', f'${{home}}/../../targets/gemx-{name}/sysroot', text)
-    text = text.replace('${home}/mingw-llvm/', '${home}/../../llvm/')
-    left = [l for l in text.splitlines() if 'claudelocal' in l and not l.startswith('#')]
-    if left:
-        raise SystemExit(f'a folder of this PC is left in gxAda\'s settings: {left}')
-    return text
-
-
 def left_out(k, pattern=re.compile('|'.join(fnmatch.translate(x) for x in LEFT))):
     at, name = k.rpartition('/')[::2]
     return pattern.match(k) or at == 'targets/web/emsdk/upstream/bin' and name.removesuffix('.exe') not in WEBBIN
@@ -91,7 +78,7 @@ def capsimg(src):
             return f.read()
 
 
-def packages(src, ada, exe):
+def packages(src, exe):
     """{name: (title, needs, {name in the zip: a path, or bytes})}"""
     p = {}
     inis = {f[:-4]: open(f'{HERE}/targets/{f}', encoding='utf-8').read() for f in os.listdir(f'{HERE}/targets') if f.endswith('.ini')}
@@ -108,13 +95,8 @@ def packages(src, ada, exe):
     n['AESBuilder.exe'] = exe
     n['README.txt'] = README.replace('\n', '\r\n').encode('ascii')
     n.update(walk(f'{src}/fonts', 'fonts'))
-    n.update((k, v) for k, v in walk(f'{src}/sdk', 'sdk') if not k.startswith('sdk/ada/'))
+    n.update(walk(f'{src}/sdk', 'sdk'))
     n.update((k, v) for k, v in walk(f'{HERE}/targets', 'targets') if not k.endswith('.remote'))
-    for sub in ('bin', 'libexec', 'lldb', 'lsp', 'mingw', 'aesxcl/ada', 'rts/windows-x64', 'aesxcl/windows-x64'):
-        n.update((k, v) for k, v in walk(f'{ada}/{sub}', f'sdk/ada/{sub}') if not k.endswith(('.old', '.new')))
-    n['sdk/ada/targets/windows-x64.cfg'] = f'{ada}/targets/windows-x64.cfg'
-    # gxAda's command, for this folder's own
-    n['sdk/bin/gxada.cmd'] = b'@"%~dp0..\\ada\\bin\\gxada.exe" %*\r\n'
     p['windows-x64'] = ('AESBuilder for Windows x64', [], n)
     # the other systems
     for name, ini in sorted(inis.items()):
@@ -126,10 +108,6 @@ def packages(src, ada, exe):
         if not f:
             print(f'no files for {name} in {src}')
             continue
-        if os.path.exists(f'{ada}/rts/{name}'):
-            f.update(walk(f'{ada}/rts/{name}', f'sdk/ada/rts/{name}'))
-            f.update(walk(f'{ada}/aesxcl/{name}', f'sdk/ada/aesxcl/{name}'))
-            f[f'sdk/ada/targets/{name}.cfg'] = ada_cfg(open(f'{ada}/targets/{name}.cfg', encoding='utf-8').read()).encode()
         needs = (['llvm-all'] if '${llvmall}' in ini else []) + (['python'] if name in ('web', 'tos-m68k') else [])
         if name == 'tos-m68k':
             f.update(walk(f'{src}/Atari', 'Atari'))
@@ -184,7 +162,6 @@ def make(job):
 if __name__ == '__main__':
     a = argparse.ArgumentParser()
     a.add_argument('--from', dest='src', default='D:/claudelocal/dist/AESBuilder-all')
-    a.add_argument('--ada', default='D:/claudelocal/gxada/sdk')
     a.add_argument('--exe', default=f'{HERE}/out/aesbuilder.exe')
     a.add_argument('--to', default='D:/claudelocal/dist/packages')
     a.add_argument('--version', default=time.strftime('%Y.%m.%d'))
@@ -192,7 +169,7 @@ if __name__ == '__main__':
     a.add_argument('--jobs', type=int, default=6)
     o = a.parse_args()
     os.makedirs(o.to, exist_ok=True)
-    p = packages(o.src.replace('\\', '/'), o.ada.replace('\\', '/'), o.exe)
+    p = packages(o.src.replace('\\', '/'), o.exe)
     names = [n for n in p if not o.only or n in o.only]
     first = [n for n in INSIDE if n in names]
     # (as if AESBuilder had installed them: its window sees when a newer one is there.  One that --only leaves out is the

@@ -10,7 +10,7 @@
  *   msg:I            the messages' line I opened (as a double click does)
  *   state            the state traced: the project, the pages, the file shown, its caret
  *   quit             the main form closed
- *   newproject:DIR|NAME[|c++|basic|pascal|ada]  a new project made there (as File > New Project does) and opened
+ *   newproject:DIR|NAME[|c++|basic|pascal]  a new project made there (as File > New Project does) and opened
  *   waitintel        until clangd has answered (ready, the changes' diagnostics, the requests), 30 s at most
  *   waitstop         until the debugged program stops (or its session ends);  waitend  until the session ends
  *   waitrun          until the program run on a target has ended (its machine's start too), 240 s at most
@@ -244,8 +244,7 @@ static void step_held(void)
             char *lang = strchr(bar + 1, '|');      /* DIR|NAME|c++ */
             if (lang)
                 *lang++ = 0;
-            if (ab_new_project(step + 11, bar + 1, !lang ? 0 : !strcmp(lang, "c++") ? 1 : !strcmp(lang, "basic") ? 2 : !strcmp(lang, "pascal") ? 3 :
-                               !strcmp(lang, "ada") ? 4 : 0))
+            if (ab_new_project(step + 11, bar + 1, !lang ? 0 : !strcmp(lang, "c++") ? 1 : !strcmp(lang, "basic") ? 2 : !strcmp(lang, "pascal") ? 3 : 0))
                 ab_trace("newproject: could not");
         }
     } else if (!strncmp(step, "tool:", 5))

@@ -36,7 +36,7 @@ the web as AES-X's shells arrive (its phases A7 to A10).
 | B10 | AESBuilder on GemX: an app in `/Applications`, its compilers and cross kits in GemX's Developer component, projects in `~/Developer` (see "B10" below); after B9 | AESBuilder on GemX designs, builds, runs and debugs a forms program and cross-builds for every target B9 has |
 | B11 | Basic and Pascal for every target (see "B11" below; AES-X's A11 makes their run times for each) | a Basic and a Pascal project, console and forms, build for every installed target |
 | B13 | AESBuilder on Atari TOS: a GEM program for the TT and Falcon (68020-60, FreeMiNT, XaAES) that builds native TOS programs only (see "B13" below); after B9l | AESBuilder on the Atari designs, builds and runs a TOS program |
-| B15 | Ada on gxAda (AES-X's): projects, forms, every target gxAda has, the debugger, code help (see "B15" below) | an Ada project, console and forms, is designed, built, run and debugged |
+| B15 | Ada: **removed 2026-12-28** (see "B15" below) | no Ada in the program, its tests and its packages |
 | B16 | AESBuilder with its own system's compilers only; the others downloaded and installed by it (see "B16" below) | on a PC with no compiler: a system chosen in Options is installed, and a program in each language is built for it |
 | B14 | Colours, themes and the editor's and shell's font: one colour-scheme format for AESBuilder, GemX's Notepad and console (see "B14" below) | a font and a scheme chosen show in all three without a restart |
 
@@ -617,62 +617,20 @@ AESBUILD.PRG), from the same scheme files.
 - Scintilla 5.6.7 and Lexilla 5.5.4 built with llvm-mingw: `D:\claudelocal\scintilla-llvm\<arch>`.
 - NappBuilder (the IDE this one follows): `C:\Users\panos\ClaudeSpace\NappBuilder`.
 
-## B15: Ada (gxAda's stage 4, asked 2026-12-26)
+## B15: Ada, removed
 
-On gxAda, AES-X's Ada compiler (`lang\doc\gxada.md` there), which has AESXCL's Ada units. File > New > Forms Application - Ada
-makes a project of four files:
-
-- `hello.adb`: the program, `Unit1.Layout.Load; AESXCL.Application.Run (Unit1.Form1);`. A new form adds its own two lines.
-- `Unit1.xfm`: the form.
-- `unit1.ads`: the package `Unit1` (GNAT wants file names in lower case). Between two comment lines it is the IDE's: the
-  form's type with a field for each component, the form, and its handlers' declarations. The rest is the program's.
-- `unit1.adb`: the handlers' bodies, `Button1_Click`. The designer adds a new one before the package's end.
-
-How it works (`src\adaunit.c`):
-
-- **A form is part of the program.** Each build makes a child package, `gen\ada\unit1-layout.ads` and `.adb`: the form's text,
-  and its names bound to the package's components and handlers. No `.xfm` ships with the program, and the compiler checks
-  that every handler exists and has the right parameters.
-- **Names.** Ada refuses some names that a form takes: `Exit` becomes `Exit_Item`, `my__name` becomes `my_name`.
-- **What AESXCL for Ada lacks.** `TCodeEdit` has no Ada type, so it shows but the program does not reach it. `OnDestroy` and
-  `OnStatusChange` are left out of the program with a warning.
-- **Build.** One command, `gxada`, for every target it has a kit for. The project's `cflags` are its options, and C files go
-  with it. A target without a kit says so (`gxAda has no ...`).
-- **Newer events** (2026-12-26). `OnKeyUp`, and a form's `OnActivate` and `OnDeactivate`: in the Object Inspector of Ada
-  projects only (`ada_events`). The other languages' lists do not have them.
-- **Debugger.** lldb-dap as for the others, with gxAda's script for Ada's strings and decimal types. gxAda's `-g` was changed
-  for it. The compiler's own variables are left out, and the stack shows `unit1.work`.
-- **Code help** (2026-12-26). AdaCore's Ada Language Server (its ready Windows build, a separate program under the GPL-3.0),
-  from gxAda's `lsp\` folder: errors as typed, completion, a call's parameters, Find Declaration, and Search > Format Source
-  (Ctrl+D). `intel.c` gives it a GNAT project in `gen\ada` (`code.gpr`, `code.cgpr`, `als.json`) made for the active target.
-  What had to be worked around:
-  - It completes a bare name only inside an expression, not at a statement's start. So AESBuilder asks with the name in
-    brackets behind a dummy call, in a text the editor does not show.
-  - It counts places in UTF-16 units, not in bytes as clangd does.
-  - It looks at a file only when the text is sent, so a file is sent again when its tab comes to the front.
-  - It cannot open a folder with other than English letters in its name. Code help is off there, and the status bar says why.
-  - Names that need a `with` first are left out of the list.
-  - Its very first start took 40 s here, while it read gxAda's sources. Later starts take under a second.
-- **Editor.** Ada's colours are AESXCL's `AX_LANG_ADA` (AES-X, branch `gxada`); with an older AESXCL, Ada is plain text.
-
-Tests: `tests\ada.ps1` (`test.ps1` runs it too).
-
-Not done:
-
-- **AESBuilder on GemX.** gxAda runs on Windows only.
+Added 2026-12-26 on gxAda, AES-X's Ada compiler; removed 2026-12-28, as the user wants no Ada support. The last commit with
+it is 11d90ae. A project of Ada files opens as plain text and is not built.
 
 ## B16: other systems' compilers, downloaded (asked 2026-12-26)
 
 The user: AESBuilder has by default only its own system's compilers, for all languages. In the settings a person downloads
 the cross compilers for any supported system, and AESBuilder installs them. All of them are on AES-X's GitHub.
 
-- **Packages** (`tools\make-packages.py`, from the full bundle and gxAda's folder). `AESBuilder-windows-x64-VERSION.zip` is
-  AESBuilder with C, C++, Basic, Pascal and Ada for Windows x64, and (since 2026-12-28) with C, C++, Basic and Pascal for
-  the web. Every other system is one zip with its files for all its
+- **Packages** (`tools\make-packages.py`, from the full bundle). `AESBuilder-windows-x64-VERSION.zip` is
+  AESBuilder with C, C++, Basic and Pascal for Windows x64 and (since 2026-12-28) for the web. Every other system is one zip with its files for all its
   languages, unpacked over AESBuilder's folder. What several systems share is a package of its own that comes with them:
   `llvm-all` (RISC-V's LLVM) and `python` (the web's and the Atari's). `packages.txt` lists them with sizes and SHA-256.
-- **gxAda** is in `sdk\ada`. Its settings there name the bundle's own folders: `targets\NAME\sysroot`, and `llvm\` for Windows
-  x86 and arm64, so nothing is there twice.
 - **The place**: `github.com/panospodimatas/AES-X/releases/download/kits-1/`. The tag's number is the packages' format, so a
   later AESBuilder with other needs reads another one. `AESB_PACKAGES` names another place (http only for this PC).
 - **`src\packages.c`**: Windows's own `curl.exe` and `tar.exe` do the work, a timer looks after them. A stopped download goes
@@ -691,7 +649,6 @@ the cross compilers for any supported system, and AESBuilder installs them. All 
   shows the web as installed, and says when a newer one is there. Of Emscripten only the programs that `emcc` runs are packed
   (`WEBBIN`): the web package went from 679 MB to 268 MB. Its own Python is not in the Windows zip: `targets\web.ini` gives
   Emscripten the package `python` (`EMSDK_PYTHON`). The web package keeps it, for an AESBuilder whose `web.ini` is older.
-- **Ada in the menu** (2026-12-28): File > New has it only where `gxada` is (`build_has_ada`), so not on GemX and the Atari.
 - **The Atari zip's licences** (2026-12-28): `AESBUILD\licences`, `PARTS.txt` and the texts of what runs or links there
   (`ON_ATARI` in `tools\licences.py`). Its sources are in the release's `sources-atari.tar`.
 
@@ -703,4 +660,3 @@ Not done:
 - **A new version** of the packages: each upload to AES-X's releases needs the user's yes (the first: `kits-1`, 2026-12-27).
 - **Removing** an installed system in AESBuilder.
 - **AESBuilder on GemX**: its kits are still the system's (its Developer component).
-- Ada has no Atari TOS and no web; GemX has a kit for x64 only.

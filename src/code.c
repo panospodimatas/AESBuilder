@@ -14,10 +14,6 @@
 void code_unit_path(const char *xfm, char *out, size_t n)
 {
     snprintf(out, n, "%s", xfm);
-    if (ada_unit(xfm)) {
-        ada_unit_path(xfm, 0, out, n);
-        return;
-    }
     char *dot = strrchr(out, '.');
     if (dot && dot > path_name(out))
         snprintf(dot, n - (size_t)(dot - out),
@@ -33,8 +29,6 @@ int code_new_unit(const char *xfm, const char *form)
         return bas_new_unit(xfm, form);
     if (pas_unit(xfm))
         return pas_new_unit(xfm, form);
-    if (ada_unit(xfm))
-        return ada_new_unit(xfm, form);
     char unit[AB_PATH], base[128];
     code_unit_path(xfm, unit, sizeof(unit));
     struct stat st;

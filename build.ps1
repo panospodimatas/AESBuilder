@@ -1,9 +1,8 @@
 # AESBuilder: built with the AESXCL SDK (AES-X's spike\build.ps1 makes it) and its aesxcl-cc.
-#   .\build.ps1 [-Sdk <the SDK's folder>] [-GxAda <gxAda's folder>] [-Console]
+#   .\build.ps1 [-Sdk <the SDK's folder>] [-Console]
 # Output: out\aesbuilder.exe (and fonts\ beside it). -Console keeps a console window (for printf debugging).
 param(
     [string]$Sdk = 'D:\claudelocal\wt\AES-X\spike\out\sdk',     # a3's (AES-X's worktree)
-    [string]$GxAda = 'D:\claudelocal\gxada\sdk',              # AES-X's gxAda (lang\src\gxada\tools\make-sdk.py)
     [switch]$Console
 )
 $ErrorActionPreference = 'Stop'
@@ -14,7 +13,7 @@ $cc = Join-Path $Sdk 'bin\aesxcl-cc.cmd'
 if (-not (Test-Path $cc)) { throw "no AESXCL SDK at $Sdk (build AES-X's spike\build.ps1 first)" }
 $src = Get-ChildItem "$here\src\*.c" | ForEach-Object { $_.FullName }
 # the SDK's folder AESBuilder was built with (its fallback): a header, as cmd.exe would eat the quotes of a -D
-Set-Content "$out\sdkpath.h" @(('#define AESB_SDK "' + $Sdk.Replace('\', '\\') + '"'), ('#define AESB_GXADA "' + $GxAda.Replace('\', '\\') + '"')) -Encoding ascii
+Set-Content "$out\sdkpath.h" ('#define AESB_SDK "' + $Sdk.Replace('\', '\\') + '"') -Encoding ascii
 $sdkDef = '-include'
 $sdkInc = "$out\sdkpath.h"
 # its icon (src\aesbuilder.ico: the space bee, tools\mkicon.py's) as resource 1, by llvm-mingw's windres

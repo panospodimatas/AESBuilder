@@ -13,7 +13,7 @@ import argparse, functools, glob, hashlib, io, os, re, shutil, subprocess, sys, 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 D = 'D:/claudelocal/'
 DL, GEMX, XSRC = D + 'sysroots/dl/', D + 'gemx/', D + 'sysroots/dl/x11src/'
-AESX, ADA, ALL = D + 'wt/AES-X-gxada', D + 'gxada', D + 'dist/AESBuilder-all'
+AESX, ALL = D + 'wt/AES-X', D + 'dist/AESBuilder-all'
 PLACE = 'https://github.com/panospodimatas/AES-X/releases/tag/kits-1'
 TEXT = re.compile(r'^(copying|copyright|licen[cs]es?|notice|ofl|gpl|lgpl|ftl)([-._0-9].*)?$', re.I)
 SUM = f'{HERE}/tools/sources.tsv'               # group, file, address, sha256 (- until it is fetched)
@@ -89,7 +89,7 @@ def common(*names):
     return out
 
 
-GCC = lambda: files(f'{ADA}/src/gcc/COPYING3', f'{ADA}/src/gcc/COPYING.RUNTIME')
+GCC = lambda: files(f'{HERE}/tools/licences/GCC/COPYING3', f'{HERE}/tools/licences/GCC/COPYING.RUNTIME')
 GCCL = 'GPL-3.0-or-later WITH GCC-exception-3.1'
 
 
@@ -217,18 +217,10 @@ def gemx_kit():
     spdx = {'cairo': 'LGPL-2.1 OR MPL-1.1', 'fribidi': 'LGPL-2.1-or-later', 'e2fsprogs': 'GPL-2.0-only and LGPL-2.0-only', 'util-linux': 'LGPL-2.1-or-later (libblkid)'}
     yield 'GemX', subprocess.run(['git', '-C', D + 'wt/GemX-x28', 'rev-parse', 'HEAD'], capture_output=True, text=True).stdout.strip(), 'GPL-2.0-or-later', files(D + 'wt/GemX-x28/LICENSE'), 'https://github.com/panospodimatas/GemX (that commit)'
     yield 'musl', '1.2', 'MIT', inside(sorted(glob.glob(GEMX + 'dl/musl/*.tar.gz'))[-1]), None
-    yield 'LLVM run times', '23.1.4', 'Apache-2.0 WITH LLVM-exception', files(f'{ADA}/src/llvm/LICENSE.TXT'), None
+    yield 'LLVM run times', '23.1.4', 'Apache-2.0 WITH LLVM-exception', files(f'{HERE}/tools/licences/LLVM/LICENSE.TXT'), None
     for n in sorted(pins()):                    # (headers of GemX's other libraries too: every part's text)
         if os.path.isdir(f'{GEMX}src/pkg/{n}') and folder(f'{GEMX}src/pkg/{n}'):
             yield gemx(n, spdx.get(n, 'its text'), pins()[n][0] if n in spdx else None)
-
-
-def ada():
-    return [("gxAda's compiler: GCC's Ada front end and library", 'GCC 17 20261220', GCCL, GCC(), 'gcc-17-20261220.tar.xz'),
-            ('GNAT-LLVM', "b471f14, with gxAda's changes", 'GPL-3.0-or-later', GCC(), 'gnat-llvm-gxada.tar.gz'),
-            ('LLVM, Clang, LLD', '21.1.8', 'Apache-2.0 WITH LLVM-exception', files(f'{ADA}/src/llvm/LICENSE.TXT'), 'llvm-project-21.1.8.src.tar.xz'),
-            ("GCC's libraries for Windows", '16.1.0', GCCL, GCC(), 'gcc-16.1.0.tar.xz'),
-            ('Ada Language Server', '2027.0.202610121', 'GPL-3.0-or-later', common('GPL-3'), 'als-ada_language_server-2f2cf165.tar.gz')]
 
 
 def mingw(*cpus):
@@ -236,7 +228,6 @@ def mingw(*cpus):
         yield 'mingw-w64 ' + c, '', 'ZPL-2.1 and others in the texts', files(*glob.glob(f'{ALL}/llvm/{c}-w64-mingw32/share/mingw32/COPYING*')), None
 
 
-ADARTS = lambda: [("gxAda's run-time library", 'GCC 17 20261220', GCCL, GCC(), 'gcc-17-20261220.tar.xz')]
 LLVMTEXT = lambda v: [('LLVM, Clang, LLD, LLDB', v, 'Apache-2.0 WITH LLVM-exception', files(f'{ALL}/llvm/LICENSE.TXT'), None)]
 
 
@@ -245,7 +236,7 @@ def parts(name):
     if name not in ('llvm-all', 'python'):
         r += own() + FPC(*['usr/share/gx/pascal'] * (name == 'AESBuilder-Atari'))
     if name == 'windows-x64':
-        r += [*FONTS(), *EDITOR(), *LLVMTEXT('llvm-mingw 20261020'), *mingw('x86_64'), *ada()]
+        r += [*FONTS(), *EDITOR(), *LLVMTEXT('llvm-mingw 20261020'), *mingw('x86_64')]
     elif name in ('windows-x86', 'windows-arm64'):
         r += [*mingw({'windows-x86': 'i686', 'windows-arm64': 'aarch64'}[name]), *LLVMTEXT('llvm-mingw 20261020')]
     elif name == 'llvm-all':
@@ -271,8 +262,6 @@ def parts(name):
         r += [*FONTS(), *freebsd({'x64': 'amd64', 'x32': 'i386', 'arm64': 'aarch64', 'arm32': 'armv7'}[name[8:]])]
     elif name.startswith('netbsd-'):
         r += [*FONTS(), *netbsd({'x64': 'x86_64', 'x32': 'i386', 'arm64': 'aarch64', 'arm32': 'earmv7hf', 'riscv64': 'riscv64', 'riscv32': None}[name[7:]])]
-    if os.path.exists(f'{ADA}/sdk/rts/{name}') and name != 'windows-x64':
-        r += ADARTS()
     return r
 
 
@@ -337,7 +326,7 @@ def fetch(job):
 
 def local(f):
     """a source archive's file on this PC, if it is here"""
-    for p in (f'{D}dist/sources/tos-toolchain/{f}', f'{ADA}/dl/{f}', f'{GEMX}dl/host/{f}', *glob.glob(f'{GEMX}dl/pkg/*/{f}'), f'{GEMX}dl/pkg/{f.split("-")[0]}/v{f.split("-", 1)[-1]}'):
+    for p in (f'{D}dist/sources/tos-toolchain/{f}', f'{GEMX}dl/host/{f}', *glob.glob(f'{GEMX}dl/pkg/*/{f}'), f'{GEMX}dl/pkg/{f.split("-")[0]}/v{f.split("-", 1)[-1]}'):
         if os.path.exists(p):
             return p
 

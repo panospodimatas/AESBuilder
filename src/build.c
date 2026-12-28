@@ -21,9 +21,6 @@
 #ifndef AESB_SDK
 #define AESB_SDK ""
 #endif
-#ifndef AESB_GXADA
-#define AESB_GXADA ""
-#endif
 
 /* a message line that points at a file's line */
 struct where {
@@ -214,17 +211,6 @@ static void beside(void)
     snprintf(dir, sizeof(dir), "%s" AB_SEP "%s", g_dir, g_output);
     *(char *)path_name(dir) = 0;
     dir[strlen(dir) - 1] = 0;               /* (the program's folder) */
-    if (project_is_ada(ab_project)) {       /* (gxada has put its own there: its aesxcl\NAME\run) */
-        static const char *const RUN[] = { "libaesxcl.so", "aesxcl.dll", "fonts" };
-        for (int i = 0; i < 3; i++) {
-            snprintf(file, sizeof(file), "%s" AB_SEP "aesxcl" AB_SEP "%s" AB_SEP "run" AB_SEP "%s", build_gxada(),
-                     g_target->name, RUN[i]);
-            if (exists(file))
-                n += beside_one(file, dir, &k);
-        }
-        ab_trace("build: %d beside the program", n);
-        return;
-    }
     target_get(g_target, "guifiles", files, sizeof(files));
     for (char *p = strtok(files, ";"); p; p = strtok(NULL, ";")) {      /* ("a; b") */
         while (*p == ' ')
@@ -499,8 +485,7 @@ static int gen_forms(char *cmd, size_t *k, size_t cap)
 /* the project's forms as C (their headers too), without building: for clangd */
 int build_gen(void)
 {
-    return ab_project && !project_is_cpp(ab_project) && !project_is_basic(ab_project) && !project_is_pascal(ab_project) &&
-           !project_is_ada(ab_project)
+    return ab_project && !project_is_cpp(ab_project) && !project_is_basic(ab_project) && !project_is_pascal(ab_project)
                ? gen_forms(NULL, NULL, 0) : 0;
 }
 
@@ -634,121 +619,6 @@ static void target_env(const AbTarget *t)
             _putenv_s(s, eq + 1);
         }
     }
-}
-
-/* gxAda (AES-X's Ada: its own compiler, run-time libraries and AESXCL units, for every target it has): GXADA_HOME,
- * else sdk\ada beside AESBuilder (the bundle), else the one AESBuilder was built with */
-const char *build_gxada(void)
-{
-    static char home[AB_PATH];
-    char t[AB_PATH];
-    const char *e = getenv("GXADA_HOME");
-    if (e && *e) {
-        snprintf(home, sizeof(home), "%s", e);
-        return home;
-    }
-    snprintf(home, sizeof(home), "%s" AB_SEP "ada", build_sdk());
-    snprintf(t, sizeof(t), "%s" AB_SEP "bin" AB_SEP "gxada" AB_EXE, home);
-    if (!exists(t))
-        snprintf(home, sizeof(home), "%s", AESB_GXADA);
-    return home;
-}
-
-int build_has_ada(void)
-{
-    char t[AB_PATH];
-    const char *home = build_gxada();
-    snprintf(t, sizeof(t), "%s" AB_SEP "bin" AB_SEP "gxada" AB_EXE, home);
-    return *home && exists(t);
-}
-
-int build_gen_dir(char *out, size_t n)
-{
-    snprintf(out, n, "%s" AB_SEP "gen" AB_SEP "ada", ab_project->dir);
-    mkdirs(out);
-    return exists(out) ? 0 : -1;
-}
-
-/* an Ada project's build, for any target: the forms' Layout packages made in gen\ada (adaunit.c), then gxada on the
- * program (its units are found from it), with the project's options and its C files.  gxada compiles, binds, links and
- * puts AESXCL's library and fonts beside the program */
-static int ada_command(const AbTarget *t, char *cmd, size_t n)
-{
-    char tool[AB_PATH], file[AB_PATH], gen[AB_PATH], v[AB_PATH * 2];
-    const char *home = build_gxada(), *config = ab_debug_config() ? "Debug" : "Release";
-    int native = !strcmp(t->kind, "windows"), bad = 0, forms = 0;
-    snprintf(g_dir, sizeof(g_dir), "%s", ab_project->dir);
-    snprintf(tool, sizeof(tool), "%s" AB_SEP "bin" AB_SEP "gxada" AB_EXE, home);
-    if (!*home || !exists(tool)) {
-        add("No gxAda: set GXADA_HOME to its folder (with bin\\gxada.exe).", NULL, 0, 0, -1);
-        ab_trace("build: no gxAda");
-        return -1;
-    }
-    snprintf(v, sizeof(v), "%s" AB_SEP "targets" AB_SEP "%s.cfg", home, t->name);
-    snprintf(file, sizeof(file), "%s" AB_SEP "rts" AB_SEP "%s", home, t->name);
-    if (!exists(v) || !exists(file)) {
-        snprintf(v, sizeof(v), "gxAda has no %s.", t->title);
-        add(v, NULL, 0, 0, -1);
-        ab_trace("build: gxAda has no %s", t->name);
-        return -1;
-    }
-    if (build_gen_dir(gen, sizeof(gen))) {
-        add("Build failed: the gen folder could not be made", NULL, 0, 0, -1);
-        ab_trace("build: failed, no gen folder");
-        return -1;
-    }
-    for (int i = 0; i < ab_project->nfiles; i++) {
-        project_file(ab_project, i, file, sizeof(file));
-        if (!is_form_file(file))
-            continue;
-        char *log;
-        bad |= ada_layout(file, gen, &log);
-        for (char *save = NULL, *s = log ? strtok_s(log, "\n", &save) : NULL; s; s = strtok_s(NULL, "\n", &save))
-            parse(s);
-        free(log);
-        forms++;
-    }
-    if (bad) {
-        add("Build failed: a form could not be made as Ada", NULL, 0, 0, -1);
-        ab_trace("build: failed, a form");
-        ab_status("Build failed");
-        if (g_first_error >= 0)
-            build_open_message(g_first_error);
-        return -1;
-    }
-    if (forms)
-        ab_trace("forms: %d made as Ada in gen\\ada", forms);
-    if (!ada_main(ab_project, file, sizeof(file))) {
-        add("Nothing to build: the project has no program (an .adb without its .ads).", NULL, 0, 0, -1);
-        ab_trace("build: nothing");
-        return -1;
-    }
-    if (native) {
-        native_output(ab_project->gui);
-    } else {
-        char stem[256];
-        snprintf(stem, sizeof(stem), "%s", ab_project->output);
-        char *dot = strrchr(stem, '.');
-        if (dot && !_stricmp(dot, ".exe"))
-            *dot = 0;
-        snprintf(g_output, sizeof(g_output), "%s" AB_SEP "%s", t->name, config);
-        snprintf(v, sizeof(v), "%s" AB_SEP "%s", ab_project->dir, g_output);
-        mkdirs(v);
-        snprintf(g_output, sizeof(g_output), "%s" AB_SEP "%s" AB_SEP "%s%s", t->name, config, stem,
-                 suffix(t, uses_aesxcl(), v, sizeof(v)));
-    }
-    size_t k = (size_t)snprintf(cmd, n, "\"%s\" -T %s %s%s %s -I \"%s\" -gen \"%s" AB_SEP "%s-%s\" \"%s\"", tool, t->name,
-                                ab_project->cflags, ab_debug_config() ? " -g" : "", ab_project->gui ? "-windows" : "-console",
-                                gen, gen, t->name, config, file);
-    for (int i = 0; i < ab_project->nfiles && k < n; i++) {
-        project_file(ab_project, i, file, sizeof(file));
-        const char *e = strrchr(path_name(file), '.');
-        if (e && !_stricmp(e, ".c"))
-            k += (size_t)snprintf(cmd + k, n - k, " \"%s\"", file);
-    }
-    if (k < n)
-        k += (size_t)snprintf(cmd + k, n - k, " -o \"%s" AB_SEP "%s\"", ab_project->dir, g_output);
-    return k < n ? 0 : -1;
 }
 
 /* B11: a Basic or Pascal program for a target other than Windows 64-bit, in two steps.  First the SDK's gxbasic or
@@ -1071,11 +941,6 @@ static void start(const AbTarget *t, int then_run)
         add("No such target platform.", NULL, 0, 0, -1);
         ab_trace("build: no target");
         return;
-    }
-    if (ab_project && project_is_ada(ab_project)) {
-        if (ada_command(t, cmd, sizeof(cmd)))
-            return;
-        goto start;
     }
     if (strcmp(t->kind, "windows")) {
         if (cross_command(t, cmd, sizeof(cmd)))

@@ -707,7 +707,7 @@ void dlg_packages(void)
     ax_set_border_style(v.form, AX_BSDIALOG);
     ax_set_form_position(v.form, AX_POMAINFORMCENTER);
     AxControl *l = ax_create(AX_LABEL, v.form, "Heading");
-    ax_set_caption(l, "C, C++, Basic, Pascal and Ada, where the system has them:");
+    ax_set_caption(l, "C, C++, Basic and Pascal, where the system has them:");
     ax_set_bounds(l, 16, 14, 448, 20);
     v.list = ax_create(AX_CHECKLISTBOX, v.form, "Systems");
     ax_set_bounds(v.list, 16, 38, 448, 268);

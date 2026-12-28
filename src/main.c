@@ -49,14 +49,7 @@ void ab_status(const char *s)
 static int is_unit(const char *f)
 {
     const char *e = strrchr(path_name(f), '.');
-    return e && (!_stricmp(e, ".c") || !_stricmp(e, ".cpp") || !_stricmp(e, ".frm") || !_stricmp(e, ".pas") ||
-                 !_stricmp(e, ".adb"));
-}
-
-static int is_header(const char *f)        /* a unit's other half: Unit1.h, unit1.ads */
-{
-    const char *e = strrchr(path_name(f), '.');
-    return e && (!_stricmp(e, ".h") || !_stricmp(e, ".ads"));
+    return e && (!_stricmp(e, ".c") || !_stricmp(e, ".cpp") || !_stricmp(e, ".frm") || !_stricmp(e, ".pas"));
 }
 
 static int same_base(const char *a, const char *b)
@@ -123,7 +116,7 @@ static void list_files(void)
     }
     for (int i = 0; i < ab_project->nfiles; i++) {
         const char *f = ab_project->files[i], *e = strrchr(path_name(f), '.');
-        int form = e && (!_stricmp(e, ".xfm") || !_stricmp(e, ".dfm")), header = is_header(f);
+        int form = e && (!_stricmp(e, ".xfm") || !_stricmp(e, ".dfm")), header = e && !_stricmp(e, ".h");
         if (form || header) {               /* under its unit, when the project has it (and the unit a form) */
             int unit = -1;
             for (int k = 0; k < ab_project->nfiles && unit < 0; k++)
@@ -141,7 +134,7 @@ static void list_files(void)
                 for (int k = 0; k < ab_project->nfiles; k++) {
                     const char *x = ab_project->files[k], *xe = strrchr(path_name(x), '.');
                     int xform = xe && (!_stricmp(xe, ".xfm") || !_stricmp(xe, ".dfm"));
-                    if (!xe || !same_base(x, f) || (pass ? !xform : !is_header(x)))
+                    if (!xe || !same_base(x, f) || (pass ? !xform : _stricmp(xe, ".h")))
                         continue;
                     AxNode fn = ax_node_add(Projects, n, x);
                     ax_set_item_image(Projects, fn, xform ? IC_FILE_FORM : IC_FILE_H);
@@ -524,9 +517,8 @@ static const char *start_dir(void)
 int ab_new_project(const char *dir, const char *name, int lang)
 {
     char path[AB_PATH];
-    if (lang >= 1 && lang <= 4) {
-        if ((lang == 1 ? cpp_new_project : lang == 2 ? bas_new_project : lang == 3 ? pas_new_project :
-             ada_new_project)(dir, name, path, sizeof(path)))
+    if (lang >= 1 && lang <= 3) {
+        if ((lang == 1 ? cpp_new_project : lang == 2 ? bas_new_project : pas_new_project)(dir, name, path, sizeof(path)))
             return -1;
     } else {
         AbProject *p = project_create(dir, name);
@@ -610,18 +602,12 @@ static void new_form(void)
     char form[128], unit[AB_PATH];
     snprintf(form, sizeof(form), "%s", path_name(path));
     *strrchr(form, '.') = 0;
-    int cpp = cpp_unit(path), pas = !cpp && pas_unit(path), ada = !cpp && !pas && ada_unit(path);
+    int cpp = cpp_unit(path), pas = !cpp && pas_unit(path);
     code_new_unit(path, form);              /* its unit: Form<n>.c (C++: Form<n>.cpp and .h; Pascal .pas...) */
     code_unit_path(path, unit, sizeof(unit));
     if (ab_project) {
         if (pas)
             pas_add_form_to_main(path, form);
-        if (ada) {
-            char ads[AB_PATH];
-            ada_unit_path(path, 1, ads, sizeof(ads));
-            project_add(ab_project, ads);
-            ada_add_form_to_main(path, form);
-        }
         if (cpp) {
             char h[AB_PATH];
             snprintf(h, sizeof(h), "%.*s.h", (int)(strrchr(unit, '.') - unit), unit);
@@ -732,7 +718,7 @@ static void command_held(const char *n)
     }
     if (!strncmp(n, "NewProject", 10) && strlen(n) <= 16)
         new_project(!strcmp(n, "NewProjectCpp") ? 1 : !strcmp(n, "NewProjectBasic") ? 2 :
-                    !strcmp(n, "NewProjectPascal") ? 3 : !strcmp(n, "NewProjectAda") ? 4 : 0);
+                    !strcmp(n, "NewProjectPascal") ? 3 : 0);
     else if (!strcmp(n, "OpenProject")) {
         char path[AB_PATH];
         if (dlg_pick("Open Project", "*.axproj", start_dir(), path, sizeof(path)))
@@ -799,8 +785,6 @@ static void command_held(const char *n)
         intel_signature();
     else if (!strcmp(n, "FindDeclaration"))
         intel_definition();
-    else if (!strcmp(n, "FormatSource"))
-        intel_format();
     else if (!strcmp(n, "GotoLine")) {
         int line = c ? ax_code_line(c) : 1;
         if (c && dlg_goto(&line))
@@ -861,8 +845,6 @@ static int HandlerName(Designer *dz, const XfmObj *o, const char *event, char *o
 {
     if (bas_unit(designer_path(dz)))
         return bas_handler_name(o, event, out, n);
-    if (ada_unit(designer_path(dz)))
-        return ada_handler_name(o, event, out, n);
     return pas_unit(designer_path(dz)) && pas_handler_name(o, event, out, n);
 }
 
@@ -874,8 +856,6 @@ static void HandlerNamed(Designer *dz, const char *event, const char *handler)
         bas_add_handler(designer_path(dz), designer_root(dz), event, handler);
     else if (pas_unit(designer_path(dz)))
         pas_add_handler(designer_path(dz), designer_root(dz), event, handler);
-    else if (ada_unit(designer_path(dz)))
-        ada_add_handler(designer_path(dz), designer_root(dz), event, handler);
     else
         code_add_handler(designer_path(dz), designer_root(dz)->name, event, handler);
 }
@@ -916,8 +896,6 @@ static void menus(void)
     ax_set_image_index(item(s, "NewProjectCpp", "Forms Application - C&++...", NULL), IC_PROJECT);
     ax_set_image_index(item(s, "NewProjectPascal", "Forms Application - &Pascal...", NULL), IC_PROJECT);
     ax_set_image_index(item(s, "NewProjectBasic", "Forms Application - &Basic...", NULL), IC_PROJECT);
-    if (build_has_ada())                    /* (GemX and the Atari have no gxAda) */
-        ax_set_image_index(item(s, "NewProjectAda", "Forms Application - &Ada...", NULL), IC_PROJECT);
     ax_set_image_index(item(s, "NewForm", "F&orm...", NULL), IC_NEWFORM);
     ax_set_image_index(item(s, "NewFile", "&Unit...", "Ctrl+N"), IC_NEW);
     ax_set_image_index(item(m, "Open", "&Open...", "Ctrl+O"), IC_OPEN);
@@ -950,7 +928,6 @@ static void menus(void)
     item(m, "Sep8", "-", NULL);
     item(m, "Complete", "Code &Completion", "Ctrl+Space");
     item(m, "Parameters", "Code &Parameters", "Shift+Ctrl+Space");
-    item(m, "FormatSource", "F&ormat Source", "Ctrl+D");
     m = menu(MainMenu1, "ViewMenu", "&View");
     item(m, "ViewInspector", "&Object Inspector", "F11");
     item(m, "ViewStructure", "&Structure", "Shift+Alt+F11");

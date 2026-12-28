@@ -8,7 +8,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <ctype.h>
 #include <sys/stat.h>
 #include "ab.h"
 #include "dap.h"
@@ -262,18 +261,6 @@ void debug_reset(void)
     }
 }
 
-/* a variable of the Ada compiler's own, not of the program: its names have capitals (AREC2F, S18b), the program's are in
- * lower case; a String's length is NAME__length0 */
-static int ada_own(const char *name)
-{
-    if (strstr(name, "__length"))
-        return 1;
-    for (; *name; name++)
-        if (isupper((unsigned char)*name))
-            return 1;
-    return 0;
-}
-
 /* the variables come: under node (-1: the Local Variables' top) */
 static void add_vars(const Json *body, AxNode parent)
 {
@@ -284,8 +271,6 @@ static void add_vars(const Json *body, AxNode parent)
         const char *name = json_str(json_get(v, "name")), *value = json_str(json_get(v, "value"));
         const char *type = json_str(json_get(v, "type"));
         char t[400];
-        if (parent < 0 && name && project_is_ada(ab_project) && ada_own(name))
-            continue;
         snprintf(t, sizeof(t), "%s = %s%s%s%s", name ? name : "?", value ? value : "", type ? "   (" : "",
                  type ? type : "", type ? ")" : "");
         AxNode n = ax_node_add(Locals, parent, t);
@@ -294,7 +279,7 @@ static void add_vars(const Json *body, AxNode parent)
         if (ref > 0)
             ax_node_add(Locals, n, "...");  /* (its members, asked for when it opens) */
         if (strlen(trace) + strlen(t) + 4 < sizeof(trace))
-            snprintf(trace + strlen(trace), sizeof(trace) - strlen(trace), "%s%s = %s", trace[0] ? ", " : "",
+            snprintf(trace + strlen(trace), sizeof(trace) - strlen(trace), "%s%s = %s", i ? ", " : "",
                      name ? name : "?", value ? value : "");
     }
     ab_trace(parent < 0 ? "locals: %s" : "members: %s", trace);
@@ -357,17 +342,7 @@ static void on_stack(const Json *body)
         const Json *f = json_at(frames, i);
         const char *name = json_str(json_get(f, "name")), *path = json_str(json_path(f, "source.path"));
         int line = (int)json_num(json_get(f, "line"), 0);
-        char t[AB_PATH + 128], dotted[128];
-        if (name && project_is_ada(ab_project)) {   /* unit1__button1_click: unit1.button1_click */
-            size_t k = 0;
-            for (const char *c = name; *c && k + 1 < sizeof(dotted); c++) {
-                int two = c[0] == '_' && c[1] == '_' && k;
-                dotted[k++] = two ? '.' : *c;
-                c += two;
-            }
-            dotted[k] = 0;
-            name = dotted;
-        }
+        char t[AB_PATH + 128];
         if (path)
             snprintf(t, sizeof(t), "%s (%s:%d)", name ? name : "?", path_name(path), line);
         else
@@ -588,20 +563,6 @@ void debug_launch(const char *exe, const char *dir)
     jb_str(&b, exe);
     jb_add(&b, ",\"cwd\":");
     jb_str(&b, dir);
-    if (project_is_ada(ab_project)) {       /* gxAda's script: an Unbounded_String's text, an access String's */
-        char script[AB_PATH], line[AB_PATH + 40];
-        struct stat st;
-        snprintf(script, sizeof(script), "%s/lldb/gxada_lldb.py", build_gxada());
-        for (char *c = script; *c; c++)
-            if (*c == '\\')
-                *c = '/';
-        if (!stat(script, &st)) {
-            snprintf(line, sizeof(line), "command script import \"%s\"", script);
-            jb_add(&b, ",\"initCommands\":[");
-            jb_str(&b, line);
-            jb_add(&b, "]");
-        }
-    }
     jb_add(&b, ",\"stopOnEntry\":false}");
     dap_request(g_dap, "launch", b.s);
     jb_free(&b);

@@ -35,10 +35,6 @@ check() {                               # check NAME CONDITION...
     if "$@"; then echo "PASS $name"; passed=$((passed + 1)); else echo "FAIL $name"; failed=$((failed + 1)); fi
 }
 
-# File > New: no Ada where there is no gxAda
-if [ -n "$GXADA_HOME" ] && [ -x "$GXADA_HOME/bin/gxada" ]; then ada='is there'; else ada='is not there'; fi
-case_ ada-menu 'menu:NewProjectAda;menu:NewProjectPascal;quit' "menu: NewProjectAda $ada" 'menu: NewProjectPascal is there' 'ended'
-
 # a new C project (a forms program), built with the system's aesxcl-cc
 case_ new-project "newproject:$t/p1|Hello;state;cmd:Build;waitbuild;quit" \
     'project: Hello, 3 files' 'forms: 1 made as C in gen' 'build: started Hello' 'build: ok, 0 warnings' 'ended'

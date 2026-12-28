@@ -4,7 +4,7 @@
 #       [-Systems <names>] [-Port <n>]
 # -All: every system in the list, a program in each language built for each (some 10 GB on the disk);
 # -Systems: only these (several at the same time, each with its own -Work and -Port)
-param([string]$Packages = 'D:\claudelocal\dist\packages', [string]$Work = 'D:\claudelocal\gxada\w\pk', [string]$Only = '', [switch]$All,
+param([string]$Packages = 'D:\claudelocal\dist\packages', [string]$Work = 'D:\claudelocal\ab-pk', [string]$Only = '', [switch]$All,
     [string[]]$Systems = @(), [int]$Port = 8931)
 $ErrorActionPreference = 'Continue'
 $root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
@@ -21,13 +21,13 @@ $zip = @(Get-ChildItem "$Packages\AESBuilder-windows-x64-*.zip" | Sort-Object La
 $py = @(& py -c 'import sys; print(sys.executable)')[0]
 $server = Start-Process $py "`"$root\tests\packages-server.py`" `"$Packages`" $Port" -PassThru -WindowStyle Hidden -RedirectStandardOutput "$Work\server.log"
 $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
-foreach ($v in 'AESXCL_SDK', 'AESXCL_LLVM', 'GXADA_HOME', 'AESB_TARGETS', 'AESB_LLVMALL') { Remove-Item "Env:$v" -ErrorAction SilentlyContinue }
+foreach ($v in 'AESXCL_SDK', 'AESXCL_LLVM', 'AESB_TARGETS', 'AESB_LLVMALL') { Remove-Item "Env:$v" -ErrorAction SilentlyContinue }
 $env:AESB_SETTINGS = "$Work\AESBUILD.INF"
 function Case($name, $script, $expect, $url = "http://127.0.0.1:$Port/", $inject = '', $ms = 110000) {
     if ($Only -and $name -notmatch $Only) { return }
     Invoke-Case $name $script $expect $inject @() $ms @{ AESB_PACKAGES = $url }
 }
-$langs = [ordered]@{ c = ''; cpp = '|c++'; basic = '|basic'; pascal = '|pascal'; ada = '|ada' }
+$langs = [ordered]@{ c = ''; cpp = '|c++'; basic = '|basic'; pascal = '|pascal' }
 function Build-All($sys, $which) {              # a new project in each language, built for a system (at the same time)
     $run = @()
     foreach ($l in $which) {
@@ -42,7 +42,7 @@ function Build-All($sys, $which) {              # a new project in each language
         else { Write-Host "FAIL $sys-$($r[0])"; $out | Select-Object -Last 6 | ForEach-Object { "   $_" }; $script:failed++ }
     }
 }
-$all5 = 'c', 'cpp', 'basic', 'pascal', 'ada'; $web4 = 'c', 'cpp', 'basic', 'pascal'
+$all4 = 'c', 'cpp', 'basic', 'pascal'
 function Test-Licences($sys) {                  # each part of an installed package has its licence's text
     $f = "$home1\licences\$sys\PARTS.txt"; $n = 0; $miss = @()
     if (Test-Path $f) { foreach ($m in [regex]::Matches([IO.File]::ReadAllText($f), '(?m)^    texts:   (.+?)\r?$')) { $n++
@@ -54,8 +54,8 @@ try {
     if ($Systems.Count) { $All = $true; $Only = 'install-' }
     # AESBuilder's own system and the web: every language, nothing downloaded; nothing else is there
     if (-not $Only -or 'native' -match $Only) {
-        Build-All 'windows-x64' $all5
-        foreach ($x in $web4) { Build-All 'web' @($x) }                         # (Emscripten: one build at a time)
+        Build-All 'windows-x64' $all4
+        foreach ($x in $all4) { Build-All 'web' @($x) }                         # (Emscripten: one build at a time)
         foreach ($x in 'windows-x64', 'web', 'python') { Test-Licences $x }
         if ((Test-Path "$home1\targets\.download") -or (Select-String -Path "$Work\server.log" -Pattern '\.zip' -Quiet)) {
             Write-Host 'FAIL native-no-download'; $failed++ } else { Write-Host 'PASS native-no-download' }
@@ -73,7 +73,7 @@ try {
     if (-not $Only -or 'packages-install' -match $Only) {
         if (@(Get-Content "$Work\server.log" | Where-Object { $_ -match '/linux-x64.* bytes=[1-9]\d*- 206' }).Count) { Write-Host 'PASS packages-resume' } else { Write-Host 'FAIL packages-resume'; $failed++ }
         if (@(Get-ChildItem "$home1\targets\.download" -Filter *.zip).Count) { Write-Host 'FAIL packages-clean'; $failed++ } else { Write-Host 'PASS packages-clean' }
-        Build-All 'linux-x64' $all5; Test-Licences 'linux-x64'
+        Build-All 'linux-x64' $all4; Test-Licences 'linux-x64'
     }
     # half unpacked (AESBuilder ended meanwhile): not installed, until it is installed again
     Set-Content "$home1\targets\linux-x64.part" ''
@@ -86,8 +86,8 @@ try {
             # (the web is in AESBuilder's zip: taken out, as in an AESBuilder of before that)
             if ($n -eq 'web') { Remove-Item "$home1\targets\web", "$home1\targets\web.pkg", "$home1\python", "$home1\targets\python.pkg" -Recurse -Force }
             Case "install-$n" "packages:list;waitpackages;packages:$n;waitpackages;platform:$n;quit" @('packages: 1 system installed.', "platform: $n", 'ended') -ms 300000
-            $l = if ($n -eq 'web') { $web4 } elseif ($n -eq 'tos-m68k') { 'c', 'basic', 'pascal' }
-                 elseif ($n -like 'windows-*') { 'c', 'cpp', 'ada' } else { $all5 }
+            $l = if ($n -eq 'tos-m68k') { 'c', 'basic', 'pascal' }
+                 elseif ($n -like 'windows-*') { 'c', 'cpp' } else { $all4 }
             if ($n -eq 'web') { foreach ($x in $l) { Build-All $n @($x) } }     # (Emscripten: one build at a time)
             else { Build-All $n $l }
             Test-Licences $n
