@@ -572,6 +572,22 @@ if (Test-Path "$tg\tos-m68k\m68k-mint\bin\m68k-atari-mintelf-gcc.exe") {
                 'build: started tos-m68k\Debug\Hello.PRG', 'build: ok, 0 warnings', 'ended') -timeout 300000
             $e = Get-Prg "$t\$($k[0])\tos-m68k\Debug\Hello.PRG"; if ($e -eq 'prg') { Write-Host "PASS $($k[0])-prg" } else { Write-Host "FAIL $($k[0])-prg: $e"; $failed++ }
         }
+        # a Release build's C (-O1) of two long procedures with On Error: GCC's jump tables end at 32 KB of code, so
+        # gxflags has -fno-jump-tables ("`switch'-statement too large" without it)
+        $l = "$t\tos-long"; Remove-Item $l -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory $l | Out-Null
+        $b = 'Attribute VB_Name = "Module1"', 'Sub Main()', '    Long1', 'End Sub'
+        foreach ($n in 1, 2) { $b += "Sub Long$n()", '    Dim a As Long, s As String', '    On Error Resume Next'
+            $b += 0..249 | ForEach-Object { "    a = a + ${_}: s = `"n`" & CStr(a)" }; $b += 'End Sub' }
+        Set-Content "$l\Module1.bas" $b -Encoding ascii
+        $sdk = if ($env:AESXCL_SDK) { $env:AESXCL_SDK } else { "$out\sdk" }
+        $kit = "$tg\tos-m68k"; $fl = @((Select-String -Path "$tg\tos-m68k.ini" -Pattern '^gxflags = (.*)').Matches[0].Groups[1].Value -split ' ' | Where-Object { $_ -like '-f*' })
+        & "$sdk\bin\gxbasic.exe" -o $l -T tos-m68k "$l\Module1.bas" > "$l\gx.out" 2>&1
+        & "$kit\m68k-mint\bin\m68k-atari-mintelf-gcc.exe" -m68020-60 -std=gnu11 -O1 -fwrapv -ffp-contract=off -w -D_GNU_SOURCE -D__NO_MATH_INLINES $fl -include gxtls.h "-I$kit\include" "-I$kit\include\aesxcl" "-I$kit\include\gxcompat" "-I$l" -c "$l\Module1.c" -o "$l\Module1.o" > "$l\cc.out" 2>&1
+        if ($LASTEXITCODE -eq 0 -and (Test-Path "$l\Module1.o")) { Write-Host 'PASS tos-long-release' } else { Write-Host 'FAIL tos-long-release'; Get-Content "$l\cc.out" -TotalCount 3; $failed++ }
+        # (the Atari's own gxbasic and gxpascal, tos\native.py's, compile with the same)
+        foreach ($w in 'gxbasic', 'gxpascal') { $f = "$kit\native\usr\bin\$w"
+            if (Test-Path $f) { $c = [IO.File]::ReadAllText($f); $miss = @($fl | Where-Object { -not $c.Contains($_) })
+                if ($miss.Count) { Write-Host "FAIL tos-native-flags-${w}: no $miss"; $failed++ } else { Write-Host "PASS tos-native-flags-$w" } } }
     } else {
         Invoke-Case 'tos-basic' "newproject:$t\tos-bas|Hello|basic;platform:tos-m68k;cmd:Build;quit" @('build: no gx run time for tos-m68k', 'ended')
     }

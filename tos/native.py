@@ -63,7 +63,16 @@ exec "$U/bin/gcc" -m68020-60 -B"$U/lib/" -idirafter "$U/include" -I"$U/include/a
 # (all the way down) byte for byte with an object -- the last build's (the same flags, the same /usr: cache/STAMP) and
 # /usr/share/gx/cache/<language>/<O1 or g>/*/'s, the seeds (make's, on Windows: the same C, the same GCC 13.5, the
 # Release flags -O1 and Debug's -g -O0: AESBuilder's Debug, its default, passes -g)
+# The flags GCC needs for their C (gxflags' -f ones), read from the target's file: Windows's and the Atari's are the same.
+def gx_flags():
+    with open(os.path.join(ROOT, 'targets', 'tos-m68k.ini'), encoding='utf-8') as f:
+        line = [x for x in f if x.startswith('gxflags')][0]
+    return [x for x in line.split() if x.startswith('-f')]
+
+
+GX_FLAGS = gx_flags()
 GX_CFLAGS = r'''cflags=(-m68020-60 -B"$U/lib/" -idirafter "$U/include" -std=gnu11 $opt -fwrapv -ffp-contract=off -w -D_GNU_SOURCE -D__NO_MATH_INLINES -include gxtls.h
+        ''' + ' '.join(GX_FLAGS) + r'''
         -I$G/include -I$G/include/aesxcl -I$G/include/gxcompat)
 '''
 GX_ARGS = r'''U=$(cd "${0%/*}/.." && pwd)        # (the usr folder this script is in: /usr, or the zip's)
@@ -163,7 +172,7 @@ GXPASCAL = ('#!/bin/bash\n# gxpascal (AESBuilder on TOS, B13e): a gxPascal progr
 SEED_PASCAL = ('-I', '{P}/rtl', '-F', '{P}/fpc/objects', '-F', '{P}/fpc/fv', '-I', '{P}/fpc/rtl-console')
 SEED_CFLAGS = ('-m68020-60', '-std=gnu11', '-fwrapv', '-ffp-contract=off', '-w', '-D_GNU_SOURCE',
                '-D__NO_MATH_INLINES', '-include', 'gxtls.h', '-I{G}/include', '-I{G}/include/aesxcl',
-               '-I{G}/include/gxcompat')
+               '-I{G}/include/gxcompat', *GX_FLAGS)
 
 DROP_BIN = ('c++', 'g++', TRIPLE + '-c++', TRIPLE + '-g++', 'lto-dump', 'gcov', 'gcov-dump', 'gcov-tool')
 DROP_LIBEXEC = ('cc1plus', 'lto1', 'g++-mapper-server', 'plugin', 'install-tools')
@@ -200,7 +209,7 @@ def seed(a, usr):
     g = os.path.join(usr, 'share', 'gx')
     P, G = os.path.join(g, 'pascal').replace('\\', '/'), g.replace('\\', '/')
     cache = os.path.join(g, 'cache')
-    h = hashlib.md5()
+    h = hashlib.md5((GXBASIC + GXPASCAL).encode())     # (the flags too: no older object is kept with others)
     for d in ('lib', 'native', 'include'):
         for r, ds, fs in os.walk(os.path.join(a.kit, d)):
             ds.sort()
