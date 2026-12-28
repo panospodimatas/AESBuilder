@@ -21,6 +21,7 @@
  *   dz:dbl           a double click on the selection;  dz:key:SCAN[,SHIFT]  a key (hex scan code)
  *   sel:NAME         a component chosen;  prop:NAME=VALUE  the Inspector: a property, a value typed
  *   insp:NAME        the Inspector's line traced;  obj:NAME  a component's place traced;  xfm  the text traced
+ *   leftpane:W       the left panes W wide, as their splitter makes them;  insptabs  whether both the Inspector's tabs show
  *   selected         the selection traced;  live:NAME  its control on the surface: place, size, shown, parent
  * a step's own ';' is written "\;"
  * SPDX-License-Identifier: GPL-2.0-or-later
@@ -160,7 +161,12 @@ static void step_held(void)
                      ax_height(k), ax_visible(k), ax_parent(k) ? ax_name(ax_parent(k)) : "-");
         else
             ab_trace("ctl: no %s", step + 4);
-    } else if (!strncmp(step, "target:", 7)) {       /* target:NAME:KEY -- a target's value (its .ini's, a .remote's over it) */
+    } else if (!strncmp(step, "leftpane:", 9)) {
+        ax_set_width(ax_find(ab_form, "LeftPanel"), atoi(step + 9));
+        inspector_width(atoi(step + 9));
+    } else if (!strcmp(step, "insptabs"))
+        inspector_trace_tabs();
+    else if (!strncmp(step, "target:", 7)) {       /* target:NAME:KEY -- a target's value (its .ini's, a .remote's over it) */
         char name[64], v[1024];
         const char *k = strchr(step + 7, ':');
         snprintf(name, sizeof(name), "%.*s", k ? (int)(k - step - 7) : 0, step + 7);

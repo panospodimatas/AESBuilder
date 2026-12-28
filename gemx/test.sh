@@ -45,6 +45,11 @@ check new-project-elf sh -c "head -c 4 '$t/p1/Hello' | grep -q ELF"
 ( cd "$t/p1" && timeout 4 "$gem" /X ./Hello > "$t/hello.out" 2>&1 ); code=$?
 check hello-runs test "$code" = 124
 
+# the Object Inspector's two tabs whole on the screen's own width, and narrow as an Atari's
+case_ inspector-tabs "wait:1000;insptabs;leftpane:190;wait:500;insptabs;quit" \
+    '~inspector tabs: both shown' 'inspector tabs: both shown, the search narrower' 'ended'
+check inspector-tabs-whole sh -c "! grep -q 'cut off' '$t/inspector-tabs.out'"
+
 # the designer: drops, a property, a panel's child, saved
 printf "object Form1: TForm1\r\n  Left = 0\r\n  Top = 0\r\n  Caption = 'Form1'\r\n  ClientHeight = 240\r\n  ClientWidth = 360\r\nend\r\n" > "$t/Form1.xfm"
 case_ designer "open:$t/Form1.xfm;tool:TButton;dz:click:100,100;sel:Button1;prop:Caption=&OK;insp:Caption;tool:TPanel;dz:click:200,20;tool:TCheckBox;dz:click:210,30;obj:CheckBox1;cmd:Save;quit" \

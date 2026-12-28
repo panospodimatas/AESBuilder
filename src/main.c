@@ -1026,6 +1026,13 @@ static void CloseQuery(AxControl *s, int *can, void *d)
     ab_trace("close query: %d", *can);
 }
 
+/* the left panes' splitter moved */
+static void LeftMoved(AxControl *s, void *d)
+{
+    (void)s, (void)d;
+    inspector_width(ax_width(LeftPanel));
+}
+
 /* a screen smaller than the 1200 pixels the form asks for (an Atari's 640 x 480): the side panes narrower, in step, so
  * the editor keeps the most of it -- once, when the form is first shown at the size the AES gave it */
 static void MainShow(AxControl *s, void *d)
@@ -1035,10 +1042,13 @@ static void MainShow(AxControl *s, void *d)
     int cw = ax_client_width(s);
     if (done++ || cw <= 0 || cw >= 1200)
         return;
-    int w = cw * 290 / 1200, left = w < 190 ? 190 : w;  /* (the Inspector's tabs and its search want 190) */
+    int w = cw * 290 / 1200, left = w < 190 ? 190 : w, least = inspector_least_width();
+    if (left < least)                       /* (the Inspector's tabs in an Atari's wider letters) */
+        left = least;
     if (w < 140)
         w = 140;
     ax_set_width(LeftPanel, left);
+    inspector_width(left);
     ax_set_width(RightPanel, w);
     ab_trace("layout: %d wide, the side panes %d and %d", cw, left, w);
 }
@@ -1120,6 +1130,7 @@ int main(int argc, char **argv)
     AxControl *sp = ax_create(AX_SPLITTER, ab_form, "LeftSplitter");
     ax_set_bounds(sp, 290, 0, 5, 100);
     ax_set_align(sp, AX_ALLEFT);
+    ax_on_moved(sp, LeftMoved, NULL);
     RightPanel = ax_create(AX_PANEL, ab_form, "RightPanel");
     ax_set_bounds(RightPanel, 10000, 0, 290, 100);
     ax_set_align(RightPanel, AX_ALRIGHT);

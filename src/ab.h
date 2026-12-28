@@ -163,10 +163,13 @@ int panes_inspect(const char *prop, const char *value);     /* (tests) the Inspe
 int panes_palette(const char *cls, int dbl);                /* (tests) the Palette clicked, or double clicked */
 const char *panes_inspector_line(const char *prop);
 void inspector_init(AxControl *client);    /* inspector.c: the Object Inspector */
-void search_glyph(AxControl *parent, const char *name);
+AxControl *search_glyph(AxControl *parent, const char *name);
 void inspector_show(struct Designer *dz, int what);
 int inspector_set(const char *prop, const char *value);
 const char *inspector_line(const char *prop);
+int inspector_least_width(void);            /* the least that shows both its tabs whole */
+void inspector_width(int width);            /* the Inspector's width has changed */
+void inspector_trace_tabs(void);            /* (tests) */
 
 /* editor.c: a form's page */
 struct Designer *editor_designer(void);     /* the shown page's form designer; NULL none */

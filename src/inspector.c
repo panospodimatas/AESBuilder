@@ -19,7 +19,7 @@ struct row {
     int is_name, event;
 };
 
-static AxControl *Instance, *Tabs, *Find, *Grid, *Scroll, *GridPanel, *EdText, *EdList, *EdMore, *Status;
+static AxControl *Instance, *Tabs, *Find, *Grid, *Scroll, *GridPanel, *EdText, *EdList, *EdMore, *Status, *FindIcon;
 static Designer *g_dz;
 static struct row R[160];
 static int nr, g_sel = -1, g_top, g_div = 120, g_drag, g_filling;
@@ -500,7 +500,7 @@ static void FindChange(AxControl *s, void *d)
 }
 
 /* a magnifier at the right of a search box's row (the box made after it, also aligned right: left of it) */
-void search_glyph(AxControl *parent, const char *name)
+AxControl *search_glyph(AxControl *parent, const char *name)
 {
     AxControl *img = ax_create(AX_IMAGE, parent, name);
     ax_set_bounds(img, 10000, 0, 20, 22);
@@ -509,6 +509,48 @@ void search_glyph(AxControl *parent, const char *name)
     icon_pixels(IC_SEARCH, px);
     ax_set_picture_rgba(img, px, 16, 16);
     ax_set_center(img, 1);
+    return img;
+}
+
+/* the width both tabs want (AESXCL's: a tab is its text and 16 pixels, 40 at least, the first at 2; and a few to
+ * spare, the chosen one standing out) */
+static int tabs_want(void)
+{
+    static const char *const tab[] = { "Properties", "Events" };
+    int w = 2 + 6;
+    for (int i = 0; i < 2; i++) {
+        int t = ax_canvas_text_width(tab[i]) + 16;
+        w += t < 40 ? 40 : t;
+    }
+    return w;
+}
+
+enum { FIND_LEAST = 36 };                   /* the search box, at its narrowest */
+
+/* the least width that shows both tabs whole, the search box at its narrowest beside them */
+int inspector_least_width(void)
+{
+    return tabs_want() + FIND_LEAST;
+}
+
+/* the Inspector is width wide now (main.c tells: a narrow screen, or the splitter moved; AESXCL has OnResize for
+ * forms only): the search box as wide as the tabs leave it, 108 at most; no room for a useful one: its magnifier
+ * goes too */
+void inspector_width(int width)
+{
+    int room = width - tabs_want(), icon = room >= 20 + FIND_LEAST, w = room - (icon ? 20 : 0);
+    w = w > 108 ? 108 : w < FIND_LEAST ? FIND_LEAST : w;
+    if (ax_visible(FindIcon) != icon)
+        ax_set_visible(FindIcon, icon);
+    if (ax_width(Find) != w)
+        ax_set_width(Find, w);
+}
+
+/* for the tests: whether the tabs' row shows both tabs whole */
+void inspector_trace_tabs(void)
+{
+    ab_trace("inspector tabs: %s, the search %s", ax_width(Tabs) >= tabs_want() ? "both shown" : "cut off",
+             ax_width(Find) == 108 ? "full" : "narrower");
 }
 
 void inspector_init(AxControl *client)
@@ -522,7 +564,7 @@ void inspector_init(AxControl *client)
     ax_set_bounds(bar, 0, 30, ax_width(client), 26);
     ax_set_align(bar, AX_ALTOP);
     ax_set_bevel_outer(bar, AX_BVNONE);
-    search_glyph(bar, "InspFindIcon");
+    FindIcon = search_glyph(bar, "InspFindIcon");
     Find = ax_create(AX_EDIT, bar, "InspFind");
     ax_set_bounds(Find, ax_width(client) - 130, 2, 108, 22);
     ax_set_align(Find, AX_ALRIGHT);

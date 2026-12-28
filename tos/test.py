@@ -68,9 +68,9 @@ def forms():
 # name, script, the lines its trace must have (~: a part of a line; file:NAME=TEXT a line of D:\\OUT\\NAME), the folders put on D: beside it, and what AES-X's
 # injector plays (AESW_INJECT: dlg:N answers an alert)
 CASES = [
-    ('start', 'menu:NewProjectPascal;wait:30000;quit',
+    ('start', 'menu:NewProjectPascal;wait:5000;insptabs;wait:25000;quit',
      ['menu: NewProjectPascal is there', 'ready: build SDK /usr, llvm ', '~targets: /System/share/aesxcl/targets, remotes /',
-      '~layout: ', 'close query: 1', 'ended'], {}),
+      '~layout: ', '~inspector tabs: both shown', 'close query: 1', 'ended'], {}),
     ('designer', 'open:/d/f1/Form1.xfm;tool:TButton;dz:click:100,100;tool:TPanel;dz:click:200,20;tool:TCheckBox;'
                  'dz:click:210,30;obj:CheckBox1;sel:Button1;prop:Caption=&OK;insp:Caption;prop:Name=1bad;state;'
                  'cmd:SaveAll;wait:30000;quit',

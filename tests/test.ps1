@@ -192,6 +192,21 @@ Invoke-Case 'ui' ("newproject:$t\p11|Hello;open:$t\p11\Form1.xfm;state;cmd:Toggl
 $f = Get-Content "$t\p11\Form1.xfm" -Raw
 if ($f.Contains('Visible = False') -and -not $f.Contains('Default = True')) { Write-Host 'PASS ui-file' } else { Write-Host 'FAIL ui-file'; $failed++ }
 
+# the Inspector's two tabs whole at every width: the search box gives way (1024 x 768: 247 wide; an Atari's 640: 190)
+Invoke-Case 'inspector-tabs' ("insptabs;leftpane:247;wait:200;insptabs;ctl:InspFindIcon;leftpane:190;wait:200;insptabs;" +
+    "leftpane:290;wait:200;insptabs;ctl:InspFind;quit") @(
+    'inspector tabs: both shown, the search full', 'inspector tabs: both shown, the search narrower',
+    '~ctl: InspFind at ', 'ended')
+$cut = @(Get-Content "$t\inspector-tabs.out" | Where-Object { $_ -like 'inspector tabs: *' })
+if ($cut.Count -eq 4 -and -not ($cut -like '*cut off*') -and $cut[3] -like '*full') { Write-Host 'PASS inspector-tabs-widths' }
+else { Write-Host 'FAIL inspector-tabs-widths'; $cut | Write-Host; $failed++ }
+
+# the same with the splitter dragged by the mouse: 90 pixels to the left, then back
+Invoke-Case 'inspector-tabs-drag' "wait:3000;insptabs;ctl:LeftPanel;wait:3500;insptabs;ctl:LeftPanel;quit" @(
+    'inspector tabs: both shown, the search narrower', '~ctl: LeftPanel at 0,', '~size 200x', 'inspector tabs: both shown, the search full',
+    '~size 290x', 'ended') ('wait:1500;downw:292,300;wait:200;movew:240,300;wait:200;movew:202,300;wait:200;upw:202,300;' +
+    'wait:2500;downw:202,300;wait:200;movew:250,300;wait:200;movew:292,300;wait:200;upw:292,300')
+
 # ---- B6: the debugger (lldb-dap) ----
 function New-Twice($dir)
 {
