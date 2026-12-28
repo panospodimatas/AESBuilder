@@ -579,7 +579,7 @@ if (Test-Path "$tg\tos-m68k\m68k-mint\bin\m68k-atari-mintelf-gcc.exe") {
         foreach ($n in 1, 2) { $b += "Sub Long$n()", '    Dim a As Long, s As String', '    On Error Resume Next'
             $b += 0..249 | ForEach-Object { "    a = a + ${_}: s = `"n`" & CStr(a)" }; $b += 'End Sub' }
         Set-Content "$l\Module1.bas" $b -Encoding ascii
-        $sdk = if ($env:AESXCL_SDK) { $env:AESXCL_SDK } else { "$out\sdk" }
+        $sdk = if ($env:AESXCL_SDK) { $env:AESXCL_SDK } else { [regex]::Match([IO.File]::ReadAllText("$out\sdkpath.h"), '"(.*)"').Groups[1].Value.Replace('\\', '\') }
         $kit = "$tg\tos-m68k"; $fl = @((Select-String -Path "$tg\tos-m68k.ini" -Pattern '^gxflags = (.*)').Matches[0].Groups[1].Value -split ' ' | Where-Object { $_ -like '-f*' })
         & "$sdk\bin\gxbasic.exe" -o $l -T tos-m68k "$l\Module1.bas" > "$l\gx.out" 2>&1
         & "$kit\m68k-mint\bin\m68k-atari-mintelf-gcc.exe" -m68020-60 -std=gnu11 -O1 -fwrapv -ffp-contract=off -w -D_GNU_SOURCE -D__NO_MATH_INLINES $fl -include gxtls.h "-I$kit\include" "-I$kit\include\aesxcl" "-I$kit\include\gxcompat" "-I$l" -c "$l\Module1.c" -o "$l\Module1.o" > "$l\cc.out" 2>&1
