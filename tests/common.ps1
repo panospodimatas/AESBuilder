@@ -2,6 +2,7 @@
 # caller's $Exe, $t (the folder of the tests' projects) and $failed.
 function Invoke-Case($name, $script, [string[]]$expect, [string]$inject = '', [string[]]$argv = @(), [int]$timeout = 60000, [hashtable]$env = @{})
 {
+    if (-not $env:AESB_SETTINGS) { $env:AESB_SETTINGS = "$t\AESBUILD.INF" }     # (never the person's own settings)
     $env:AESB_SCRIPT = $script
     foreach ($k in $env.Keys) { Set-Item "Env:$k" $env[$k] }
     if ($inject) { $env:AESW_INJECT = $inject }

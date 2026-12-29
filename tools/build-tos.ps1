@@ -1,5 +1,6 @@
 # build-tos.ps1: AESBuilder for Atari TOS (B13), cross-built on Windows with FreeMiNT's GCC (m68k-atari-mintelf,
-# 68020-60: the TT and the Falcon) against the kit's AESXCL for TOS: out-tos\AESBUILD.PRG, a GEM program.
+# for the CPU of targets\tos-m68k.ini's cflags, the kit's: 68000) against the kit's AESXCL for TOS:
+# out-tos\AESBUILD.PRG, a GEM program.
 # The kit's libaesxcl has TCodeEdit (B13b: AES-X's ax_code.c, Scintilla drawn by AESXCL in the system font,
 # libscintilla.a and its headers in the kit): the link line is the kit's lib\aesxcl.txt.
 #   .\tools\build-tos.ps1 [-Kit ...] [-Mint ...]
@@ -15,7 +16,8 @@ $gcc = "$Mint\bin\m68k-atari-mintelf-gcc.exe"
 foreach ($f in $gcc, "$Kit\lib\libaesxcl.a", "$Kit\lib\libscintilla.a", "$Kit\include\aesxcl\Scintilla.h") {
     if (-not (Test-Path $f)) { throw "no $f" }
 }
-$flags = @('-m68020-60', '-O2', '-fomit-frame-pointer', '-std=gnu11', '-D_GNU_SOURCE', '-fdiagnostics-color=never',
+$cpu = (Select-String -Path "$root\targets\tos-m68k.ini" -Pattern '^cflags = (.*)').Matches[0].Groups[1].Value.Trim() -split ' '
+$flags = $cpu + @('-O2', '-fomit-frame-pointer', '-std=gnu11', '-D_GNU_SOURCE', '-fdiagnostics-color=never',
     '-Wall', '-Wno-unused-function', '-Wno-format-truncation', '-Wno-stringop-truncation', "-I$Kit\include\aesxcl")
 $cfiles = @(Get-ChildItem "$root\src\*.c" | Where-Object Name -ne 'proc_win.c' | ForEach-Object { $_.FullName })
 Set-Content "$out\sdkpath.h" '#define AESB_SDK "/usr"' -Encoding ascii

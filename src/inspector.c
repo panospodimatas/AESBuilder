@@ -372,8 +372,20 @@ static void GridWheel(AxControl *s, unsigned shift, int lines, int x, int y, int
 static void GridResize(AxControl *s, void *d)
 {
     (void)s, (void)d;
+    AxControl *e = ax_visible(EdText) ? EdText : ax_visible(EdList) ? EdList : NULL;
+    int focus = e && ax_focused(e);
+    char *typed = e ? _strdup(ax_text(e)) : NULL;   /* (what is typed and not set yet stays, and the focus) */
     scroll_set();
     place_editors();
+    if (typed && ax_visible(e)) {
+        g_filling = 1;
+        if (strcmp(ax_text(e), typed))
+            ax_set_text(e, typed);
+        g_filling = 0;
+        if (focus)
+            ax_set_focus(e);
+    }
+    free(typed);
 }
 
 /* the editors' keys: Return sets, Escape puts the value back, Up and Down go to the row above or below */

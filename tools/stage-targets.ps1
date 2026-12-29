@@ -103,6 +103,10 @@ foreach ($sub in 'include', 'lib') {
     if (Test-Path "$x\$sub") { Copy-Item "$x\$sub" "$d\$sub" -Recurse } else { Write-Host "  (no $x\$sub)" }
 }
 Copy-Item "$AesxclSdk\tos-m68k\out\AUTORUN.PRG" "$d\out" -Force
+# (and for the tests, AES-X's a38cf1b on: a program run with EmuTOS alone)
+foreach ($f in @("$AesxclSdk\tos-m68k\out\ALONE.PRG", "$d\out"), @("$Aesx\tos\hatari\alone.py", "$d\hatari")) {
+    if (Test-Path $f[0]) { Copy-Item $f[0] $f[1] -Force }
+}
 Copy-Item "$Aesx\tos\hatari\run.py", "$Aesx\tos\hatari\tos-disk.py" "$d\hatari" -Force
 Set-Junction "$d\m68k-mint" $Mint
 Set-Junction "$d\tos\hatari-2.6.0_windows64" "$Tos\hatari-2.6.0_windows64"

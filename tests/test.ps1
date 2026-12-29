@@ -86,7 +86,7 @@ $s = "open:$t\f1\Form1.xfm;tool:TButton;dz:click:100,100;dz:down:110,110;dz:move
      "dz:key:53;obj:Panel2;cmd:Undo;obj:Panel2;cmd:Redo;obj:Panel2;tool:TPageControl;dz:click:16,176;cmd:NewPage;" +
      "tool:TLabel;dz:click:40,224;state;cmd:SaveAll;quit"
 Invoke-Case 'designer' $s @(
-    'open: Form1.xfm, the form Form1 with 0 components, its client at 311,98', 'drop: Button1 at 104,104 in Form1',
+    '~open: Form1.xfm, the form Form1 with 0 components, its client at 311,', 'drop: Button1 at 104,104 in Form1',
     'moved: Button1 to 144,136', 'sized: Button1 to 144,136 96x40', 'drop: Panel1 at 200,24 in Form1',
     'drop: CheckBox1 at 8,8 in Panel1', 'obj: CheckBox1 TCheckBox in Panel1 at 8,8 size 97x17', "set: Caption = '&OK'",
     'set: Default = True', 'insp: Caption = &OK', 'handler: Button1.OnClick = Button1Click', 'insp: OnClick = Button1Click',
@@ -100,11 +100,16 @@ $want = @('OnClick = Button1Click', "Caption = '&OK'", 'object TabSheet1: TTabSh
 $bad = @($want | Where-Object { -not $f.Contains($_) })
 if (-not $bad.Count -and -not $f.Contains('Panel2')) { Write-Host 'PASS designer-file' } else { Write-Host "FAIL designer-file: $($bad -join ', ')"; $failed++ }
 
+# (the form's client's place, from the case above: under the designed form's title, as high as the screen's scale has
+# it -- 98 at 100 %, 102 at 125 %)
+$cy = [int][regex]::Match((Get-Content "$t\designer.out" -Raw), 'its client at 311,(\d+)').Groups[1].Value; $dy = $cy - 98
+if ($cy -lt 90 -or $cy -gt 130) { Write-Host "FAIL designer-client: at 311,$cy"; $failed++ }
+
 # the real mouse on the overlay (the AES shell's clicks): a drop, a drag, Delete (the overlay has the keys), undo
 New-Form "$t\f2"
 Invoke-Case 'designer-mouse' "open:$t\f2\Form1.xfm;tool:TButton;wait:11000;obj:Button1;cmd:Save;quit" @(
     'drop: Button1 at 64,152 in Form1', 'moved: Button1 to 104,176', 'deleted: Button1', 'undo: 2 left',
-    'obj: Button1 TButton in Form1 at 104,176 size 75x25', 'saved: Form1.xfm', 'ended') 'wait:2200;clickw:371,248;wait:600;downw:412,262;wait:250;movew:432,274;wait:250;movew:452,286;wait:400;upw:452,286;wait:800;key:5300;wait:600;key:2C1A,4'
+    'obj: Button1 TButton in Form1 at 104,176 size 75x25', 'saved: Form1.xfm', 'ended') "wait:2200;clickw:371,$(248 + $dy);wait:600;downw:412,$(262 + $dy);wait:250;movew:432,$(274 + $dy);wait:250;movew:452,$(286 + $dy);wait:400;upw:452,$(286 + $dy);wait:800;key:5300;wait:600;key:2C1A,4"
 
 # Alt+F12: the form as its text (Scintilla, .xfm colours), changed there, back to the form
 New-Form "$t\f3"
@@ -115,7 +120,7 @@ Invoke-Case 'form-text' "open:$t\f3\Form1.xfm;cmd:ToggleForm;state;replace:'Form
 New-Item -ItemType Directory -Force "$t\f4" | Out-Null
 Set-Content "$t\f4\Unit1.dfm" "object Form1: TForm1`r`n  Caption = 'From Delphi'`r`n  ClientHeight = 200`r`n  ClientWidth = 300`r`n  object Button1: TButton`r`n    Left = 8`r`n    Top = 8`r`n    Width = 75`r`n    Height = 25`r`n    Caption = 'OK'`r`n    TabOrder = 0`r`n  end`r`nend`r`n" -NoNewline -Encoding ascii
 Invoke-Case 'delphi-dfm' "open:$t\f4\Unit1.dfm;insp:Caption;quit" @(
-    'open: Unit1.dfm, the form Form1 with 1 components, its client at 311,98', 'insp: Caption = From Delphi', 'ended')
+    "open: Unit1.dfm, the form Form1 with 1 components, its client at 311,$cy", 'insp: Caption = From Delphi', 'ended')
 
 # fonts and colours (A6b): a button's bold 12 pt, an edit's ground and ink and its TextHint, a check box's font
 # name, the form's Color; ParentFont = False written beside an own font, as Delphi does; a colour that is not one
@@ -184,7 +189,7 @@ Invoke-Case 'stubs' "newproject:$t\p7|Hello;open:$t\p7\Form1.xfm;sel:Label1;dz:d
 Remove-Item "$t\p11" -Recurse -Force -ErrorAction SilentlyContinue
 Invoke-Case 'ui' ("newproject:$t\p11|Hello;open:$t\p11\Form1.xfm;state;cmd:ToggleUnit;state;cmd:ToggleUnit;sel:Button1;" +
     "prop:Default=False;insp:Default;prop:Visible=False;insp:Visible;cmd:ViewStructure;cmd:SaveAll;cmd:ViewMessages;quit") @(
-    'open: Form1.c, 9 lines', 'open: Form1.xfm, the form Form1 with 2 components, its client at 311,98',
+    'open: Form1.c, 9 lines', "open: Form1.xfm, the form Form1 with 2 components, its client at 311,$cy",
     'state: project Hello, 3 files, 2 pages, shown - 0:0, modified 0', 'toggle: Form1.c',
     'state: project Hello, 3 files, 2 pages, shown Form1.c 1:1, modified 0', 'toggle: Design',
     'set: Default = (default)', 'insp: Default = False', 'set: Visible = False', 'insp: Visible = False',
@@ -206,6 +211,12 @@ Invoke-Case 'inspector-tabs-drag' "wait:3000;insptabs;ctl:LeftPanel;wait:3500;in
     'inspector tabs: both shown, the search narrower', '~ctl: LeftPanel at 0,', '~size 200x', 'inspector tabs: both shown, the search full',
     '~size 290x', 'ended') ('wait:1500;downw:292,300;wait:200;movew:240,300;wait:200;movew:202,300;wait:200;upw:202,300;' +
     'wait:2500;downw:202,300;wait:200;movew:250,300;wait:200;movew:292,300;wait:200;upw:292,300')
+
+# the Inspector's value field follows its panel's width, and keeps what is typed in it and not set yet
+New-Form "$t\f6"
+Invoke-Case 'inspector-resize' "open:$t\f6\Form1.xfm;prop:Caption=Hi;wait:3500;leftpane:320;wait:300;ctl:InspEdit;wait:4500;insp:Caption;cmd:SaveAll;quit" @(
+    'ctl: InspEdit at 122,21 size 180x20, visible 1, in InspGridPanel', "set: Caption = 'HiXY'", 'insp: Caption = HiXY', 'ended') (
+    'wait:2500;clickw:200,371;wait:200;key:4F00;wait:200;key:2D58,1;key:1559,1;wait:3500;key:1C0D')
 
 # ---- B6: the debugger (lldb-dap) ----
 function New-Twice($dir)
@@ -294,7 +305,7 @@ Remove-Item "$t\c2" -Recurse -Force -ErrorAction SilentlyContinue
 Invoke-Case 'cpp-stubs' ("newproject:$t\c2|Hello|c++;open:$t\c2\Unit1.xfm;sel:Label1;dz:dbl;line;open:$t\c2\Unit1.xfm;" +
     "tool:TEdit;dz:click:24,50;prop:OnKeyPress=Edit1KeyPress;open:$t\c2\Unit1.xfm;sel:Button1;dz:dbl;state;open:$t\c2\Unit1.h;" +
     "state;cmd:ToggleUnit;state;cmd:Build;waitbuild;quit") @(
-    'open: Unit1.xfm, the form Form1 with 2 components, its client at 311,98', 'header: Unit1.h, 2 handlers',
+    "open: Unit1.xfm, the form Form1 with 2 components, its client at 311,$cy", 'header: Unit1.h, 2 handlers',
     'stub: TForm1::Label1Click made in Unit1.cpp, line 22', 'goto: Unit1.cpp 24:5', 'line: 24 [    ]',
     'drop: Edit1 at 24,48 in Form1', 'stub: TForm1::Edit1KeyPress made in Unit1.cpp, line 27',
     'stub: TForm1::Button1Click there in Unit1.cpp, line 17', 'state: project Hello, 4 files, 2 pages, shown Unit1.cpp 19:5 *, modified 2',
@@ -352,7 +363,7 @@ Remove-Item "$t\v2" -Recurse -Force -ErrorAction SilentlyContinue
 Invoke-Case 'basic-stubs' ("newproject:$t\v2|Hello|basic;open:$t\v2\Form1.xfm;sel:Label1;dz:dbl;line;open:$t\v2\Form1.xfm;" +
     "tool:TEdit;dz:click:24,50;prop:OnKeyPress=Edit1_KeyPress;open:$t\v2\Form1.xfm;sel:Button1;dz:dbl;state;cmd:ToggleUnit;" +
     "sel:Form1;dz:dbl;cmd:SaveAll;cmd:Build;waitbuild;quit") @(
-    'open: Form1.xfm, the form Form1 with 2 components, its client at 311,98', 'set: OnClick = Label1_Click',
+    "open: Form1.xfm, the form Form1 with 2 components, its client at 311,$cy", 'set: OnClick = Label1_Click',
     'stub: Label1_Click made in Form1.frm, line 8', 'goto: Form1.frm 9:5', 'line: 9 [    ]',
     'stub: Edit1_KeyPress made in Form1.frm, line 12', 'stub: Button1_Click there in Form1.frm, line 4',
     'state: project Hello, 2 files, 1 pages, shown Form1.frm 5:5 *, modified 2', 'toggle: Design',
@@ -405,7 +416,7 @@ Remove-Item "$t\q2" -Recurse -Force -ErrorAction SilentlyContinue
 Invoke-Case 'pascal-stubs' ("newproject:$t\q2|Hello|pascal;open:$t\q2\Unit1.xfm;sel:Label1;dz:dbl;line;open:$t\q2\Unit1.xfm;" +
     "tool:TEdit;dz:click:24,50;prop:OnKeyPress=Edit1KeyPress;open:$t\q2\Unit1.xfm;tool:TPanel;dz:click:200,10;sel:Button1;dz:dbl;" +
     "state;cmd:ToggleUnit;sel:Form1;dz:dbl;cmd:SaveAll;cmd:Build;waitbuild;quit") @(
-    'open: Unit1.xfm, the form Form1 with 2 components, its client at 311,98', 'set: OnClick = Label1Click',
+    "open: Unit1.xfm, the form Form1 with 2 components, its client at 311,$cy", 'set: OnClick = Label1Click',
     'stub: TForm1.Label1Click made in Unit1.pas, line 32', 'goto: Unit1.pas 34:3', 'line: 34 [  ]',
     'stub: TForm1.Edit1KeyPress made in Unit1.pas, line 39', 'drop: Panel1 at 200,8 in Form1',
     'stub: TForm1.Button1Click there in Unit1.pas, line 30', 'state: project Hello, 3 files, 2 pages, shown Unit1.pas 32:3 *, modified 2',
@@ -595,13 +606,13 @@ if (Test-Path "$tg\tos-m68k\m68k-mint\bin\m68k-atari-mintelf-gcc.exe") {
             $b += 0..249 | ForEach-Object { "    a = a + ${_}: s = `"n`" & CStr(a)" }; $b += 'End Sub' }
         Set-Content "$l\Module1.bas" $b -Encoding ascii
         $sdk = if ($env:AESXCL_SDK) { $env:AESXCL_SDK } else { [regex]::Match([IO.File]::ReadAllText("$out\sdkpath.h"), '"(.*)"').Groups[1].Value.Replace('\\', '\') }
-        $kit = "$tg\tos-m68k"; $fl = @((Select-String -Path "$tg\tos-m68k.ini" -Pattern '^gxflags = (.*)').Matches[0].Groups[1].Value -split ' ' | Where-Object { $_ -like '-f*' })
+        $kit = "$tg\tos-m68k"; $cpu = (Select-String -Path "$tg\tos-m68k.ini" -Pattern '^cflags = (.*)').Matches[0].Groups[1].Value.Trim(); $fl = @((Select-String -Path "$tg\tos-m68k.ini" -Pattern '^gxflags = (.*)').Matches[0].Groups[1].Value -split ' ' | Where-Object { $_ -like '-f*' })
         & "$sdk\bin\gxbasic.exe" -o $l -T tos-m68k "$l\Module1.bas" > "$l\gx.out" 2>&1
-        & "$kit\m68k-mint\bin\m68k-atari-mintelf-gcc.exe" -m68020-60 -std=gnu11 -O1 -fwrapv -ffp-contract=off -w -D_GNU_SOURCE -D__NO_MATH_INLINES $fl -include gxtls.h "-I$kit\include" "-I$kit\include\aesxcl" "-I$kit\include\gxcompat" "-I$l" -c "$l\Module1.c" -o "$l\Module1.o" > "$l\cc.out" 2>&1
+        & "$kit\m68k-mint\bin\m68k-atari-mintelf-gcc.exe" $cpu -std=gnu11 -O1 -fwrapv -ffp-contract=off -w -D_GNU_SOURCE -D__NO_MATH_INLINES $fl -include gxtls.h "-I$kit\include" "-I$kit\include\aesxcl" "-I$kit\include\gxcompat" "-I$l" -c "$l\Module1.c" -o "$l\Module1.o" > "$l\cc.out" 2>&1
         if ($LASTEXITCODE -eq 0 -and (Test-Path "$l\Module1.o")) { Write-Host 'PASS tos-long-release' } else { Write-Host 'FAIL tos-long-release'; Get-Content "$l\cc.out" -TotalCount 3; $failed++ }
         # (the Atari's own gxbasic and gxpascal, tos\native.py's, compile with the same)
         foreach ($w in 'gxbasic', 'gxpascal') { $f = "$kit\native\usr\bin\$w"
-            if (Test-Path $f) { $c = [IO.File]::ReadAllText($f); $miss = @($fl | Where-Object { -not $c.Contains($_) })
+            if (Test-Path $f) { $c = [IO.File]::ReadAllText($f); $miss = @(@($cpu) + $fl | Where-Object { -not $c.Contains($_) })
                 if ($miss.Count) { Write-Host "FAIL tos-native-flags-${w}: no $miss"; $failed++ } else { Write-Host "PASS tos-native-flags-$w" } } }
     } else {
         Invoke-Case 'tos-basic' "newproject:$t\tos-bas|Hello|basic;platform:tos-m68k;cmd:Build;quit" @('build: no gx run time for tos-m68k', 'ended')
@@ -626,6 +637,12 @@ if (Test-Path "$tg\tos-m68k\m68k-mint\bin\m68k-atari-mintelf-gcc.exe") {
                 '~remote: hello from Basic 4', 'remote: hello from Pascal 32 1.4', 'run: ended, 0', 'ended') -timeout 600000
         }
         Remove-Item Env:AXL_TOS_VIDEO
+        # the same programs with EmuTOS alone (no MiNT) on a 68000 ST, a Falcon without an FPU and a TT
+        if (Test-Path "$tg\tos-m68k\hatari\alone.py") {
+            $alone = @("c=$t\tos-c\tos-m68k\Debug\Hello.TOS=3=hello from TOS, 1.414214", "form=$t\tos-form\tos-m68k\Debug\Hello.PRG=0=shown: Made from a form, It's #1")
+            if ($gxTos) { $alone += "basic=$t\tos-bas\tos-m68k\Debug\Hello.PRG=0=hello from Basic 4", "pascal=$t\tos-pas\tos-m68k\Debug\Hello.PRG=0=hello from Pascal 32 1.4" }
+            & py -I -B "$root\tests\tos-alone.py" "$tg\tos-m68k" "$t\tos-alone" @alone | ForEach-Object { Write-Host $_; if ($_ -like 'FAIL*') { $failed++ } }
+        } else { Write-Host 'SKIP tos-alone (no hatari\alone.py in the kit: tools\stage-targets.ps1)' }
     } else { Write-Host 'SKIP tos-run (no targets\tos-m68k\tos: tools\stage-targets.ps1)' }
 } else { Write-Host 'SKIP tos (no targets\tos-m68k: tools\stage-targets.ps1)' }
 

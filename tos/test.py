@@ -135,6 +135,44 @@ def runner():
 SLOW = {'native-pascal': 1200, 'native-pascal-form': 1200}
 
 
+# the program a case built on the Atari, run again with EmuTOS alone (no MiNT) on a 68000 ST and a Falcon without an
+# FPU (AES-X's hatari\\alone.py): it writes the same file there
+ALONE = {'native-run': 'n/Hello.TOS', 'native-forms': 'f/Hello.PRG', 'native-basic': 'b/Hello.PRG',
+         'native-pascal': 'p/Hello.PRG'}
+
+
+def alone(m, name, tt, out, wants):
+    """[what is missing] of case NAME's program, from the disk of the machine TT"""
+    p = os.path.join(KIT, 'hatari', 'alone.py')
+    if not os.path.exists(p):
+        return ['the kit has no hatari\\alone.py']
+    spec = importlib.util.spec_from_file_location('alone', p)
+    a = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(a)
+    r = m.disk().Reader(os.path.join(tt, 'disk.img'), 'D')
+    try:
+        (_, _, cluster, size), _ = r.find(ALONE[name])
+    except SystemExit as e:
+        return [str(e)]
+    prg = os.path.join(out, os.path.basename(ALONE[name]).upper())
+    with open(prg, 'wb') as h:
+        h.write(r.chain(cluster)[:size])
+    r.f.close()
+    missing = []
+    for machine in ('st', 'falcon'):
+        d = os.path.join(out, 'alone-' + machine)
+        code, said, _, note = a.run(d, machine, (), os.path.basename(prg), files=(prg,), seconds=90)
+        if note or code != 0:
+            missing.append('alone on %s: code %s %s %s' % (machine, code, note, said[:200]))
+        for w in wants:
+            f, text = w[5:].split('=', 1)
+            p = os.path.join(d, 'hd', 'd', 'OUT', f)
+            have = open(p, 'rb').read().decode('utf-8', 'replace') if os.path.exists(p) else ''
+            if text.lstrip('~') not in have:
+                missing.append('alone on %s: %s has %r' % (machine, f, have))
+    return missing
+
+
 def case(m, c, tt):
     name, steps, expect, folders = c[:4]
     inject = c[4] if len(c) > 4 else ''
@@ -170,6 +208,8 @@ def case(m, c, tt):
         p = os.path.join(out, name)
         return os.path.exists(p) and has(text, open(p, 'rb').read().decode('utf-8', 'replace').splitlines())
     missing = [e for e in expect if not (file_has(e) if e.startswith('file:') else has(e, got))]
+    if name in ALONE and not missing:
+        missing = alone(m, name, tt, out, [e for e in expect if e.startswith('file:')])
     return name, missing, got
 
 
@@ -187,7 +227,7 @@ def zip_machine(m):
     c = os.path.join(tt, 'c')
     if not os.path.exists(LAUNCH) or os.path.getmtime(LAUNCH) < os.path.getmtime(os.path.join(HERE, 'launch.c')):
         import subprocess
-        if subprocess.run([MINT_CC, '-m68020-60', '-O2', os.path.join(HERE, 'launch.c'), '-o', LAUNCH]).returncode:
+        if subprocess.run([MINT_CC, '-m68000', '-O2', os.path.join(HERE, 'launch.c'), '-o', LAUNCH]).returncode:
             sys.exit('tos: LAUNCH.TTP not built')
     stamp = os.path.join(tt, 'zip.stamp')
     have = open(stamp).read() if os.path.exists(stamp) else ''

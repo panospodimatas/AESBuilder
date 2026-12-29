@@ -1,7 +1,8 @@
 # native.py: the Atari's own compiler for AESBuilder on TOS (B13c) -- FreeMiNT's native GCC 13.5 and binutils 2.42
 # for the 68020-60 (their GitHub releases gcc-13_5_0-mintelf, binutils-2_42-mintelf-2: m68k programs, run on the
-# Atari), MiNTLib, gemlib and fdlibm (the cross toolchain's m68020-60 libraries and headers: the same 68k code) and the
-# kit's AESXCL for TOS, as one /usr: the native target's SDK (AESBuilder's AESB_SDK "/usr": /usr/bin/aesxcl-cc).
+# Atari), MiNTLib, gemlib and fdlibm (the cross toolchain's 68000 libraries and headers: the same 68k code) and the
+# kit's AESXCL for TOS, as one /usr: the native target's SDK (AESBuilder's AESB_SDK "/usr": /usr/bin/aesxcl-cc).  The
+# programs are 68000 code, as the Windows target's (targets\tos-m68k.ini's cflags).
 #   py -I tos\native.py make [--pkgs DIR] [--mint DIR] [--kit DIR] [--sdk DIR] [--out DIR]
 #       DIR\usr from the two packages (unpacked into --pkgs\x), C++ and LTO left out (AESBuilder builds C on TOS);
 #       B13e: AES-X's gxbasic.ttp and gxpascal.ttp (the kit's native\) in /usr/bin with their wrappers gxbasic and
@@ -42,16 +43,25 @@ SLN = 'sln ${SYSDIR}sys-root/usr      u:/usr'
 TPA = 'TPA_INITIALMEM=65536'    # (KB beside a new program: cc1's stack and heap)
 STAMP = 'AESBNATV.TXT'          # (in /usr: which make it is -- install writes C: again when it differs)
 
+
+def ini(key):
+    """targets\\tos-m68k.ini's KEY, its words: Windows's and the Atari's flags are the same"""
+    with open(os.path.join(ROOT, 'targets', 'tos-m68k.ini'), encoding='utf-8') as f:
+        return [x for x in f if x.split('=')[0].strip() == key][0].split('=', 1)[1].split()
+
+
+CPU = ini('cflags')             # (the programs' CPU: -m68000, every Atari; GCC itself wants a 68020 and an FPU)
+
 # aesxcl-cc on the Atari: the kit's link line (lib\aesxcl.txt), the Windows SDK's wrapper's name; LF, bash's
 AESXCL_CC = '''#!/bin/bash
-# aesxcl-cc (AESBuilder on TOS, B13c): FreeMiNT's GCC for the 68020-60 with AESXCL for TOS -- the usr folder this
+# aesxcl-cc (AESBuilder on TOS, B13c): FreeMiNT's GCC with AESXCL for TOS, for every Atari from the 68000 -- the usr folder this
 # script is in, wherever it is (/usr, or the zip's AESBUILD/usr): its GCC, headers and libraries
 U=$(cd "${0%/*}/.." && pwd)
 PATH=$U/bin:$PATH
 # (GCC's built-in /usr/include and /usr/lib are not moved with it: this usr's given, after GCC's own headers)
-exec "$U/bin/gcc" -m68020-60 -B"$U/lib/" -idirafter "$U/include" -I"$U/include/aesxcl" "$@" -L"$U/lib" \\
+exec "$U/bin/gcc" @CPU@ -B"$U/lib/" -idirafter "$U/include" -I"$U/include/aesxcl" "$@" -L"$U/lib" \\
     -laesxcl -lscintilla -lstdc++ -lgem -lm
-'''
+'''.replace('@CPU@', ' '.join(CPU))
 
 # gxbasic and gxpascal on the Atari (B13e): AES-X's compilers for TOS (the kit's native\gxbasic.ttp, gxpascal.ttp: C
 # from Basic and Pascal, as -T tos-m68k on Windows), then GCC with gx's run times -- the Windows SDK's gxbasic.cmd and
@@ -63,15 +73,9 @@ exec "$U/bin/gcc" -m68020-60 -B"$U/lib/" -idirafter "$U/include" -I"$U/include/a
 # (all the way down) byte for byte with an object -- the last build's (the same flags, the same /usr: cache/STAMP) and
 # /usr/share/gx/cache/<language>/<O1 or g>/*/'s, the seeds (make's, on Windows: the same C, the same GCC 13.5, the
 # Release flags -O1 and Debug's -g -O0: AESBuilder's Debug, its default, passes -g)
-# The flags GCC needs for their C (gxflags' -f ones), read from the target's file: Windows's and the Atari's are the same.
-def gx_flags():
-    with open(os.path.join(ROOT, 'targets', 'tos-m68k.ini'), encoding='utf-8') as f:
-        line = [x for x in f if x.startswith('gxflags')][0]
-    return [x for x in line.split() if x.startswith('-f')]
-
-
-GX_FLAGS = gx_flags()
-GX_CFLAGS = r'''cflags=(-m68020-60 -B"$U/lib/" -idirafter "$U/include" -std=gnu11 $opt -fwrapv -ffp-contract=off -w -D_GNU_SOURCE -D__NO_MATH_INLINES -include gxtls.h
+# GX_FLAGS: the flags GCC needs for their C (gxflags' -f ones)
+GX_FLAGS = [x for x in ini('gxflags') if x.startswith('-f')]
+GX_CFLAGS = r'''cflags=(''' + ' '.join(CPU) + r''' -B"$U/lib/" -idirafter "$U/include" -std=gnu11 $opt -fwrapv -ffp-contract=off -w -D_GNU_SOURCE -D__NO_MATH_INLINES -include gxtls.h
         ''' + ' '.join(GX_FLAGS) + r'''
         -I$G/include -I$G/include/aesxcl -I$G/include/gxcompat)
 '''
@@ -170,13 +174,14 @@ GXPASCAL = ('#!/bin/bash\n# gxpascal (AESBuilder on TOS, B13e): a gxPascal progr
 # the Atari's: relative, pascal/rtl/..., the wrapper running gxpascal.ttp in usr/share/gx wherever usr is) and objects; cache\STAMP the kit's (its libraries, headers, compilers: a last build's objects are kept
 # only while it is the same)
 SEED_PASCAL = ('-I', '{P}/rtl', '-F', '{P}/fpc/objects', '-F', '{P}/fpc/fv', '-I', '{P}/fpc/rtl-console')
-SEED_CFLAGS = ('-m68020-60', '-std=gnu11', '-fwrapv', '-ffp-contract=off', '-w', '-D_GNU_SOURCE',
+SEED_CFLAGS = (*CPU, '-std=gnu11', '-fwrapv', '-ffp-contract=off', '-w', '-D_GNU_SOURCE',
                '-D__NO_MATH_INLINES', '-include', 'gxtls.h', '-I{G}/include', '-I{G}/include/aesxcl',
                '-I{G}/include/gxcompat', *GX_FLAGS)
 
 DROP_BIN = ('c++', 'g++', TRIPLE + '-c++', TRIPLE + '-g++', 'lto-dump', 'gcov', 'gcov-dump', 'gcov-tool')
 DROP_LIBEXEC = ('cc1plus', 'lto1', 'g++-mapper-server', 'plugin', 'install-tools')
-KEEP_GCCLIB = ('include', 'include-fixed')          # (the default multilib's, the 68020-60: the folders the others)
+KEEP_GCCLIB = ('include', 'include-fixed')          # (the files beside them: the default multilib's, the 68020-60)
+CPULIB = 'm68000'                                   # (the 68000's libgcc, libstdc++: CPU's; its folders the others)
 
 
 def unpack(pkgs):
@@ -277,10 +282,14 @@ def make(a):
         p = os.path.join(gl, f)
         if (os.path.isdir(p) and f in KEEP_GCCLIB) or (os.path.isfile(p) and not f.endswith(('.la', '.py'))):
             copy(p, os.path.join(usr, 'lib', 'gcc', TRIPLE, VER, f))
-    # MiNTLib, gemlib, fdlibm: the cross toolchain's 68020-60 libraries, its headers (include = sys-include)
+    for f in os.listdir(os.path.join(gl, CPULIB)):
+        p = os.path.join(gl, CPULIB, f)
+        if os.path.isfile(p) and not f.endswith(('.la', '.py')):
+            copy(p, os.path.join(usr, 'lib', 'gcc', TRIPLE, VER, CPULIB, f))
+    # MiNTLib, gemlib, fdlibm: the cross toolchain's 68000 libraries, its headers (include = sys-include)
     m = os.path.join(a.mint, TRIPLE)
     for f in ('crt0.o', 'gcrt0.o', 'libc.a', 'libgem.a', 'libiio.a', 'libm.a'):
-        copy(os.path.join(m, 'lib', 'm68020-60', f), os.path.join(usr, 'lib', f))
+        copy(os.path.join(m, 'lib', f), os.path.join(usr, 'lib', f))
     for f in os.listdir(os.path.join(m, 'include')):
         if f != 'c++':
             copy(os.path.join(m, 'include', f), os.path.join(usr, 'include', f))
@@ -335,9 +344,12 @@ def extras(a):
 ZIP_README = """AESBuilder for the Atari (TT, Falcon: a 68020-60 or better, FreeMiNT 1.19 and XaAES)
 ==========================================================================================
 
-Unzip into C:\\ (the folder AESBUILD, about 90 MB), or into any folder on a drive with long names.
+Unzip into C:\\ (the folder AESBUILD, about 100 MB), or into any folder on a drive with long names.
 Start AESBUILD.PRG.  It designs, builds and runs native TOS programs -- C, Basic and Pascal --
-with its own compiler, GCC 13.5 for the 68020-60, in AESBUILD\\usr (nothing else to install).
+with its own compiler, GCC 13.5, in AESBUILD\\usr (nothing else to install).
+
+The programs it makes run on every Atari from a plain 68000 ST to the TT, with FreeMiNT and XaAES
+or with EmuTOS alone; AESBuilder and its compiler want the machine above.
 
 The Atari needs, in FreeMiNT's MINT.CNF (C:\\MINT\\1-19-xxx\\MINT.CNF), then a restart:
 
