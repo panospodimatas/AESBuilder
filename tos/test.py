@@ -42,8 +42,9 @@ RAN = ("#include <stdio.h>\r\n\r\nint main(void)\r\n{\r\n    FILE *f = fopen(\"/
 
 
 BAS_PROJ = "; AESBuilder project\r\nname = Hello\r\noutput = Hello.exe\r\ncflags = -O1 -Wall\r\ngui = 0\r\nfile = Module1.bas\r\n"
-BAS = ("Attribute VB_Name = \"Module1\"\r\nSub Main()\r\n    Open \"d:\\OUT\\BAS.TXT\" For Output As #1\r\n"
-       "    Print #1, \"hello from Basic \" & CStr(Sqr(16))\r\n    Close #1\r\nEnd Sub\r\n")
+BAS = ("Attribute VB_Name = \"Module1\"\r\nSub Main()\r\n    Dim d As New Dictionary\r\n"
+       "    d(\"a\") = 1: d(\"b\") = 2\r\n    Open \"d:\\OUT\\BAS.TXT\" For Output As #1\r\n"
+       "    Print #1, \"hello from Basic \" & CStr(Sqr(16)) & \" \" & d.Count\r\n    Close #1\r\nEnd Sub\r\n")
 PAS_PROJ = "; AESBuilder project\r\nname = Hello\r\noutput = Hello.exe\r\ncflags = -O1 -Wall\r\ngui = 0\r\nfile = Hello.dpr\r\n"
 PAS = ("program Hello;\r\n{$APPTYPE CONSOLE}\r\nuses SysUtils;\r\nvar F: TextFile;\r\nbegin\r\n"
        "  AssignFile(F, 'd:\\OUT\\PAS.TXT');\r\n  Rewrite(F);\r\n"
@@ -107,7 +108,7 @@ CASES = [
     # B13e: Basic and Pascal on the Atari -- AES-X's gxbasic.ttp and gxpascal.ttp there (/usr/bin/gxbasic, gxpascal:
     # their C, then GCC with gx's run times), the program a GEM one (.PRG), run: what it wrote read back
     ('native-basic', 'open:/d/b/Hello.axproj;platform:tos-m68k;cmd:RunNoDebug;waitbuild;wait:20000;quit',
-     ['build: started Hello.PRG', 'build: ok, 0 warnings', 'run: Hello.PRG', 'file:BAS.TXT=hello from Basic 4', 'ended'],
+     ['build: started Hello.PRG', 'build: ok, 0 warnings', 'run: Hello.PRG', 'file:BAS.TXT=hello from Basic 4 2', 'ended'],
      {'b': {'Hello.axproj': BAS_PROJ, 'Module1.bas': BAS}}),
     ('native-pascal', 'open:/d/p/Hello.axproj;platform:tos-m68k;cmd:RunNoDebug;waitbuild;wait:20000;quit',
      ['build: started Hello.PRG', 'build: ok, 0 warnings', 'run: Hello.PRG', 'file:PAS.TXT=hello from Pascal 32 1.4',
