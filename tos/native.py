@@ -72,7 +72,8 @@ exec "$U/bin/gcc" @CPU@ -B"$U/lib/" -idirafter "$U/include" -I"$U/include/aesxcl
 # so the wrappers keep objects: a C file is compiled only when no reference has it and the gen headers it includes
 # (all the way down) byte for byte with an object -- the last build's (the same flags, the same /usr: cache/STAMP) and
 # /usr/share/gx/cache/<language>/<O1 or g>/*/'s, the seeds (make's, on Windows: the same C, the same GCC 13.5, the
-# Release flags -O1 and Debug's -g -O0: AESBuilder's Debug, its default, passes -g)
+# Release flags -O1 and Debug's -g -O0: AESBuilder's Debug, its default, passes -g).  One more unit numbers the types of
+# nearly all the others anew, so forms with ExtCtrls (a panel, a timer, a line) have seeds of their own: formx
 # GX_FLAGS: the flags GCC needs for their C (gxflags' -f ones)
 GX_FLAGS = [x for x in ini('gxflags') if x.startswith('-f')]
 GX_CFLAGS = r'''cflags=(''' + ' '.join(CPU) + r''' -B"$U/lib/" -idirafter "$U/include" -std=gnu11 $opt -fwrapv -ffp-contract=off -w -D_GNU_SOURCE -D__NO_MATH_INLINES -include gxtls.h

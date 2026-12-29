@@ -71,7 +71,7 @@ static const char *class_unit(const char *cls)
         { "TLabel", "StdCtrls" }, { "TButton", "StdCtrls" }, { "TCheckBox", "StdCtrls" }, { "TRadioButton", "StdCtrls" },
         { "TEdit", "StdCtrls" }, { "TComboBox", "StdCtrls" }, { "TListBox", "StdCtrls" }, { "TMemo", "StdCtrls" },
         { "TGroupBox", "StdCtrls" }, { "TStaticText", "StdCtrls" }, { "TScrollBar", "StdCtrls" },
-        { "TImage", "ExtCtrls" }, { "TPictureBox", "ExtCtrls" }, { "TShape", "ExtCtrls" }, { "TPaintBox", "ExtCtrls" },
+        { "TImage", "ExtCtrls" }, { "TPictureBox", "ExtCtrls" }, { "TShape", "ExtCtrls" }, { "TLine", "ExtCtrls" }, { "TPaintBox", "ExtCtrls" },
         { "TTimer", "ExtCtrls" }, { "TPanel", "ExtCtrls" }, { "TRadioGroup", "ExtCtrls" }, { "TSplitter", "ExtCtrls" },
         { "TBevel", "ExtCtrls" }, { "TColorBox", "ExtCtrls" }, { "TLabeledEdit", "ExtCtrls" },
         { "TTrackBar", "ComCtrls" }, { "TUpDown", "ComCtrls" }, { "TRichEdit", "ComCtrls" }, { "TProgressBar", "ComCtrls" },

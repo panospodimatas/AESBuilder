@@ -33,6 +33,7 @@ XfmObj *designer_root(const Designer *dz);
 int designer_sel_count(const Designer *dz);
 XfmObj *designer_sel(const Designer *dz, int i);
 void designer_select(Designer *dz, XfmObj *o, int add);         /* NULL: the form */
+int designer_line_ends(const XfmObj *o, int e[4]);     /* a TLine's X1, Y1, X2, Y2; 0: o is no line */
 const ClassDef *designer_class(const XfmObj *o);       /* the root: TForm's; NULL a class not known */
 
 /* the palette's tool: the class the next click drops (NULL: the arrow) */
@@ -41,6 +42,7 @@ const char *designer_tool(void);
 
 /* the selected objects' property: text as the .xfm writes it (NULL: its default); "Name" renames (one) */
 int designer_set_prop(Designer *dz, const char *name, const char *value, char *err, size_t nerr);
+/* (w, h 0: the class's own size; a TLine's from its first end to its second, either sign) */
 XfmObj *designer_drop(Designer *dz, const char *cls, XfmObj *parent, int x, int y, int w, int h);
 void designer_delete(Designer *dz);
 void designer_undo(Designer *dz);

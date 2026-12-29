@@ -142,6 +142,8 @@ $bad = @($want | Where-Object { -not $f.Contains($_) })
 if (-not $bad.Count -and $g -and $g.Contains('ax_member_set(Form1.Button1, "Font.Style", NULL, 0, &v)')) { Write-Host 'PASS designer-fonts-file' }
 else { Write-Host "FAIL designer-fonts-file: $($bad -join ' | ')"; $failed++ }
 
+. "$PSScriptRoot\lines.ps1"              # TLine: the designer, a program of each language
+
 # ---- B4: forms as C ----
 # a new project (a forms program: main.c, Form1.xfm, Form1.c), built: its form made as C in gen
 Remove-Item "$t\p5" -Recurse -Force -ErrorAction SilentlyContinue

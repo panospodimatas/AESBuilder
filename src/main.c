@@ -178,7 +178,10 @@ void ab_update(void)
         ax_set_panel_text(StatusBar1, 1, ax_code_modified(c) ? "Modified" : "");
     } else if (dz) {
         XfmObj *o = designer_sel(dz, 0);
-        if (designer_sel_count(dz) == 1 && o && o->parent)
+        int e[4];
+        if (designer_sel_count(dz) == 1 && o && designer_line_ends(o, e))
+            snprintf(t, sizeof(t), "%d, %d", e[0], e[1]);   /* (its first end) */
+        else if (designer_sel_count(dz) == 1 && o && o->parent)
             snprintf(t, sizeof(t), "%d, %d", xfm_int(o, "Left", 0), xfm_int(o, "Top", 0));
         else if (designer_sel_count(dz) == 1)
             snprintf(t, sizeof(t), "%d x %d", xfm_int(o, "ClientWidth", 0), xfm_int(o, "ClientHeight", 0));

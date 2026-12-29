@@ -35,6 +35,8 @@ typedef struct ClassDef {
     const char *text_prop;          /* "Caption", "Text" or NULL: set to the name when dropped */
     const PropDef *props;           /* its own, after the common ones; ends with a NULL name */
     const char *events;             /* "OnClick OnDblClick" */
+    int line;                       /* TLine: from X1, Y1 to X2, Y2, no Left, Top, Width, Height; w its length when
+                                     * dropped by a click */
 } ClassDef;
 
 extern const ClassDef dc_classes[];

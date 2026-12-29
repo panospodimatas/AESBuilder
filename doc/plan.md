@@ -661,3 +661,23 @@ Not done:
 - **A new version** of the packages: each upload to AES-X's releases needs the user's yes (the first: `kits-1`, 2026-12-27).
 - **Removing** an installed system in AESBuilder.
 - **AESBuilder on GemX**: its kits are still the system's (its Developer component).
+
+## B17: TLine (2026-12-29)
+
+A line on a form: AES-X's `TLine` (0ebfd7f; VB6's Line, gxPascal's `ExtCtrls`), on the palette's Additional page.
+
+- **Where it is**: `X1`, `Y1`, `X2`, `Y2` in the `.xfm`, no Left, Top, Width or Height (`ClassDef.line`). Its other properties:
+  `Pen.Color`, `Pen.Width`, `BorderStyle` (VB6's numbers: 1 solid, 2 dashes, 3 dots, 4 and 5 dash dot), `Visible`, `Tag`.
+- **In the designer**: drawn from where the button goes down to where it comes up, in any direction; a click makes one 96
+  pixels across. It is taken within 4 pixels of the line, not in its whole box. A grip at each end; Ctrl+arrows move it a
+  pixel, Shift+arrows its second end. The status bar shows its first end.
+- **In C** it has no kind of its own: `ax_create_component("TLine", ...)` and its members by name.
+- **An older AESXCL** (GemX's until its pin moves) has no TLine: the designer shows a box where the line is, a C program's
+  `Line1` is NULL and does nothing, and C++, Basic and Pascal need the newer one.
+
+- **Pascal on the Atari**: a form that uses `ExtCtrls` (a panel, a timer, a line) matched none of the ready-made objects, as
+  gxPascal's type numbers in nearly every unit move with one more unit: its first build took over 16 minutes. They have
+  their own now, `tos\seed\pascal\formx`. Other units (`ComCtrls`, `Menus` ...) still make a first build that long.
+
+Tests: `tests\lines.ps1` (the designer; a program of C, C++, Basic and Pascal that moves its line's end), and the Atari's
+cases line, native-forms, native-basic-form and native-pascal-form.

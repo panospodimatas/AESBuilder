@@ -351,6 +351,10 @@ void icon_pixels(int id, uint32_t px[256])
         frame(p, 2, 2, 12, 12, GREY);
         frame(p, 3, 3, 12, 12, WHITE);
         break;
+    case IC_LINE:
+        line(p, 2, 12, 12, 2, INK), line(p, 3, 12, 13, 2, INK);
+        frame(p, 0, 11, 4, 4, BLUE), frame(p, 12, 1, 4, 4, BLUE);
+        break;
     case IC_SPLITTER:
         fill(p, 1, 2, 5, 12, LBLUE), fill(p, 10, 2, 5, 12, LBLUE);
         fill(p, 7, 2, 2, 12, GREY);
@@ -462,7 +466,7 @@ int icon_of_class(const char *cls)
         { "TCheckBox", IC_CHECKBOX }, { "TRadioButton", IC_RADIO }, { "TListBox", IC_LISTBOX },
         { "TComboBox", IC_COMBOBOX }, { "TScrollBar", IC_SCROLLBAR }, { "TGroupBox", IC_GROUPBOX },
         { "TPanel", IC_PANEL }, { "TMainMenu", IC_MAINMENU }, { "TPopupMenu", IC_POPUPMENU },
-        { "TCheckListBox", IC_CHECKLIST }, { "TBevel", IC_BEVEL }, { "TSplitter", IC_SPLITTER },
+        { "TCheckListBox", IC_CHECKLIST }, { "TBevel", IC_BEVEL }, { "TLine", IC_LINE }, { "TSplitter", IC_SPLITTER },
         { "TStringGrid", IC_GRID }, { "TPaintBox", IC_PAINTBOX }, { "TTimer", IC_TIMER }, { "TTrackBar", IC_TRACKBAR },
         { "TProgressBar", IC_PROGRESS }, { "TUpDown", IC_UPDOWN }, { "TPageControl", IC_PAGES },
         { "TTabSheet", IC_TABSHEET }, { "TStatusBar", IC_STATUSBAR }, { "TTreeView", IC_TREEVIEW },

@@ -291,7 +291,10 @@ static void step_held(void)
             designer_select(dz, xfm_find(designer_root(dz), step + 4), 0);
         } else if (!strncmp(step, "obj:", 4)) {
             XfmObj *o = xfm_find(designer_root(dz), step + 4);
-            if (o)
+            int e[4];
+            if (o && designer_line_ends(o, e))
+                ab_trace("obj: %s %s in %s from %d,%d to %d,%d", o->name, o->cls, o->parent->name, e[0], e[1], e[2], e[3]);
+            else if (o)
                 ab_trace("obj: %s %s in %s at %d,%d size %dx%d", o->name, o->cls, o->parent ? o->parent->name : "-",
                          xfm_int(o, "Left", 0), xfm_int(o, "Top", 0), xfm_int(o, "Width", 0), xfm_int(o, "Height", 0));
             else

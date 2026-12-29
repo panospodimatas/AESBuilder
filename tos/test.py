@@ -53,12 +53,23 @@ PAS = ("program Hello;\r\n{$APPTYPE CONSOLE}\r\nuses SysUtils;\r\nvar F: TextFil
 
 
 def forms():
-    """the repo's test form (tests\\forms), its main.c one that writes the form's caption to D:\\OUT and ends (a timer)"""
+    """the repo's test form (tests/forms) with a line on it, its main.c one that writes the form's caption and the line's
+    ends to D:/OUT and ends (a timer)"""
     d = os.path.join(ROOT, 'tests', 'forms')
     files = {f: open(os.path.join(d, f), encoding='utf-8', newline='').read() for f in os.listdir(d)}
+    x = files['Form1.xfm'].replace('\r\n', '\n').rstrip()
+    assert x.endswith('\nend')
+    files['Form1.xfm'] = (x[:-3] + '  object Line1: TLine\n    X1 = 8\n    Y1 = 180\n    X2 = 200\n    Y2 = 150\n'
+                          '    Pen.Width = 3\n  end\nend\n').replace('\n', '\r\n')
     files['main.c'] = ("#include <stdio.h>\r\n#include \"forms.h\"\r\n\r\nstatic void Quit(AxControl *s, void *d)\r\n{\r\n"
                        "    FILE *f = fopen(\"/d/OUT/FORM.TXT\", \"w\");\r\n    (void)s, (void)d;\r\n"
+                       "    static const char *const n[] = { \"X1\", \"Y1\", \"X2\", \"Y2\", \"Pen.Width\" };\r\n"
                        "    fprintf(f, \"shown: %s, %s\\n\", ax_caption(Form1.Self), ax_text(Form1.Edit1));\r\n"
+                       "    fprintf(f, \"line:\");\r\n    for (int i = 0; i < 5; i++) {\r\n"
+                       "        AxValue v = { AXV_NONE, 0, 0, NULL };\r\n"
+                       "        ax_member_get(Form1.Line1, n[i], NULL, 0, &v);\r\n"
+                       "        fprintf(f, \" %d\", v.type == AXV_REAL ? (int)v.r : (int)v.i);\r\n    }\r\n"
+                       "    fprintf(f, \"\\n\");\r\n"
                        "    fclose(f);\r\n    ax_close(Form1.Self);\r\n}\r\n\r\nint main(int argc, char **argv)\r\n{\r\n"
                        "    if (ax_init(argc, argv))\r\n        return 1;\r\n    Application_CreateForms();\r\n"
                        "    AxControl *t = ax_create(AX_TIMER, Form1.Self, \"Quit\");\r\n    ax_set_interval(t, 3000);\r\n"
@@ -79,6 +90,14 @@ CASES = [
       'drop: Panel1 at 200,24 in Form1', 'drop: CheckBox1 at 8,8 in Panel1',
       '~obj: CheckBox1 TCheckBox in Panel1 at 8,8', "set: Caption = '&OK'", 'insp: Caption = &OK',
       "inspector: '1bad' is not a valid component name", 'saved: Form1.xfm', 'close query: 1', 'ended'],
+     {'f1': {'Form1.xfm': FORM}}),
+    # a TLine: drawn from end to end, taken near itself only, moved, its second end dragged, its pen, saved
+    ('line', 'open:/d/f1/Form1.xfm;tool:TLine;dz:down:40,40;dz:move:100,80;dz:up:200,121;obj:Line1;dz:click:60,110;selected;'
+             'dz:down:103,71;dz:move:113,81;dz:up:119,87;dz:down:216,136;dz:move:230,100;dz:up:240,57;obj:Line1;'
+             'prop:Pen.Width=3;insp:X2;live:Line1;xfm;cmd:SaveAll;wait:30000;quit',
+     ['drop: Line1 at 40,40 in Form1', 'obj: Line1 TLine in Form1 from 40,40 to 200,120', 'selected: 1, first Form1',
+      'moved: Line1 to 56,56', 'line: Line1 from 56,56 to 240,56', 'obj: Line1 TLine in Form1 from 56,56 to 240,56',
+      'insp: X2 = 240', '~live: Line1 at 55,55 size 187x3', 'xfm:     Pen.Width = 3', 'saved: Form1.xfm', 'ended'],
      {'f1': {'Form1.xfm': FORM}}),
     # TCodeEdit on TOS (B13b): a file opened, a caret moved, typed, its colouring (the C lexer: printf an identifier,
     # 11), a word replaced, saved
@@ -104,7 +123,8 @@ CASES = [
     # a forms project built on the Atari: its form made as C there, a GEM program (.PRG: it uses AESXCL), run
     ('native-forms', 'open:/d/f/Hello.axproj;platform:tos-m68k;cmd:RunNoDebug;waitbuild;wait:30000;quit',
      ['forms: 1 made as C in gen', 'build: started Hello.PRG', 'build: ok, 0 warnings', 'run: Hello.PRG',
-      "file:FORM.TXT=~shown: Made from a form, It's #1", 'ended'], {'f': forms()}),
+      "file:FORM.TXT=~shown: Made from a form, It's #1",
+      'file:FORM.TXT=line: 8 180 200 150 3', 'ended'], {'f': forms()}),
     # B13e: Basic and Pascal on the Atari -- AES-X's gxbasic.ttp and gxpascal.ttp there (/usr/bin/gxbasic, gxpascal:
     # their C, then GCC with gx's run times), the program a GEM one (.PRG), run: what it wrote read back
     ('native-basic', 'open:/d/b/Hello.axproj;platform:tos-m68k;cmd:RunNoDebug;waitbuild;wait:20000;quit',
@@ -113,11 +133,13 @@ CASES = [
     ('native-pascal', 'open:/d/p/Hello.axproj;platform:tos-m68k;cmd:RunNoDebug;waitbuild;wait:20000;quit',
      ['build: started Hello.PRG', 'build: ok, 0 warnings', 'run: Hello.PRG', 'file:PAS.TXT=hello from Pascal 32 1.4',
       'ended'], {'p': {'Hello.axproj': PAS_PROJ, 'Hello.dpr': PAS}}),
-    # new forms projects in Basic and in Pascal, made and built on the Atari
-    ('native-basic-form', 'newproject:/d/fb|Hello|basic;platform:tos-m68k;cmd:Build;waitbuild;quit',
-     ['build: started Hello.PRG', 'build: ok, 0 warnings', 'ended'], {}),
-    ('native-pascal-form', 'newproject:/d/fp|Hello|pascal;platform:tos-m68k;cmd:Build;waitbuild;quit',
-     ['build: started Hello.PRG', 'build: ok, 0 warnings', 'ended'], {}),
+    # new forms projects in Basic and in Pascal, a line drawn on each one's form, made and built on the Atari
+    ('native-basic-form', 'newproject:/d/fb|Hello|basic;open:/d/fb/Form1.xfm;tool:TLine;dz:down:24,120;dz:move:60,125;dz:up:200,136;cmd:SaveAll;'
+     'platform:tos-m68k;cmd:Build;waitbuild;quit',
+     ['drop: Line1 at 24,120 in Form1', 'build: started Hello.PRG', 'build: ok, 0 warnings', 'ended'], {}),
+    ('native-pascal-form', 'newproject:/d/fp|Hello|pascal;open:/d/fp/Unit1.xfm;tool:TLine;dz:down:24,120;dz:move:60,125;dz:up:200,136;cmd:SaveAll;'
+     'platform:tos-m68k;cmd:Build;waitbuild;quit',
+     ['drop: Line1 at 24,120 in Form1', 'build: started Hello.PRG', 'build: ok, 0 warnings', 'ended'], {}),
 ]
 
 

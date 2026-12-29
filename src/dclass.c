@@ -224,6 +224,19 @@ static const PropDef p_component[] = {
     P_END
 };
 static const PropDef p_none[] = { P_END };
+/* TLine (VB6's Line): its ends, BorderStyle VB6's (0 none, 1 solid, 2 dashes, 3 dots, 4 dash dot, 5 dash dot dot) */
+static const PropDef p_line[] = {
+    { "X1", PT_INT, NULL, "", NULL, NULL, NULL, 1 },
+    { "Y1", PT_INT, NULL, "", NULL, NULL, NULL, 1 },
+    { "X2", PT_INT, NULL, "", NULL, NULL, NULL, 1 },
+    { "Y2", PT_INT, NULL, "", NULL, NULL, NULL, 1 },
+    { "Pen.Color", PT_COLOR, COLORS, "clBlack", NULL, NULL, NULL, 1 },
+    { "Pen.Width", PT_INT, NULL, "1", NULL, NULL, NULL, 1 },
+    { "BorderStyle", PT_INT, NULL, "1", NULL, NULL, NULL, 1 },
+    { "Visible", PT_BOOL, NULL, "True", NULL, NULL, "ax_set_visible" },
+    { "Tag", PT_INT, NULL, "0", NULL, NULL, "ax_set_tag" },
+    P_END
+};
 
 #define CLICKS "OnClick OnDblClick"
 #define FOCUS_EV "OnEnter OnExit OnKeyDown OnKeyPress"
@@ -248,6 +261,7 @@ const ClassDef dc_classes[] = {
     { "TCheckListBox", AX_CHECKLISTBOX, "Additional", 121, 97, 0, 0, 1, NULL, p_checklist,
       CLICKS " OnClickCheck " FOCUS_EV },
     { "TBevel", AX_BEVEL, "Additional", 50, 50, 0, 0, 0, NULL, p_bevel, "" },
+    { "TLine", AX_SHAPE, "Additional", 96, 0, 0, 0, 0, NULL, p_line, "", 1 },
     { "TSplitter", AX_SPLITTER, "Additional", 3, 100, 0, 0, 0, NULL, p_none, "OnMoved" },
     { "TStringGrid", AX_STRINGGRID, "Additional", 320, 120, 0, 0, 1, NULL, p_grid, CLICKS " " FOCUS_EV },
     { "TPaintBox", AX_PAINTBOX, "System", 105, 105, 0, 0, 0, NULL, p_none,
@@ -346,7 +360,8 @@ void dc_props(const ClassDef *cd, void (*fn)(const PropDef *p, void *data), void
         for (const PropDef *p = dc_form; p->name; p++)
             list[n++] = p;
     } else {
-        if (!cd->nonvisual)
+        if (cd->line) {                     /* (all in its own) */
+        } else if (!cd->nonvisual)
             for (const PropDef *p = dc_common; p->name; p++)
                 list[n++] = p;
         else {

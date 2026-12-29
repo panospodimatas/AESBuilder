@@ -276,7 +276,7 @@ static void props_in_order(struct gen *g, const XfmObj *o, const ClassDef *cd, c
     if (!o->parent) {
         lists[0] = dc_form;
     } else {
-        if (!cd->nonvisual)
+        if (!cd->nonvisual && !cd->line)
             lists[0] = dc_common;
         if (cd->focusable)
             lists[1] = dc_focus;
@@ -347,8 +347,11 @@ static void component(struct gen *g, const XfmObj *o)
     char kind[64];
     kind_name(o->cls, kind, sizeof(kind));
     g->codeedit |= cd->kind == AX_CODEEDIT;
-    say(&g->c, "\n    %s = ax_create(%s, %s, \"%s\");\n", who, kind, parent, o->name);
-    if (!cd->nonvisual && cd->kind != AX_TABSHEET)
+    if (cd->line)                           /* (no kind of its own; its place: its ends, among its properties) */
+        say(&g->c, "\n    %s = ax_create_component(\"%s\", %s, \"%s\");\n", who, o->cls, parent, o->name);
+    else
+        say(&g->c, "\n    %s = ax_create(%s, %s, \"%s\");\n", who, kind, parent, o->name);
+    if (!cd->nonvisual && !cd->line && cd->kind != AX_TABSHEET)
         say(&g->c, "    ax_set_bounds(%s, %d, %d, %d, %d);\n", who, xfm_int(o, "Left", 0), xfm_int(o, "Top", 0),
             xfm_int(o, "Width", cd->w), xfm_int(o, "Height", cd->h));
     props_in_order(g, o, cd, who);

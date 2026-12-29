@@ -6,6 +6,7 @@
  * change), and over it the overlay, a TPaintBox that takes the mouse and the keys and draws the grips.  The
  * overlay is never freed while the designer lives (it may be in its own mouse handler), the surface's children
  * are.  Coordinates are the form's client's (the overlay's).
+ * A TLine is where its two ends are (X1, Y1, X2, Y2 in the .xfm): a grip at each, taken near the line itself.
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 #include <stdio.h>
@@ -19,6 +20,7 @@
 #define GRIP    6
 #define MAXSEL  128
 #define TITLE_H 30
+#define NEAR_LINE 4              /* a click this near a line is on it */
 
 struct live {
     XfmObj *o;
@@ -41,7 +43,7 @@ struct Designer {
     /* the mouse */
     int mode, moved, grip, x0, y0;
     XfmObj *drop_parent;
-    struct { int l, t, w, h; } orig[MAXSEL];
+    struct { int l, t, w, h, e[4]; } orig[MAXSEL];    /* (e: a line's ends) */
     int cw, ch;                     /* the client's size while it is being sized */
 };
 
@@ -86,6 +88,60 @@ void designer_set_tool(const char *cls)
 const ClassDef *designer_class(const XfmObj *o)
 {
     return !o->parent ? dc_find("TForm") : dc_find(o->cls);
+}
+
+/* ---- a TLine's ends ---- */
+
+static const char *const g_ends[4] = { "X1", "Y1", "X2", "Y2" };
+
+int designer_line_ends(const XfmObj *o, int e[4])
+{
+    const ClassDef *cd = o ? dc_find(o->cls) : NULL;         /* (o may be in no form yet: pasted) */
+    if (!cd || !cd->line)
+        return 0;
+    for (int i = 0; i < 4; i++)
+        e[i] = xfm_int(o, g_ends[i], i == 2 ? 99 : 0);     /* (AESXCL's own: 100 pixels across) */
+    return 1;
+}
+
+static void set_ends(XfmObj *o, const int e[4])
+{
+    for (int i = 0; i < 4; i++)
+        xfm_set_int(o, g_ends[i], e[i]);
+}
+
+/* the live line there; an AESXCL without TLine (a box in its place): the box round its ends */
+static void place_line(AxControl *c, const int e[4])
+{
+    int none = 0;
+    for (int i = 0; i < 4; i++) {
+        AxValue v = { AXV_INT, e[i], 0, NULL };
+        none |= ax_member_set(c, g_ends[i], NULL, 0, &v) == AX_MEMBER_NONE;
+    }
+    if (none)
+        ax_set_bounds(c, e[0] < e[2] ? e[0] : e[2], e[1] < e[3] ? e[1] : e[3], abs(e[2] - e[0]) + 1, abs(e[3] - e[1]) + 1);
+}
+
+/* an object's place in its parent (a line's: its first end), and moved from there */
+static void obj_pos(const XfmObj *o, int def, int *x, int *y)
+{
+    int e[4];
+    if (designer_line_ends(o, e))
+        *x = e[0], *y = e[1];
+    else
+        *x = xfm_int(o, "Left", def), *y = xfm_int(o, "Top", def);
+}
+
+static void obj_shift(XfmObj *o, int dx, int dy)
+{
+    int e[4];
+    if (designer_line_ends(o, e)) {
+        e[0] += dx, e[1] += dy, e[2] += dx, e[3] += dy;
+        set_ends(o, e);
+    } else {
+        xfm_set_int(o, "Left", xfm_int(o, "Left", 0) + dx);
+        xfm_set_int(o, "Top", xfm_int(o, "Top", 0) + dy);
+    }
 }
 
 XfmObj *designer_root(const Designer *dz) { return dz->root; }
@@ -135,6 +191,32 @@ static int obj_rect(const Designer *dz, const XfmObj *o, int *x, int *y, int *w,
     ax_client_rect(c, x, y, w, h);
     *x -= ox, *y -= oy;
     return 1;
+}
+
+/* a line's ends in the client's coordinates, where it is shown now; 0: no line, or not shown */
+static int shown_ends(const Designer *dz, const XfmObj *o, int e[4])
+{
+    int x, y, w, h;
+    if (!designer_line_ends(o, e) || !obj_rect(dz, o, &x, &y, &w, &h))
+        return 0;
+    AxControl *c = live_of(dz, o);
+    for (int i = 0; i < 4; i++) {           /* (while it is dragged: the live one's) */
+        AxValue v = { AXV_INT, 0, 0, NULL };
+        if (ax_member_get(c, g_ends[i], NULL, 0, &v) == AX_MEMBER_OK)
+            e[i] = v.type == AXV_REAL ? (int)v.r : (int)v.i;
+        e[i] += i & 1 ? y - ax_top(c) : x - ax_left(c);
+    }
+    return 1;
+}
+
+/* x, y on the line, or this many pixels off its pen */
+static int on_line(const XfmObj *o, const int e[4], int x, int y, int off)
+{
+    double dx = e[2] - e[0], dy = e[3] - e[1], px = x - e[0], py = y - e[1], len = dx * dx + dy * dy;
+    double u = len > 0 ? (px * dx + py * dy) / len : 0, near = off + xfm_int(o, "Pen.Width", 1) / 2;
+    u = u < 0 ? 0 : u > 1 ? 1 : u;
+    px -= u * dx, py -= u * dy;
+    return px * px + py * py <= near * near;
 }
 
 struct apply_ctx {
@@ -250,12 +332,19 @@ static void build(Designer *dz, XfmObj *o, AxControl *parent)
             c = ax_create(AX_PANEL, parent, lname);     /* not drawn here: its class's name in a box */
             ax_set_bevel_outer(c, AX_BVLOWERED);
             ax_set_caption(c, k->cls);
+        } else if (cd->line) {
+            c = ax_create_component(k->cls, parent, lname);
+            if (!c)                         /* an AESXCL older than TLine: a box there */
+                c = ax_create(AX_PANEL, parent, lname);
         } else {
             c = ax_create(cd->kind, parent, lname);
         }
         if (!c)
             continue;
-        if (!cd || cd->kind != AX_TABSHEET)
+        int e[4];
+        if (designer_line_ends(k, e))
+            place_line(c, e);
+        else if (!cd || cd->kind != AX_TABSHEET)
             ax_set_bounds(c, l, t, xfm_int(k, "Width", cd ? cd->w : 65), xfm_int(k, "Height", cd ? cd->h : 65));
         if (cd) {
             struct apply_ctx a = { k, c };
@@ -313,10 +402,16 @@ static void rebuild(Designer *dz)
 
 static void grip_rects(const Designer *dz, const XfmObj *o, int r[8][4], int *n)
 {
-    int x, y, w, h;
+    int x, y, w, h, e[4];
     *n = 0;
     if (!obj_rect(dz, o, &x, &y, &w, &h))
         return;
+    if (shown_ends(dz, o, e)) {             /* a line: its first end, its second */
+        for (int i = 0; i < 2; i++)
+            r[i][0] = e[2 * i] - GRIP / 2, r[i][1] = e[2 * i + 1] - GRIP / 2, r[i][2] = r[i][3] = GRIP;
+        *n = 2;
+        return;
+    }
     if (o == dz->root) {                    /* the form: its right, its bottom, the corner */
         int g[8][2] = { { -1, -1 }, { -1, -1 }, { -1, -1 }, { w - GRIP, h / 2 - GRIP / 2 }, { w - GRIP, h - GRIP },
                         { w / 2 - GRIP / 2, h - GRIP }, { -1, -1 }, { -1, -1 } };
@@ -336,7 +431,12 @@ static void grip_rects(const Designer *dz, const XfmObj *o, int r[8][4], int *n)
 static int covered(const Designer *dz, int x, int y)
 {
     for (int i = 0; i < dz->root->nkids; i++) {
-        int cx, cy, cw, ch;
+        int cx, cy, cw, ch, e[4];
+        if (designer_line_ends(dz->root->kids[i], e)) {     /* (nothing of its box but the line) */
+            if (shown_ends(dz, dz->root->kids[i], e) && on_line(dz->root->kids[i], e, x, y, 1))
+                return 1;
+            continue;
+        }
         if (obj_rect(dz, dz->root->kids[i], &cx, &cy, &cw, &ch) && x >= cx && y >= cy && x < cx + cw && y < cy + ch)
             return 1;
     }
@@ -407,7 +507,12 @@ static XfmObj *hit(const Designer *dz, XfmObj *o, int x, int y, int containers_o
 {
     for (int i = o->nkids - 1; i >= 0; i--) {
         XfmObj *k = o->kids[i];
-        int kx, ky, kw, kh;
+        int kx, ky, kw, kh, e[4];
+        if (designer_line_ends(k, e)) {
+            if (!containers_only && shown_ends(dz, k, e) && on_line(k, e, x, y, NEAR_LINE))
+                return k;
+            continue;
+        }
         if (!obj_rect(dz, k, &kx, &ky, &kw, &kh) || x < kx || y < ky || x >= kx + kw || y >= ky + kh)
             continue;
         const ClassDef *cd = dc_find(k->cls);
@@ -504,6 +609,7 @@ static void keep_orig(Designer *dz)
         AxControl *c = live_of(dz, dz->sel[i]);
         dz->orig[i].l = c ? ax_left(c) : 0, dz->orig[i].t = c ? ax_top(c) : 0;
         dz->orig[i].w = c ? ax_width(c) : 0, dz->orig[i].h = c ? ax_height(c) : 0;
+        designer_line_ends(dz->sel[i], dz->orig[i].e);
     }
 }
 
@@ -533,8 +639,23 @@ static void resized_rect(const Designer *dz, int dx, int dy, int *l, int *t, int
     *w = r - *l, *h = b - *t;
 }
 
+/* the i-th selected line's ends after a drag: moved as it is, its first end on the grid; or the end taken */
+static void moved_ends(const Designer *dz, int i, int dx, int dy, int e[4])
+{
+    const int *o = dz->orig[i].e;
+    memcpy(e, o, 4 * sizeof(int));
+    if (dz->mode == M_RESIZE) {
+        int *p = e + 2 * dz->grip;
+        p[0] = snap(p[0] + dx), p[1] = snap(p[1] + dy);
+        return;
+    }
+    dx = snap(o[0] + dx) - o[0], dy = snap(o[1] + dy) - o[1];
+    e[0] += dx, e[1] += dy, e[2] += dx, e[3] += dy;
+}
+
 static void designer_mouse_held(Designer *dz, int ev, int x, int y, unsigned shift)
 {
+    int e[4];
     if (ev == DZM_DOWN) {
         dz->x0 = x, dz->y0 = y, dz->moved = 0, dz->mode = M_NONE;
         if (g_tool) {
@@ -576,7 +697,9 @@ static void designer_mouse_held(Designer *dz, int ev, int x, int y, unsigned shi
         if (dz->mode == M_MOVE) {
             for (int i = 0; i < dz->nsel; i++) {
                 AxControl *c = live_of(dz, dz->sel[i]);
-                if (c && dz->sel[i] != dz->root && !aligned(dz->sel[i]))
+                if (c && designer_line_ends(dz->sel[i], e))
+                    moved_ends(dz, i, dx, dy, e), place_line(c, e);
+                else if (c && dz->sel[i] != dz->root && !aligned(dz->sel[i]))
                     ax_set_bounds(c, snap(dz->orig[i].l + dx), snap(dz->orig[i].t + dy), dz->orig[i].w,
                                   dz->orig[i].h);
             }
@@ -584,7 +707,9 @@ static void designer_mouse_held(Designer *dz, int ev, int x, int y, unsigned shi
         } else if (dz->mode == M_RESIZE) {
             int l, t, w, h;
             resized_rect(dz, dx, dy, &l, &t, &w, &h);
-            if (dz->sel[0] == dz->root)
+            if (designer_line_ends(dz->sel[0], e))
+                moved_ends(dz, 0, dx, dy, e), place_line(live_of(dz, dz->sel[0]), e);
+            else if (dz->sel[0] == dz->root)
                 frame_size(dz, w, h);
             else
                 ax_set_bounds(live_of(dz, dz->sel[0]), l, t, w, h);
@@ -594,6 +719,9 @@ static void designer_mouse_held(Designer *dz, int ev, int x, int y, unsigned shi
     }
     /* DZM_UP */
     int mode = dz->mode;
+    int line = mode == M_RESIZE && designer_line_ends(dz->sel[0], e);
+    if (line)
+        moved_ends(dz, 0, dx, dy, e);
     dz->mode = M_NONE;
     if (mode == M_DROP) {
         XfmObj *p = dz->drop_parent;
@@ -602,7 +730,10 @@ static void designer_mouse_held(Designer *dz, int ev, int x, int y, unsigned shi
             obj_rect(dz, p, &px, &py, &pw, &ph);
         int l = dz->x0 < x ? dz->x0 : x, t = dz->y0 < y ? dz->y0 : y;
         int w = dz->moved ? abs(dx) : 0, h = dz->moved ? abs(dy) : 0;
-        if (w < 8 || h < 8)
+        const ClassDef *cd = dc_find(g_tool);
+        if (cd && cd->line)                 /* from where the button went down to where it came up */
+            l = dz->x0, t = dz->y0, w = dz->moved ? dx : 0, h = dz->moved ? dy : 0;
+        else if (w < 8 || h < 8)
             w = h = 0, l = dz->x0, t = dz->y0;
         char *cls = _strdup(g_tool);
         designer_set_tool(NULL);
@@ -616,18 +747,29 @@ static void designer_mouse_held(Designer *dz, int ev, int x, int y, unsigned shi
         snapshot(dz);
         for (int i = 0; i < dz->nsel; i++) {
             AxControl *c = live_of(dz, dz->sel[i]);
-            if (c && dz->sel[i] != dz->root && !aligned(dz->sel[i])) {
+            if (c && designer_line_ends(dz->sel[i], e)) {
+                moved_ends(dz, i, dx, dy, e);
+                set_ends(dz->sel[i], e);
+            } else if (c && dz->sel[i] != dz->root && !aligned(dz->sel[i])) {
                 xfm_set_int(dz->sel[i], "Left", ax_left(c));
                 xfm_set_int(dz->sel[i], "Top", ax_top(c));
             }
         }
-        ab_trace("moved: %s to %d,%d", dz->sel[0]->name, xfm_int(dz->sel[0], "Left", 0), xfm_int(dz->sel[0], "Top", 0));
+        int l, t;
+        obj_pos(dz->sel[0], 0, &l, &t);
+        ab_trace("moved: %s to %d,%d", dz->sel[0]->name, l, t);
         changed(dz);
     } else if (mode == M_RESIZE) {
         int l, t, w, h;
         resized_rect(dz, dx, dy, &l, &t, &w, &h);
         snapshot(dz);
         XfmObj *o = dz->sel[0];
+        if (line) {
+            set_ends(o, e);
+            ab_trace("line: %s from %d,%d to %d,%d", o->name, e[0], e[1], e[2], e[3]);
+            changed(dz);
+            return;
+        }
         if (o == dz->root) {
             xfm_set_int(o, "ClientWidth", w);
             xfm_set_int(o, "ClientHeight", h);
@@ -690,7 +832,13 @@ static int designer_key_held(Designer *dz, unsigned scan, unsigned shift)
             if (o == dz->root || aligned(o))
                 continue;
             AxControl *c = live_of(dz, o);
-            if (shift & AX_SSCTRL) {
+            int e[4];
+            if (designer_line_ends(o, e)) { /* (Shift: its second end) */
+                if (shift & AX_SSCTRL)
+                    e[0] += dx, e[1] += dy;
+                e[2] += dx, e[3] += dy;
+                set_ends(o, e);
+            } else if (shift & AX_SSCTRL) {
                 xfm_set_int(o, "Left", (c ? ax_left(c) : 0) + dx);
                 xfm_set_int(o, "Top", (c ? ax_top(c) : 0) + dy);
             } else if (c) {
@@ -734,9 +882,16 @@ static XfmObj *designer_drop_held(Designer *dz, const char *cls, XfmObj *parent,
     char name[64];
     xfm_unique_name(dz->root, cls, name, sizeof(name));
     XfmObj *o = xfm_new(cls, name);
-    xfm_set_int(o, "Left", snap(x));
-    xfm_set_int(o, "Top", snap(y));
-    if (!cd->nonvisual) {
+    if (cd->line) {
+        int e[4] = { snap(x), snap(y), snap(x + w), snap(y + h) };
+        if (e[0] == e[2] && e[1] == e[3])
+            e[2] += cd->w;
+        set_ends(o, e);
+    } else {
+        xfm_set_int(o, "Left", snap(x));
+        xfm_set_int(o, "Top", snap(y));
+    }
+    if (!cd->nonvisual && !cd->line) {
         if (!strcmp(cls, "TStatusBar")) {
             xfm_set(o, "Align", "alBottom");
         } else if (!strcmp(cls, "TSplitter")) {
@@ -750,7 +905,8 @@ static XfmObj *designer_drop_held(Designer *dz, const char *cls, XfmObj *parent,
             xfm_set_int(o, "TabOrder", count_focusable(parent));
     }
     xfm_add(parent, o, -1);
-    ab_trace("drop: %s at %d,%d in %s", name, xfm_int(o, "Left", 0), xfm_int(o, "Top", 0), parent->name);
+    obj_pos(o, 0, &x, &y);
+    ab_trace("drop: %s at %d,%d in %s", name, x, y, parent->name);
     rebuild(dz);
     designer_select(dz, o, 0);
     dz_tell(dz, DZ_MODEL);
@@ -1013,13 +1169,15 @@ static void designer_paste_held(Designer *dz)
         XfmObj *o = clip->kids[0];
         xfm_detach(o);
         rename_all(dz, o);
-        for (int i = 0; i < target->nkids; i++)     /* not right over a control already there */
-            if (xfm_int(target->kids[i], "Left", -1) == xfm_int(o, "Left", 0) &&
-                xfm_int(target->kids[i], "Top", -1) == xfm_int(o, "Top", 0)) {
-                xfm_set_int(o, "Left", xfm_int(o, "Left", 0) + GRID);
-                xfm_set_int(o, "Top", xfm_int(o, "Top", 0) + GRID);
+        for (int i = 0; i < target->nkids; i++) {   /* not right over a control already there */
+            int kx, ky, x, y;
+            obj_pos(target->kids[i], -1, &kx, &ky);
+            obj_pos(o, 0, &x, &y);
+            if (kx == x && ky == y) {
+                obj_shift(o, GRID, GRID);
                 i = -1;
             }
+        }
         xfm_add(target, o, -1);
         if (dz->nsel < MAXSEL)
             dz->sel[dz->nsel++] = o;
