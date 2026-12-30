@@ -78,6 +78,55 @@ static const char FORM[] =
     "  end\r\n"
     "end\r\n";
 
+/* a form with frames: inline ones, their inherited controls (one with its place), an inherited one outside them */
+static const char FRAMES[] =
+    "inherited Form1: TForm1\r\n"
+    "  Left = 0\r\n"
+    "  inherited Own: TButton\r\n"
+    "    Caption = 'x'\r\n"
+    "  end\r\n"
+    "  inline First: TPart\r\n"
+    "    Left = 10\r\n"
+    "    inherited Edit1: TEdit [2]\r\n"
+    "      Text = 'a'\r\n"
+    "    end\r\n"
+    "    object Mine: TLabel\r\n"
+    "    end\r\n"
+    "  end\r\n"
+    "  inline Second: TPart [0]\r\n"
+    "    inherited Inner: TPart\r\n"
+    "      inherited Edit1: TEdit\r\n"
+    "      end\r\n"
+    "    end\r\n"
+    "  end\r\n"
+    "  object Edit1: TEdit\r\n"
+    "  end\r\n"
+    "end\r\n";
+
+static void frames(void)
+{
+    char err[200];
+    XfmObj *f = xfm_read(FRAMES, err, sizeof(err));
+    check("a form with frames read", f != NULL);
+    if (!f)
+        return;
+    char *w = xfm_write(f);
+    check_str("frames written back as read", w, FRAMES);
+    free(w);
+    XfmObj *c = xfm_clone(f);
+    w = xfm_write(c);
+    check_str("frames cloned", w, FRAMES);
+    free(w);
+    xfm_free(c);
+    XfmObj *first = xfm_find(f, "First");
+    check("inline, inherited, object", f->inherited == 1 && first->inherited == 2 && first->kids[1]->inherited == 0);
+    check("a frame's own control", xfm_of_frame(first->kids[0]) && !xfm_of_frame(first->kids[1]) && !xfm_of_frame(first) &&
+                                   !xfm_of_frame(xfm_find(f, "Own")));
+    check("the form's Edit1, not a frame's", xfm_find(f, "Edit1") == first->kids[0] &&
+                                             xfm_find_own(f, "Edit1") == f->kids[f->nkids - 1]);
+    xfm_free(f);
+}
+
 int main(void)
 {
     char err[200] = "";
@@ -143,6 +192,7 @@ int main(void)
     check("an error's line", !xfm_read("object A: TForm\r\n  Caption 'x'\r\nend\r\n", err, sizeof(err)) &&
                              strstr(err, "line 2") != NULL);
     xfm_free(again), xfm_free(c), xfm_free(f);
+    frames();
     printf(failed ? "%d failed\n" : "all passed\n", failed);
     return failed != 0;
 }

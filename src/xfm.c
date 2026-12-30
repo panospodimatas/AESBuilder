@@ -14,6 +14,7 @@ XfmObj *xfm_new(const char *cls, const char *name)
     XfmObj *o = calloc(1, sizeof(*o));
     snprintf(o->cls, sizeof(o->cls), "%s", cls ? cls : "");
     snprintf(o->name, sizeof(o->name), "%s", name ? name : "");
+    o->place = -1;
     return o;
 }
 
@@ -36,6 +37,7 @@ XfmObj *xfm_clone(const XfmObj *o)
 {
     XfmObj *c = xfm_new(o->cls, o->name);
     c->inherited = o->inherited;
+    c->place = o->place;
     for (int i = 0; i < o->nprops; i++)
         xfm_set(c, o->props[i].name, o->props[i].value);
     for (int i = 0; i < o->nkids; i++)
@@ -82,6 +84,29 @@ XfmObj *xfm_find(XfmObj *root, const char *name)
         return root;
     for (int i = 0; i < root->nkids; i++) {
         XfmObj *f = xfm_find(root->kids[i], name);
+        if (f)
+            return f;
+    }
+    return NULL;
+}
+
+int xfm_of_frame(const XfmObj *o)
+{
+    if (o->inherited == 1)
+        for (const XfmObj *p = o->parent; p; p = p->parent)
+            if (p->inherited == 2)
+                return 1;
+    return 0;
+}
+
+XfmObj *xfm_find_own(XfmObj *root, const char *name)
+{
+    if (!root)
+        return NULL;
+    if (!_stricmp(root->name, name) && !xfm_of_frame(root))
+        return root;
+    for (int i = 0; i < root->nkids; i++) {
+        XfmObj *f = xfm_find_own(root->kids[i], name);
         if (f)
             return f;
     }
@@ -443,7 +468,7 @@ XfmObj *xfm_read(const char *text, char *err, size_t nerr)
         if (!*s)
             continue;
         if (!strncmp(s, "object ", 7) || !strncmp(s, "inherited ", 10) || !strncmp(s, "inline ", 7)) {
-            int inh = s[1] == 'n' && s[2] == 'h';
+            int inh = s[0] != 'i' ? 0 : s[2] == 'h' ? 1 : 2, place = -1;
             char *nm = strchr(s, ' ') + 1;
             while (*nm == ' ')
                 nm++;
@@ -459,13 +484,18 @@ XfmObj *xfm_read(const char *text, char *err, size_t nerr)
                 snprintf(cls, sizeof(cls), "%s", nm);   /* (an unnamed object: "object TClass") */
             }
             char *br = strchr(cls, ' ');            /* ("[2]": an inherited child's place) */
-            if (br)
+            if (br) {
+                char *sq = strchr(br, '[');
+                if (sq && isdigit((unsigned char)sq[1]))
+                    place = atoi(sq + 1);
                 *br = 0;
+            }
             char *nsp = strchr(name, ' ');
             if (nsp)
                 *nsp = 0;
             XfmObj *o = xfm_new(cls, name);
             o->inherited = inh;
+            o->place = place;
             if (!cur) {
                 if (root)
                     FAIL("line %d: a second form", lineno);
@@ -586,12 +616,17 @@ static void spaces(struct buf *b, int n)
 static void write_obj(struct buf *b, const XfmObj *o, int ind)
 {
     spaces(b, ind);
-    puts_(b, o->inherited ? "inherited " : "object ");
+    puts_(b, o->inherited == 1 ? "inherited " : o->inherited ? "inline " : "object ");
     if (o->name[0]) {
         puts_(b, o->name);
         puts_(b, ": ");
     }
     puts_(b, o->cls);
+    if (o->place >= 0) {
+        char t[24];
+        snprintf(t, sizeof(t), " [%d]", o->place);
+        puts_(b, t);
+    }
     puts_(b, "\r\n");
     for (int i = 0; i < o->nprops; i++) {
         spaces(b, ind + 2);

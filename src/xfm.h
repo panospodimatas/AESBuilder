@@ -27,7 +27,9 @@ typedef struct XfmProp {
 typedef struct XfmObj {
     char name[64];
     char cls[64];
-    int inherited;                  /* "inherited" (an inherited form's), else "object" */
+    int inherited;                  /* 1 "inherited" (an inherited form's, a frame's own control), 2 "inline" (a frame on a
+                                     * form), 0 "object" */
+    int place;                      /* an inherited one's place among its parent's ("inherited Edit1: TEdit [2]"), -1 none */
     XfmProp *props;
     int nprops;
     struct XfmObj **kids;
@@ -47,6 +49,9 @@ void xfm_add(XfmObj *parent, XfmObj *kid, int at);     /* at -1: last */
 void xfm_detach(XfmObj *o);
 int xfm_index(const XfmObj *o);             /* among its parent's */
 XfmObj *xfm_find(XfmObj *root, const char *name);
+int xfm_of_frame(const XfmObj *o);          /* a control of a frame on the form (inherited, in an inline one): its name is the
+                                             * frame's, and so is whether it is there */
+XfmObj *xfm_find_own(XfmObj *root, const char *name);  /* the form's own of that name, no frame's */
 void xfm_unique_name(XfmObj *root, const char *cls, char *out, size_t n);  /* TButton -> Button1, Button2 ... */
 
 const char *xfm_get(const XfmObj *o, const char *name);       /* the value's text; NULL not there */
