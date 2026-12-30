@@ -35,6 +35,18 @@
 #include "intel.h"
 
 static char g_steps[8192];
+
+/* a component by name; FRAME.NAME: a frame's */
+static XfmObj *object(XfmObj *root, const char *name)
+{
+    const char *dot = strchr(name, '.');
+    char first[64];
+    if (!dot)
+        return xfm_find(root, name);
+    snprintf(first, sizeof(first), "%.*s", (int)(dot - name), name);
+    XfmObj *f = xfm_find(root, first);
+    return f ? xfm_find(f, dot + 1) : NULL;
+}
 static char *g_at;
 static long long g_until;
 static AxControl *g_timer;
@@ -253,8 +265,10 @@ static void step_held(void)
             if (ab_new_project(step + 11, bar + 1, !lang ? 0 : !strcmp(lang, "c++") ? 1 : !strcmp(lang, "basic") ? 2 : !strcmp(lang, "pascal") ? 3 : 0))
                 ab_trace("newproject: could not");
         }
-    } else if (!strncmp(step, "tool:", 5))
-        panes_palette(step + 5, 0);
+    } else if (!strncmp(step, "tool:", 5)) {
+        if (panes_palette(step + 5, 0))
+            ab_trace("palette: no %s", step + 5);
+    }
     else if (!strncmp(step, "paldbl:", 7))
         panes_palette(step + 7, 1);
     else if (!strncmp(step, "prop:", 5)) {
@@ -288,7 +302,7 @@ static void step_held(void)
             sscanf(step + 7, "%x,%u", &scan, &sh);
             designer_key(dz, scan, sh);
         } else if (!strncmp(step, "sel:", 4)) {
-            designer_select(dz, xfm_find(designer_root(dz), step + 4), 0);
+            designer_select(dz, object(designer_root(dz), step + 4), 0);
         } else if (!strncmp(step, "obj:", 4)) {
             XfmObj *o = xfm_find(designer_root(dz), step + 4);
             int e[4];

@@ -12,6 +12,7 @@
 #include <sys/stat.h>
 #include "ab.h"
 #include "xfm.h"
+#include "dclass.h"
 #include <Scintilla.h>
 
 static int exists(const char *p)
@@ -45,8 +46,10 @@ int pas_unit(const char *form_path)
 }
 
 /* an event's parameters, as Delphi declares its handlers */
-const char *pas_params(const char *event)
+const char *pas_params(const char *cls, const char *event)
 {
+    if (!_stricmp(cls, "TDBNavigator") && (!strcmp(event, "OnClick") || !strcmp(event, "BeforeAction")))
+        return "(Sender: TObject; Button: TNavigateBtn)";
     static const char *const T[][2] = {
         { "OnKeyPress", "(Sender: TObject; var Key: Char)" },
         { "OnKeyDown", "(Sender: TObject; var Key: Word; Shift: TShiftState)" },
@@ -57,6 +60,12 @@ const char *pas_params(const char *event)
         { "OnClose", "(Sender: TObject; var Action: TCloseAction)" },
         { "OnCloseQuery", "(Sender: TObject; var CanClose: Boolean)" },
         { "OnDrawCell", "(Sender: TObject; ACol, ARow: Longint; Rect: TRect; State: TGridDrawState)" },
+        { "OnLinkClick", "(Sender: TObject; const Link: string; LinkType: TSysLinkType)" },
+        { "OnDataChange", "(Sender: TObject; Field: TField)" },
+        { "OnCellClick", "(Column: TColumn)" },
+        { "OnTitleClick", "(Column: TColumn)" },
+        { "OnDrawColumnCell", "(Sender: TObject; const Rect: TRect; DataCol: Integer; Column: TColumn; State: TGridDrawState)" },
+        { "OnDrawDataCell", "(Sender: TObject; const Rect: TRect; Field: TField; State: TGridDrawState)" },
     };
     for (size_t i = 0; i < sizeof(T) / sizeof(T[0]); i++)
         if (!strcmp(T[i][0], event))
@@ -64,7 +73,7 @@ const char *pas_params(const char *event)
     return "(Sender: TObject)";
 }
 
-/* the unit a component's class is in (gxPascal's VCL units, as Delphi's) */
+/* the unit a component's class is in (gxPascal's VCL units, as Delphi's); with those its handlers' parameters need */
 static const char *class_unit(const char *cls)
 {
     static const char *const U[][2] = {
@@ -86,6 +95,13 @@ static const char *class_unit(const char *cls)
         { "TReplaceDialog", "Dialogs" }, { "TValueListEditor", "ValEdit" }, { "TScrollBox", "Forms" },
         { "TWebBrowser", "WebView" }, { "TDriveComboBox", "FileCtrl" }, { "TDirectoryListBox", "FileCtrl" },
         { "TFileListBox", "FileCtrl" },
+        { "TPrintDialog", "Dialogs" }, { "TPrinterSetupDialog", "Dialogs" }, { "TOpenPictureDialog", "ExtDlgs" },
+        { "TSavePictureDialog", "ExtDlgs" }, { "TSpinEdit", "Spin" }, { "TSearchBox", "WinXCtrls" },
+        { "TButtonedEdit", "ExtCtrls" }, { "TLinkLabel", "ExtCtrls" }, { "TTrayIcon", "ExtCtrls" },
+        { "TDataSource", "DB" }, { "TDBGrid", "DB Grids DBGrids" }, { "TDBNavigator", "DB DBCtrls" },
+        { "TDBText", "DB DBCtrls" }, { "TDBEdit", "DB DBCtrls" }, { "TDBMemo", "DB DBCtrls" }, { "TDBImage", "DB DBCtrls" },
+        { "TDBListBox", "DB DBCtrls" }, { "TDBComboBox", "DB DBCtrls" }, { "TDBCheckBox", "DB DBCtrls" },
+        { "TDBRadioGroup", "DB DBCtrls" }, { "TDBLookupListBox", "DB DBCtrls" }, { "TDBLookupComboBox", "DB DBCtrls" },
     };
     for (size_t i = 0; i < sizeof(U) / sizeof(U[0]); i++)
         if (!_stricmp(U[i][0], cls))
@@ -180,20 +196,21 @@ static int word_is(const char *p, const char *w)
 
 struct handler {
     char name[128];
-    const char *event;
+    const char *event, *cls;                /* (its first one's) */
 };
 
 static void handlers(const XfmObj *o, struct handler *h, int *n)
 {
     for (int i = 0; i < o->nprops; i++) {
         const char *ev = o->props[i].name, *v = o->props[i].value;
-        if (strncmp(ev, "On", 2) || !isupper((unsigned char)ev[2]) || !v || !isalpha((unsigned char)*v))
+        if (!dc_is_event(ev) || !v || !isalpha((unsigned char)*v))
             continue;
         int seen = 0;
         for (int k = 0; k < *n; k++)
             seen |= !_stricmp(h[k].name, v);
         if (!seen && *n < 256) {
             snprintf(h[*n].name, sizeof(h[*n].name), "%s", v);
+            h[*n].cls = o->cls;
             h[(*n)++].event = ev;
         }
     }
@@ -236,7 +253,8 @@ static void fields_of(const XfmObj *root, const XfmObj *o, struct buf *b, struct
         const XfmObj *k = o->kids[i];
         char t[300], base[64];
         int index;
-        if (array_of(k, base, sizeof(base), &index)) {
+        if (xfm_of_frame(k)) {              /* (the frame's class has its field) */
+        } else if (array_of(k, base, sizeof(base), &index)) {
             char mark[80];
             snprintf(mark, sizeof(mark), "|%s|", base);
             if (!done->s || !strstr(done->s, mark)) {
@@ -260,14 +278,23 @@ static void fields(const XfmObj *o, struct buf *b)
 }
 
 /* the designer's namer for a Pascal form: a control array's elements share one handler (optClick; Delphi's handlers
- * have no Index: Sender tells them apart); 0 the designer's own name for the rest */
+ * have no Index: Sender tells them apart), a frame's control's is with the frame's name (Part1Button1Click: two frames
+ * have a Button1 each); 0 the designer's own name for the rest */
 int pas_handler_name(const XfmObj *o, const char *event, char *out, size_t n)
 {
     char base[64];
     int index;
+    const char *ev = event + (strncmp(event, "On", 2) ? 0 : 2);
+    if (xfm_of_frame(o)) {
+        const XfmObj *p = o->parent;
+        while (xfm_of_frame(p))
+            p = p->parent;
+        snprintf(out, n, "%s%s%s", p->name, o->name, ev);
+        return 1;
+    }
     if (!o->parent || !array_of(o, base, sizeof(base), &index))
         return 0;
-    snprintf(out, n, "%s%s", base, event + 2);
+    snprintf(out, n, "%s%s", base, ev);
     return 1;
 }
 
@@ -275,17 +302,23 @@ int pas_handler_name(const XfmObj *o, const char *event, char *out, size_t n)
 static void units_wanted(const XfmObj *o, const char *from, const char *to, struct buf *b, struct buf *added)
 {
     for (int i = 0; i < o->nkids; i++) {
-        const char *u = class_unit(o->kids[i]->cls);
-        int have = 0;
-        for (const char *p = from; u && p < to && !have; p++)
-            have = (p == from || !isalnum((unsigned char)p[-1])) && word_is(p, u);
-        for (const char *p = added->s; u && p && *p && !have; p++)
-            have = (p == added->s || p[-1] == ' ') && word_is(p, u);
-        if (u && !have) {
-            puts_(b, ", ");
-            puts_(b, u);
-            puts_(added, " ");
-            puts_(added, u);
+        const char *us = xfm_of_frame(o->kids[i]) ? NULL : class_unit(o->kids[i]->cls);
+        while (us && *us) {
+            char u[32];
+            size_t k = strcspn(us, " ");
+            snprintf(u, sizeof(u), "%.*s", (int)k, us);
+            us += k + (us[k] == ' ');
+            int have = 0;
+            for (const char *p = from; p < to && !have; p++)
+                have = (p == from || !isalnum((unsigned char)p[-1])) && word_is(p, u);
+            for (const char *p = added->s; p && *p && !have; p++)
+                have = (p == added->s || p[-1] == ' ') && word_is(p, u);
+            if (!have) {
+                puts_(b, ", ");
+                puts_(b, u);
+                puts_(added, " ");
+                puts_(added, u);
+            }
         }
         units_wanted(o->kids[i], from, to, b, added);
     }
@@ -359,7 +392,7 @@ int pas_sync_unit(const char *form_path, const XfmObj *root)
         fields(root, &b);
         for (int i = 0; i < nh; i++) {
             char t[400];
-            snprintf(t, sizeof(t), "    procedure %s%s;\r\n", hs[i].name, pas_params(hs[i].event));
+            snprintf(t, sizeof(t), "    procedure %s%s;\r\n", hs[i].name, pas_params(hs[i].cls, hs[i].event));
             puts_(&b, t);
         }
         p = to;
@@ -400,8 +433,13 @@ int pas_add_handler(const char *form_path, const XfmObj *root, const char *event
     AxControl *code = editor_open(pas);
     if (!code || ax_kind(code) != AX_CODEEDIT)
         return -1;
-    const char *text = ax_text(code);
-    int made = 0;
+    const char *text = ax_text(code), *cls = root->cls;
+    int made = 0, nh = 0;
+    struct handler hs[256];
+    handlers(root, hs, &nh);
+    for (int i = 0; i < nh; i++)            /* (whose it is: a TDBNavigator's OnClick has a Button) */
+        if (!_stricmp(hs[i].name, handler))
+            cls = hs[i].cls;
     if (!find_method(text, root->cls, handler)) {
         /* before the unit's last "end." */
         const char *last = NULL;
@@ -410,7 +448,7 @@ int pas_add_handler(const char *form_path, const XfmObj *root, const char *event
                 last = l;
         const char *nl = strstr(text, "\r\n") ? "\r\n" : "\n";
         char stub[800];
-        snprintf(stub, sizeof(stub), "procedure %s.%s%s;%sbegin%s  %send;%s%s", root->cls, handler, pas_params(event), nl,
+        snprintf(stub, sizeof(stub), "procedure %s.%s%s;%sbegin%s  %send;%s%s", root->cls, handler, pas_params(cls, event), nl,
                  nl, nl, nl, nl);
         intptr_t at = last ? (intptr_t)(last - text) : (intptr_t)strlen(text);
         ax_code_send(code, SCI_INSERTTEXT, (uintptr_t)at, (intptr_t)stub);

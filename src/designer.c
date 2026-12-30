@@ -64,7 +64,7 @@ void designer_handler_name(Designer *dz, const XfmObj *o, const char *event, cha
 {
     if (g_namer && g_namer(dz, o, event, out, n))
         return;
-    snprintf(out, n, "%s%s", o->parent ? o->name : "Form", event + 2);
+    snprintf(out, n, "%s%s", o->parent ? o->name : "Form", event + (strncmp(event, "On", 2) ? 0 : 2));
 }
 const char *designer_path(const Designer *dz) { return dz->path; }
 
@@ -299,6 +299,46 @@ static void apply_member(const PropDef *p, void *data)
         apply_one(p, data);
 }
 
+/* how a class of gxPascal's units looks, which its AESXCL component alone does not: buttons in an edit, links, a
+ * navigator's buttons; a data control's field (or its name) where the record's text comes */
+static void pascal_look(const XfmObj *o, const ClassDef *cd, AxControl *c)
+{
+#ifdef AX_OFPREVIEW                         /* (AES-X A13's; an older AESXCL: the plain component) */
+    if (!strcmp(cd->cls, "TSpinEdit")) {
+        ax_set_spin(c, xfm_int(o, "MinValue", 0), xfm_int(o, "MaxValue", 0), xfm_int(o, "Increment", 1));
+        ax_set_spin_value(c, xfm_int(o, "Value", 0));
+    } else if (!strcmp(cd->cls, "TSearchBox")) {
+        ax_set_edit_button(c, AX_EBRIGHT, AX_EBSEARCH);
+    } else if (!strcmp(cd->cls, "TButtonedEdit")) {
+        if (xfm_bool(o, "LeftButton.Visible", 0))
+            ax_set_edit_button(c, AX_EBLEFT, AX_EBDOTS);
+        if (xfm_bool(o, "RightButton.Visible", 0))
+            ax_set_edit_button(c, AX_EBRIGHT, AX_EBDOTS);
+    } else if (!strcmp(cd->cls, "TLinkLabel")) {
+        ax_link_label(c);
+        if (xfm_bool(o, "AutoSize", 1))
+            ax_link_fit(c, 1);
+    } else if (!strcmp(cd->cls, "TDBNavigator")) {
+        const PropDef *p = dc_prop(cd, "VisibleButtons");
+        const char *v = xfm_get(o, "VisibleButtons");
+        ax_set_data_buttons(c, dc_set_value(p, v ? v : p->def) << AX_DBFIRST, 0);
+    }
+#endif
+    if (!strcmp(cd->cls, "TDBLookupComboBox"))
+        ax_set_style(c, AX_CSDROPDOWNLIST);
+    if (dc_prop(cd, "DataField") && (cd->kind == AX_EDIT || cd->kind == AX_LABEL || cd->kind == AX_MEMO || cd->kind == AX_COMBOBOX)) {
+        char *f = xfm_string(o, "DataField");
+        const char *t = f && *f ? f : o->name;
+        if (cd->kind == AX_LABEL)
+            ax_set_caption(c, t);
+        else if (cd->kind == AX_COMBOBOX && ax_style(c) == AX_CSDROPDOWNLIST)
+            ax_set_items_text(c, t), ax_set_item_index(c, 0);
+        else
+            ax_set_text(c, t);
+        free(f);
+    }
+}
+
 static void add_live(Designer *dz, XfmObj *o, AxControl *c)
 {
     if (dz->nlive == dz->caplive) {
@@ -332,9 +372,9 @@ static void build(Designer *dz, XfmObj *o, AxControl *parent)
             c = ax_create(AX_PANEL, parent, lname);     /* not drawn here: its class's name in a box */
             ax_set_bevel_outer(c, AX_BVLOWERED);
             ax_set_caption(c, k->cls);
-        } else if (cd->line) {
-            c = ax_create_component(k->cls, parent, lname);
-            if (!c)                         /* an AESXCL older than TLine: a box there */
+        } else if (cd->line || cd->base) {
+            c = ax_create_component(cd->base ? cd->base : k->cls, parent, lname);
+            if (!c)                         /* an AESXCL older than it: a box there */
                 c = ax_create(AX_PANEL, parent, lname);
         } else {
             c = ax_create(cd->kind, parent, lname);
@@ -349,6 +389,8 @@ static void build(Designer *dz, XfmObj *o, AxControl *parent)
         if (cd) {
             struct apply_ctx a = { k, c };
             dc_props(cd, apply_one, &a);
+            if (cd->pascal)
+                pascal_look(k, cd, c);
         }
         ax_set_tab_stop(c, 0);
         add_live(dz, k, c);
@@ -867,7 +909,7 @@ static int count_focusable(const XfmObj *p)
 static XfmObj *designer_drop_held(Designer *dz, const char *cls, XfmObj *parent, int x, int y, int w, int h)
 {
     const ClassDef *cd = dc_find(cls);
-    if (!cd || cd->kind == 0)
+    if (!cd || cd->props == dc_form)
         return NULL;
     if (!parent)
         parent = dz->root;
@@ -921,19 +963,53 @@ static int has_selected_ancestor(const Designer *dz, const XfmObj *o)
     return 0;
 }
 
+/* the properties that name another component */
+static int names_one(const char *prop)
+{
+    static const char *const refs[] = { "Action", "ActiveControl", "Associate", "Database", "DataSet", "DataSource",
+        "FocusControl", "Icons", "Images", "LeftButton.DropDownMenu", "ListSource", "Menu", "PopupMenu",
+        "RightButton.DropDownMenu", "Transaction" };
+    for (size_t i = 0; i < sizeof(refs) / sizeof(refs[0]); i++)
+        if (!_stricmp(refs[i], prop))
+            return 1;
+    return 0;
+}
+
+/* a component renamed (to NULL: deleted): what names it, under o, follows, as in Delphi */
+static void refs_follow(XfmObj *o, const char *was, const char *to)
+{
+    for (int i = o->nprops - 1; i >= 0; i--)
+        if (names_one(o->props[i].name) && !_stricmp(o->props[i].value, was)) {
+            char prop[128];
+            snprintf(prop, sizeof(prop), "%s", o->props[i].name);     /* (xfm_set frees it) */
+            xfm_set(o, prop, to);
+        }
+    for (int i = 0; i < o->nkids; i++)
+        refs_follow(o->kids[i], was, to);
+}
+
+static void refs_drop(XfmObj *root, const XfmObj *gone)
+{
+    if (gone->name[0] && !xfm_of_frame(gone))
+        refs_follow(root, gone->name, NULL);
+    for (int i = 0; i < gone->nkids; i++)
+        refs_drop(root, gone->kids[i]);
+}
+
 static void designer_delete_held(Designer *dz)
 {
-    if (dz->nsel == 1 && dz->sel[0] == dz->root)
-        return;
-    snapshot(dz);
     XfmObj *gone[MAXSEL];
     int n = 0;
-    for (int i = 0; i < dz->nsel; i++)
-        if (dz->sel[i] != dz->root && !has_selected_ancestor(dz, dz->sel[i]))
+    for (int i = 0; i < dz->nsel; i++)      /* (a frame's own controls stay: the frame has them) */
+        if (dz->sel[i] != dz->root && !has_selected_ancestor(dz, dz->sel[i]) && !xfm_of_frame(dz->sel[i]))
             gone[n++] = dz->sel[i];
-    XfmObj *parent = n ? gone[0]->parent : dz->root;
+    if (!n)
+        return;
+    snapshot(dz);
+    XfmObj *parent = gone[0]->parent;
     for (int i = 0; i < n; i++) {
         ab_trace("deleted: %s", gone[i]->name);
+        refs_drop(dz->root, gone[i]);
         xfm_detach(gone[i]);
         xfm_free(gone[i]);
     }
@@ -956,7 +1032,7 @@ static void restore(Designer *dz, const char *text)
     dz->root = r;
     dz->nsel = 0;
     for (int i = 0; i < n; i++) {
-        XfmObj *o = xfm_find(r, names[i]);
+        XfmObj *o = xfm_find_own(r, names[i]);
         if (o)
             dz->sel[dz->nsel++] = o;
     }
@@ -999,6 +1075,17 @@ static int ident(const char *s)
     return 1;
 }
 
+/* DataSource1, or another unit's: DataModule1.DataSource1 */
+static int component_name(const char *s)
+{
+    const char *dot = s ? strchr(s, '.') : NULL;
+    char first[64];
+    if (!dot)
+        return ident(s);
+    snprintf(first, sizeof(first), "%.*s", (int)(dot - s), s);
+    return ident(first) && ident(dot + 1);
+}
+
 static int set_prop(Designer *dz, const char *name, const char *value, char *err, size_t nerr);
 
 int designer_set_prop(Designer *dz, const char *name_in, const char *value_in, char *err, size_t nerr)
@@ -1024,7 +1111,11 @@ static int set_prop(Designer *dz, const char *name, const char *value, char *err
             snprintf(err, nerr, "'%s' is not a valid component name", value ? value : "");
             return -1;
         }
-        XfmObj *same = xfm_find(dz->root, value);
+        if (xfm_of_frame(o)) {
+            snprintf(err, nerr, "%s is a control of the frame's, which names it", o->name);
+            return -1;
+        }
+        XfmObj *same = xfm_find_own(dz->root, value);
         if (same && same != o) {
             snprintf(err, nerr, "A component named %s already exists", value);
             return -1;
@@ -1038,6 +1129,7 @@ static int set_prop(Designer *dz, const char *name, const char *value, char *err
                 xfm_set_string(o, cd->text_prop, value);
             free(t);
         }
+        refs_follow(dz->root, o->name, value);
         snprintf(o->name, sizeof(o->name), "%s", value);
         ab_trace("renamed: %s", value);
         changed(dz);
@@ -1070,6 +1162,12 @@ static int set_prop(Designer *dz, const char *name, const char *value, char *err
             free(dz->undo[dz->nundo]);
             return -1;
         }
+        if (p && p->type == PT_REF && value && !component_name(value)) {
+            snprintf(err, nerr, "'%s' is not a component's name", value);
+            dz->nundo--;
+            free(dz->undo[dz->nundo]);
+            return -1;
+        }
         if (value && p && p->def && *p->def && !strcmp(value, p->def) && p->type != PT_STR)
             value = NULL;                   /* the default: not written */
         xfm_set(o, name, value);
@@ -1088,7 +1186,7 @@ static int set_prop(Designer *dz, const char *name, const char *value, char *err
     }
     ab_trace("set: %s = %s", name, value ? value : "(default)");
     changed(dz);
-    if (!strncmp(name, "On", 2) && value && ident(value) && g_handler)
+    if (dc_is_event(name) && value && ident(value) && g_handler)
         g_handler(dz, name, value);         /* its code: the stub made, shown */
     return 0;
 }
@@ -1111,8 +1209,8 @@ void designer_copy(Designer *dz)
     char *t = malloc(cap);
     t[0] = 0;
     for (int i = 0; i < dz->nsel; i++) {
-        if (dz->sel[i] == dz->root || has_selected_ancestor(dz, dz->sel[i]))
-            continue;
+        if (dz->sel[i] == dz->root || has_selected_ancestor(dz, dz->sel[i]) || xfm_of_frame(dz->sel[i]))
+            continue;                       /* (a frame's control is only what the form changes of it) */
         char *w = xfm_write(dz->sel[i]);
         size_t k = strlen(w);
         if (n + k + 1 > cap)
@@ -1137,7 +1235,8 @@ static void designer_cut_held(Designer *dz)
 
 static void rename_all(Designer *dz, XfmObj *o)
 {
-    if (xfm_find(dz->root, o->name)) {
+    if (xfm_of_frame(o)) {                  /* (its name is the frame's) */
+    } else if (xfm_find_own(dz->root, o->name)) {
         char name[64];
         xfm_unique_name(dz->root, o->cls, name, sizeof(name));
         snprintf(o->name, sizeof(o->name), "%s", name);

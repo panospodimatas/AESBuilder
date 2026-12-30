@@ -18,7 +18,8 @@ compiler messages that open the file at the line; the form designer (`.xfm` form
 Inspector, Structure view); forms made as C at each build, handlers' stubs in each form's unit; C++ projects as
 C++Builder's (`Unit1.cpp`, `Unit1.h` with its `__published` section kept by the IDE, `TForm1::Button1Click`); Basic
 projects as VB6's on gxBasic (`Form1.frm` beside `Form1.xfm`, `Button1_Click`); Pascal projects as Delphi's on
-gxPascal (`Project1.dpr`, `Unit1.pas` with its class and uses kept by the IDE, `TForm1.Button1Click`);
+gxPascal (`Project1.dpr`, `Unit1.pas` with its class and uses kept by the IDE, `TForm1.Button1Click`;
+its forms' Palette has gxPascal's own components too: data controls, `TSpinEdit`, `TTrayIcon`, print and picture dialogs);
 code intelligence by clangd (errors as typed, completion, parameters, Alt+Up); the integrated debugger (lldb-dap:
 breakpoints, stepping, local variables, call stack); laid out as C++Builder is; a bundle that runs on a PC with no
 compiler (AESBuilder, the SDK and a trimmed llvm-mingw in one folder). See [doc/plan.md](doc/plan.md).

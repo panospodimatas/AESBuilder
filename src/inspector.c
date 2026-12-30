@@ -48,6 +48,8 @@ static void shown_value(const struct row *r, char *out, size_t n)
         v = r->p->def ? r->p->def : "";
     if (r->p->type == PT_STRINGS) {
         snprintf(out, n, "(TStrings)");
+    } else if (r->p->type == PT_ICON) {
+        snprintf(out, n, "%s", *v ? "(TIcon)" : "(None)");
     } else if (r->p->type == PT_STR || r->p->type == PT_CHAR) {
         char *s = xfm_unquote(v);
         snprintf(out, n, "%s", s ? s : "");
@@ -130,6 +132,7 @@ static void GridPaint(AxControl *s, void *d)
         if (i == g_sel)
             ax_canvas_fill_rect(s, 0, y, g_div, RH, 0xCCE4F7);
         ax_canvas_text_out(s, 6, y + (RH - ax_canvas_text_height()) / 2, R[i].name, AX_CLWINDOWTEXT);
+        ax_canvas_fill_rect(s, g_div, y, w - g_div, RH, AX_CLWINDOW);   /* (a long name ends at the values) */
         char v[400];
         shown_value(&R[i], v, sizeof(v));
         int vx = g_div + 4, ty = y + (RH - ax_canvas_text_height()) / 2;
@@ -175,6 +178,32 @@ static void show_row(int i)
 
 /* ---- the value: shown in the editor, set from it ----------------------------------------------------------- */
 
+/* an icon file's bytes as the .xfm has them, 32 a line in braces; NULL: not one */
+static char *icon_file(const char *path)
+{
+    FILE *f = fopen(path, "rb");
+    if (!f)
+        return NULL;
+    enum { MOST = 1 << 20 };
+    unsigned char *b = malloc(MOST);
+    size_t n = fread(b, 1, MOST, f);
+    int more = fgetc(f) != EOF;
+    fclose(f);
+    char *t = NULL;
+    if (!more && n > 22 && !b[0] && !b[1] && b[2] == 1 && !b[3] && (b[4] || b[5])) {
+        char *w = t = malloc(n * 2 + n / 32 + 8);
+        *w++ = '{';
+        for (size_t i = 0; i < n; i++) {
+            if (i % 32 == 0)
+                *w++ = '\n';
+            w += sprintf(w, "%02X", b[i]);
+        }
+        strcpy(w, "}");
+    }
+    free(b);
+    return t;
+}
+
 static void apply(const char *v)
 {
     if (!g_dz || g_sel < 0 || g_sel >= nr)
@@ -189,6 +218,12 @@ static void apply(const char *v)
     } else {
         if (r.p->type == PT_STRINGS)
             return;
+        if (r.p->type == PT_ICON) {         /* (an icon file's name, "" for none) */
+            if (*v && !(raw = icon_file(v))) {
+                dlg_error("%s is not an icon file (.ico).", v);
+                return;
+            }
+        } else
         if (r.p->type == PT_STR)
             raw = xfm_quote(v);
         else if (r.p->type == PT_CHAR)
@@ -208,6 +243,15 @@ static void apply(const char *v)
 
 static int editing_text(void) { return ax_visible(EdText); }
 
+/* the form's components of these classes, for the drop-down of a property that names one */
+static void components(const XfmObj *o, const char *classes, AxControl *list)
+{
+    if (o->parent && o->name[0] && dc_is(classes, o->cls) && !xfm_of_frame(o))
+        ax_items_add(list, o->name);
+    for (int i = 0; i < o->nkids; i++)
+        components(o->kids[i], classes, list);
+}
+
 static void hide_editors(void)
 {
     ax_set_visible(EdText, 0);
@@ -219,7 +263,7 @@ static void hide_editors(void)
 static void handlers(XfmObj *o, AxControl *list)
 {
     for (int i = 0; i < o->nprops; i++)
-        if (!strncmp(o->props[i].name, "On", 2)) {
+        if (dc_is_event(o->props[i].name)) {
             const char *h = o->props[i].value;
             if (ax_items_index_of(list, h) < 0)
                 ax_items_add(list, h);
@@ -240,15 +284,19 @@ static void place_editors(void)
     int y = ax_top(Grid) + (g_sel - g_top) * RH, x = ax_left(Grid) + g_div + 1, w = ax_width(Grid) - g_div - 1;
     char v[400];
     shown_value(r, v, sizeof(v));
-    int list = r->event || (r->p && (r->p->type == PT_ENUM || r->p->type == PT_BOOL || r->p->type == PT_COLOR));
-    int typed = r->event || (r->p && r->p->type == PT_COLOR);     /* (a list that takes typing too: $00BBGGRR) */
-    if (r->p && r->p->type == PT_STRINGS) {
+    int list = r->event || (r->p && (r->p->type == PT_ENUM || r->p->type == PT_BOOL || r->p->type == PT_COLOR ||
+                                  r->p->type == PT_REF));
+    int typed = r->event || (r->p && (r->p->type == PT_COLOR || r->p->type == PT_REF));     /* (a list that takes
+                                             * typing too: $00BBGGRR, DataModule1.DataSource1) */
+    if (r->p && (r->p->type == PT_STRINGS || r->p->type == PT_ICON)) {
         ax_set_bounds(EdMore, x + w - 22, y + 1, 21, RH - 2);
         ax_set_visible(EdMore, 1);
     } else if (list) {
         ax_items_clear(EdList);
         if (r->event) {
             handlers(designer_root(g_dz), EdList);
+        } else if (r->p->type == PT_REF) {
+            components(designer_root(g_dz), r->p->values, EdList);
         } else if (r->p->type == PT_BOOL) {
             ax_items_add(EdList, "False");
             ax_items_add(EdList, "True");
@@ -417,6 +465,18 @@ static void EdListSelect(AxControl *s, void *d)
 static void EdMoreClick(AxControl *s, void *d)
 {
     (void)s, (void)d;
+    if (g_sel >= 0 && R[g_sel].p && R[g_sel].p->type == PT_ICON) {
+        AxControl *dlg = ax_create(AX_OPENDIALOG, ab_form, "IconDialog");
+        ax_set_title(dlg, "Icon");
+        ax_set_filter(dlg, "Icons (*.ico)|*.ico");
+        char path[AB_PATH] = "";
+        if (ax_execute(dlg))
+            snprintf(path, sizeof(path), "%s", ax_file_name(dlg));
+        ax_free(dlg);
+        if (path[0])
+            apply(path);
+        return;
+    }
     if (g_sel < 0 || !R[g_sel].p || R[g_sel].p->type != PT_STRINGS)
         return;
     const PropDef *p = R[g_sel].p;
@@ -481,6 +541,19 @@ void inspector_show(Designer *dz, int what)
     ax_repaint(Grid);
 }
 
+/* the one that is *at-th in the drop-down's order */
+static XfmObj *nth(XfmObj *o, int *at)
+{
+    if (!(*at)--)
+        return o;
+    for (int i = 0; i < o->nkids; i++) {
+        XfmObj *f = nth(o->kids[i], at);
+        if (f)
+            return f;
+    }
+    return NULL;
+}
+
 static void InstanceSelect(AxControl *s, void *d)
 {
     (void)d;
@@ -491,7 +564,8 @@ static void InstanceSelect(AxControl *s, void *d)
     char *colon = strchr(name, ':');
     if (colon)
         *colon = 0;
-    XfmObj *o = xfm_find(designer_root(g_dz), name);
+    int at = ax_item_index(s);              /* (by its place: a frame's control may have another's name) */
+    XfmObj *o = at >= 0 ? nth(designer_root(g_dz), &at) : xfm_find(designer_root(g_dz), name);
     if (o)
         designer_select(g_dz, o, 0);
 }
@@ -623,7 +697,7 @@ void inspector_init(AxControl *client)
 
 int inspector_set(const char *prop, const char *value)
 {
-    int ev = !strncmp(prop, "On", 2);
+    int ev = dc_is_event(prop);
     if (g_events != ev) {
         ax_set_tab_index(Tabs, ev);
         g_events = ev;
@@ -642,7 +716,7 @@ int inspector_set(const char *prop, const char *value)
 const char *inspector_line(const char *prop)
 {
     static char t[500];
-    int ev = !strncmp(prop, "On", 2);
+    int ev = dc_is_event(prop);
     if (g_events != ev) {
         ax_set_tab_index(Tabs, ev);
         g_events = ev;

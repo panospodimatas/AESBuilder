@@ -1,0 +1,185 @@
+# gxPascal's forms: frames on a form, and the components of its units (Spin, WinXCtrls, ExtDlgs, DBCtrls, DBGrids ...)
+# in the palette, the inspector and a program.  Dot-sourced by test.ps1; uses its $t, $Exe, $failed, New-Form, Invoke-Case.
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+function Write-Crlf($file, $text) { [IO.File]::WriteAllText($file, $text.Replace("`r`n", "`n").Replace("`n", "`r`n"), (New-Object Text.UTF8Encoding $false)) }
+function Test-That($name, $ok, $got = '') { if ($ok) { Write-Host "PASS $name" } else { Write-Host "FAIL ${name}: [$got]"; $script:failed++ } }
+function Invoke-Hello($d)       # its program run, its button clicked: what it says
+{
+    $env:AESW_INJECT = 'wait:1500;clickw:160,94;wait:1200'
+    $p = Start-Process "$d\Hello.exe" -PassThru -WorkingDirectory $d -RedirectStandardOutput "$d.run" -RedirectStandardError "$d.err"
+    $ended = $p.WaitForExit(20000); if (-not $ended) { $p.Kill() }
+    Remove-Item Env:AESW_INJECT
+    return ("$(Get-Content "$d.run" -Raw)" + $(if (-not $ended) { ' (not ended)' })).Trim()
+}
+
+# ---- frames ----
+$d = "$t\frames"
+Remove-Item $d -Recurse -Force -ErrorAction SilentlyContinue
+Invoke-Case 'frames-new' "newproject:$d|Hello|pascal;cmd:SaveAll;quit" @('ended')
+Write-Crlf "$d\Part.pas" @'
+unit Part;
+
+interface
+
+uses
+  SysUtils, Classes, Controls, StdCtrls, Forms;
+
+type
+  TPart = class(TFrame)
+    Edit1: TEdit;
+    Button1: TButton;
+    procedure Button1Click(Sender: TObject);
+  end;
+
+implementation
+
+{$R *.xfm}
+
+procedure TPart.Button1Click(Sender: TObject);
+begin
+  WriteLn(Name, ' ', Edit1.Text, ' ', Edit1.Width);
+end;
+
+end.
+'@
+Write-Crlf "$d\Part.xfm" @'
+object Part: TPart
+  Left = 0
+  Top = 0
+  Width = 140
+  Height = 30
+  TabOrder = 0
+  object Edit1: TEdit
+    Left = 0
+    Top = 4
+    Width = 60
+    Height = 22
+    TabOrder = 0
+    Text = 'text'
+  end
+  object Button1: TButton
+    Left = 70
+    Top = 4
+    Width = 60
+    Height = 22
+    Caption = 'Go'
+    TabOrder = 1
+    OnClick = Button1Click
+  end
+end
+'@
+$own = @'
+  inline First: TPart
+    Left = 8
+    Top = 40
+    Width = 140
+    Height = 30
+    TabOrder = 1
+  end
+  inline Second: TPart
+    Left = 160
+    Top = 40
+    Width = 140
+    Height = 30
+    TabOrder = 2
+    inherited Edit1: TEdit [1]
+      Width = 50
+      Text = 'second'
+      ExplicitWidth = 50
+    end
+    inherited Button1: TButton
+      Caption = 'Start'
+    end
+  end
+end
+'@.Replace("`r`n", "`n").Replace("`n", "`r`n").TrimEnd() + "`r`n"
+$x = [IO.File]::ReadAllText("$d\Unit1.xfm").TrimEnd()
+$x = $x.Substring(0, $x.LastIndexOf('end')) + $own
+[IO.File]::WriteAllText("$d\Unit1.xfm", $x)
+$u = [IO.File]::ReadAllText("$d\Unit1.pas")
+[IO.File]::WriteAllText("$d\Unit1.pas", $u.Replace('StdCtrls', 'StdCtrls, Part'))
+
+# saved after a move: the same file but for its place; a frame's control keeps its name, is not deleted
+Invoke-Case 'frames-designer' ("open:$d\Unit1.xfm;sel:First;dz:key:4D,4;sel:Edit1;prop:Name=Other;dz:key:53;obj:Edit1;cmd:SaveAll;quit") @(
+    "~is a control of the frame's", 'obj: Edit1 TEdit in Second at 0,0 size 50x0', 'saved: Unit1.xfm', 'ended')
+$y = [IO.File]::ReadAllText("$d\Unit1.xfm")
+Test-That 'frames-file' ($y -ceq $x.Replace("inline First: TPart`r`n    Left = 8", "inline First: TPart`r`n    Left = 9")) $y
+
+# copied and pasted: the copy has its own name, its controls the frame's; the form's handler for a frame's button; its unit
+Invoke-Case 'frames-paste' ("open:$d\Unit1.xfm;sel:Second;cmd:Copy;cmd:Paste;obj:Part1;xfm;cmd:Undo;obj:Part1;sel:Button1;sel:Second;" +
+    "tool:TEdit;dz:click:8,8;obj:Edit2;sel:Second;dz:key:53;obj:Second;cmd:Undo;obj:Second;cmd:Undo;cmd:SaveAll;quit") @(
+    'pasted: Part1 in Form1', 'drop: Edit2 at 8,8 in Form1', '~obj: Part1 TPart in Form1', 'xfm:   inline Part1: TPart', 'obj: no Part1', 'deleted: Second', 'obj: no Second', 'ended')
+$o = (Get-Content "$t\frames-paste.out") -join "`n"
+Test-That 'frames-paste-names' ([regex]::Matches($o, 'xfm:     inherited Edit1: TEdit \[1\]').Count -eq 2) $o
+Invoke-Case 'frames-build' ("open:$d\Hello.axproj;open:$d\Unit1.xfm;sel:First;dz:key:4D,4;sel:Second.Button1;dz:dbl;cmd:SaveAll;open:$d\Unit1.pas;" +
+    "replace:Label1.Caption := 'Hello from Hello'\;|First.Button1.Click\; Second.Button1.Click\; Halt(0)\;;cmd:SaveAll;cmd:Build;waitbuild;quit") @(
+    'handler: Button1.OnClick = SecondButton1Click', 'replaced: 1', 'build: ok, 0 warnings', 'ended')
+$u = [IO.File]::ReadAllText("$d\Unit1.pas")
+Test-That 'frames-unit' ($u.Contains("    First: TPart;`r`n    Second: TPart;`r`n") -and -not $u.Contains('Edit1: TEdit') -and
+    ([regex]::Matches($u, 'Button1: TButton').Count -eq 1) -and $u.Contains('    procedure SecondButton1Click(Sender: TObject);')) $u
+# (First's handler is the frame's; Second's is the form's, empty: the frame's own does not run)
+$got = Invoke-Hello $d
+Test-That 'frames-run' ($got -eq 'First text 60') $got
+
+# ---- the units' components ----
+# not in a C form's palette
+New-Form "$t\pcno"
+Invoke-Case 'pascal-only' "open:$t\pcno\Form1.xfm;tool:TSpinEdit;tool:TDBGrid;tool:TPrintDialog;tool:TButton;dz:click:16,16;cmd:SaveAll;quit" @(
+    'palette: no TSpinEdit', 'palette: no TDBGrid', 'palette: no TPrintDialog', 'drop: Button1 at 16,16 in Form1', 'ended')
+
+# each dropped on a Pascal form; their properties and what they refuse; a name that others have follows, and goes with it
+$d = "$t\pctl"
+Remove-Item $d -Recurse -Force -ErrorAction SilentlyContinue
+$ico = [byte[]](0,0,1,0,1,0,16,16,0,0,1,0,32,0,0x68,4,0,0,22,0,0,0) + [byte[]](40,0,0,0,16,0,0,0,32,0,0,0,1,0,32,0) + (New-Object byte[] 24)
+foreach ($i in 0..255) { $ico += [byte[]](0,0,255,255) }
+$ico += New-Object byte[] 64
+[IO.File]::WriteAllBytes("$t\red.ico", $ico)
+$all = 'TButtonedEdit', 'TSearchBox', 'TSpinEdit', 'TLinkLabel', 'TDBGrid', 'TDBNavigator', 'TDBText', 'TDBEdit', 'TDBMemo', 'TDBImage',
+       'TDBListBox', 'TDBComboBox', 'TDBCheckBox', 'TDBRadioGroup', 'TDBLookupListBox', 'TDBLookupComboBox', 'TTrayIcon',
+       'TOpenPictureDialog', 'TSavePictureDialog', 'TPrintDialog', 'TPrinterSetupDialog', 'TDataSource', 'TPopupMenu'
+$drops = ''; $said = @(); $n = 0
+foreach ($c in $all) {
+    $px = 8 + 344 * [Math]::Floor($n / 12); $py = 160 + 24 * ($n % 12); $n++
+    $drops += "sel:Form1;tool:$c;dz:click:$px,$py;"
+    $said += "~drop: $($c.Substring(1))1 at "
+}
+Invoke-Case 'pascal-drop' ("newproject:$d|Hello|pascal;open:$d\Unit1.xfm;sel:Form1;prop:ClientWidth=700;prop:ClientHeight=460;$drops" + "cmd:SaveAll;quit") (
+    $said + @('ended')) -timeout 120000
+$x = Get-Content "$d\Unit1.xfm" -Raw; $u = Get-Content "$d\Unit1.pas" -Raw
+$miss = @($all | Where-Object { -not $x.Contains("object $($_.Substring(1))1: $_`r`n") -or -not $u.Contains("    $($_.Substring(1))1: $_;`r`n") })
+Test-That 'pascal-drop-files' ($miss.Count -eq 0) ($miss -join ' ')
+Test-That 'pascal-drop-uses' ($u -match 'uses\s+([^;]+);' -and -not @('Spin', 'WinXCtrls', 'ExtDlgs', 'DB', 'DBCtrls', 'Grids', 'DBGrids' |
+    Where-Object { ($Matches[1] -split ',\s*') -notcontains $_ }).Count) $u
+Invoke-Case 'pascal-props' ("open:$d\Hello.axproj;open:$d\Unit1.xfm;" +
+    "sel:SpinEdit1;prop:MinValue=1;prop:MaxValue=12;prop:Value=5;insp:Value;prop:Value=x;insp:Increment;" +
+    "sel:DBEdit1;prop:DataSource=DataSource1;prop:DataField=Name;insp:DataSource;insp:DataField;prop:DataSource=1x;" +
+    "sel:DBGrid1;prop:DataSource=DataSource1;insp:Options;prop:OnTitleClick=GridTitle;open:$d\Unit1.xfm;sel:DBNavigator1;prop:DataSource=DataSource1;" +
+    "prop:VisibleButtons=[nbFirst, nbLast];prop:OnClick=NavClick;open:$d\Unit1.xfm;prop:BeforeAction=NavBefore;open:$d\Unit1.xfm;insp:BeforeAction;" +
+    "sel:DataSource1;prop:OnDataChange=DataChange;open:$d\Unit1.xfm;prop:Name=People;sel:DBEdit1;insp:DataSource;sel:DBText1;prop:DataSource=DataModule2.Source1;insp:DataSource;prop:DataSource=;" +
+    "sel:LinkLabel1;prop:Caption=See <a href=`"x`">this</a>;prop:OnLinkClick=LinkClick;open:$d\Unit1.xfm;" +
+    "sel:TrayIcon1;insp:Icon.Data;prop:Icon.Data=$t\pctl\Unit1.pas;prop:Icon.Data=$t\red.ico;insp:Icon.Data;prop:PopupMenu=PopupMenu1;prop:BalloonFlags=bfInfo;" +
+    "sel:PopupMenu1;dz:key:53;sel:TrayIcon1;insp:PopupMenu;sel:PrintDialog1;prop:Copies=2;prop:Options=[poPageNums];" +
+    "sel:OpenPictureDialog1;insp:Filter;cmd:SaveAll;quit") @(
+    'insp: Value = 5', "inspector: 'x' is not a number", 'insp: Increment = 1', 'insp: DataSource = DataSource1', 'insp: DataField = Name',
+    "inspector: '1x' is not a component's name", '~insp: Options = [dgEditing', 'insp: BeforeAction = NavBefore', 'renamed: People',
+    'insp: DataSource = People', 'insp: DataSource = DataModule2.Source1', 'insp: Icon.Data = (None)', '~is not an icon file',
+    'insp: Icon.Data = (TIcon)', 'deleted: PopupMenu1', '~insp: PopupMenu = ', 'saved: Unit1.xfm', 'ended') -timeout 90000
+$x = Get-Content "$d\Unit1.xfm" -Raw; $u = Get-Content "$d\Unit1.pas" -Raw
+$want = @("DataSource = People`r`n    DataField = 'Name'", 'VisibleButtons = [nbFirst, nbLast]', 'BeforeAction = NavBefore', "Icon.Data = {`r`n      0000010001001010", 'Options = [poPageNums]')
+$bad = @($want | Where-Object { -not $x.Contains($_) })
+if ($x.Contains('PopupMenu')) { $bad += 'PopupMenu still there' }
+$want = @('NavClick(Sender: TObject; Button: TNavigateBtn);', 'NavBefore(Sender: TObject; Button: TNavigateBtn);', 'GridTitle(Column: TColumn);',
+          'DataChange(Sender: TObject; Field: TField);', 'LinkClick(Sender: TObject; const Link: string; LinkType: TSysLinkType);')
+$bad += @($want | Where-Object { [regex]::Matches($u, [regex]::Escape($_)).Count -ne 2 })       # (declared, and its body)
+Test-That 'pascal-props-files' ($bad.Count -eq 0) ($bad -join ' | ')
+
+# built and run with records behind them: each is what the form says, the navigator moves through the records
+$code = 'var T: TBufDataset\; begin T := TBufDataset.Create(Self)\; T.FieldDefs.Add(''Name'', ftString, 20)\; T.CreateDataset\; ' +
+    'T.AppendRecord([''Ann''])\; T.AppendRecord([''Bob''])\; T.First\; People.DataSet := T\; WriteLn(DBEdit1.Text, '' '', SpinEdit1.MaxValue, '' '', SpinEdit1.Value, '' '', PrintDialog1.Copies, '' '', TrayIcon1.Icon.Empty)\; ' +
+    'DBNavigator1.BtnClick(nbLast)\; WriteLn(DBEdit1.Text, '' '', ComponentCount)\; Halt(0)\;'
+Invoke-Case 'pascal-build' ("open:$d\Hello.axproj;open:$d\Unit1.xfm;sel:Form1;prop:ClientWidth=320;prop:ClientHeight=140;cmd:SaveAll;open:$d\Unit1.pas;" +
+    "replace:begin`r`n  Label1.Caption := 'Hello from Hello'\;|$code;replace:DBGrids;|DBGrids, BufDataset;;cmd:SaveAll;cmd:Build;waitbuild;quit").Replace('DBGrids;|DBGrids, BufDataset;;', 'DBGrids|DBGrids, BufDataset;') @(
+    'build: ok, 0 warnings', 'ended') -timeout 120000
+$got = Invoke-Hello $d
+Test-That 'pascal-run' ($got -match "^Ann 12 5 2 FALSE\s+Bob \d+$") $got

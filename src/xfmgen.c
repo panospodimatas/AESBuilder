@@ -340,8 +340,9 @@ static void component(struct gen *g, const XfmObj *o)
         snprintf(parent, sizeof(parent), "%s.%s", g->form, o->parent->name);
     else
         snprintf(parent, sizeof(parent), "%s.Self", g->form);
-    if (!cd) {
-        say(&g->c, "    /* %s: %s is not a component AESBuilder knows */\n", o->name, o->cls);
+    if (!cd || cd->pascal) {
+        say(&g->c, "    /* %s: %s is %s */\n", o->name, o->cls,
+            cd ? "a class of gxPascal's, which C has not" : "not a component AESBuilder knows");
         return;
     }
     char kind[64];

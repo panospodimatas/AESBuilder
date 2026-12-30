@@ -9,12 +9,15 @@
 #include "aesxcl.h"
 
 enum { PT_INT, PT_STR, PT_BOOL, PT_ENUM, PT_SET, PT_STRINGS, PT_CHAR, PT_EVENT,
-       PT_COLOR };                      /* a TColor: clRed, clBtnFace ..., or $00BBGGRR (Delphi's order) */
+       PT_COLOR,                        /* a TColor: clRed, clBtnFace ..., or $00BBGGRR (Delphi's order) */
+       PT_REF,                          /* another component's name (DataSource1; DataModule1.DataSource1: another unit's) */
+       PT_ICON };                       /* an icon file's bytes: { 0000010001... } */
 
 typedef struct PropDef {
     const char *name;
     int type;
-    const char *values;             /* an enum's or a set's names, ' ' between ("-": no value of that number) */
+    const char *values;             /* an enum's or a set's names, ' ' between ("-": no value of that number); a
+                                     * PT_REF's: the classes it may name */
     const char *def;                /* the default, as the .xfm writes it ("" none: nothing written) */
     void (*set_int)(AxControl *c, int v);           /* the live control's setter: numbers, booleans, enums, sets */
     void (*set_str)(AxControl *c, const char *s);   /* strings, lists of strings ('\n' between) */
@@ -37,6 +40,8 @@ typedef struct ClassDef {
     const char *events;             /* "OnClick OnDblClick" */
     int line;                       /* TLine: from X1, Y1 to X2, Y2, no Left, Top, Width, Height; w its length when
                                      * dropped by a click */
+    int pascal;                     /* a class of gxPascal's units (Spin, DBCtrls ...), which the other languages have not */
+    const char *base;               /* the AESXCL component the designer shows for it, by its class (NULL: its kind's) */
 } ClassDef;
 
 extern const ClassDef dc_classes[];
@@ -49,6 +54,8 @@ const ClassDef *dc_find(const char *cls);   /* NULL: not known (a form's own cla
 int dc_enum_value(const PropDef *p, const char *name);     /* its number; -1 not one */
 const char *dc_enum_name(const PropDef *p, int v, char *out, size_t n);
 int dc_set_value(const PropDef *p, const char *text);      /* "[akLeft, akTop]" -> flags */
+int dc_is_event(const char *name);                         /* an event's name: OnClick, a TDBNavigator's BeforeAction */
+int dc_is(const char *classes, const char *cls);           /* cls is one of a list of classes, ' ' between */
 int dc_color_ok(const char *text);                         /* a colour's text: a cl name, $hex or a number */
 /* a by-name property's .xfm text as AESXCL's value (strings unquoted into buf); 0 done */
 int dc_member_value(const PropDef *p, const char *text, AxValue *v, char *buf, size_t n);

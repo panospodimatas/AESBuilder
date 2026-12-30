@@ -16,8 +16,8 @@ static XfmObj **g_nodes;            /* the Structure's nodes' objects (each node
 static AxNode *g_tnodes;
 static int g_marking;                /* (the Structure's selection set by the designer: not given back) */
 static int g_nnodes;
-static const char *g_pal[64];       /* the Palette's nodes' classes, by each node's data - 1 (0: a page) */
-static int g_npal;
+static const char *g_pal[96];       /* the Palette's nodes' classes, by each node's data - 1 (0: a page) */
+static int g_npal, g_pal_pascal;     /* (g_pal_pascal: with gxPascal's units' classes) */
 
 /* ---- the Structure view: the form's components as a tree, each with its class's icon --------------------- */
 
@@ -83,17 +83,19 @@ static int has_ci(const char *s, const char *what)
 
 static void palette_fill(void)
 {
-    static const char *pages[] = { "Standard", "Additional", "Win32", "System", "Dialogs", "AESXCL" };
+    static const char *pages[] = { "Standard", "Additional", "Win32", "System", "Dialogs", "Data Controls", "AESXCL" };
     const char *want = PaletteFind ? ax_text(PaletteFind) : "";
     g_marking = 1;
     ax_nodes_clear(Palette);
     g_npal = 0;
     for (size_t p = 0; p < sizeof(pages) / sizeof(pages[0]); p++) {
         AxNode page = -1;
-        for (int i = 0; i < dc_count && g_npal < 64; i++) {
+        for (int i = 0; i < dc_count && g_npal < 96; i++) {
             const char *cls = dc_classes[i].cls;
             if (!dc_classes[i].page || strcmp(dc_classes[i].page, pages[p]))
                 continue;
+            if (dc_classes[i].pascal && !g_pal_pascal)
+                continue;                   /* (the form's language has it not) */
             if (*want && !has_ci(cls, want))
                 continue;
             if (page < 0) {
@@ -166,6 +168,11 @@ void panes_show(Designer *dz, int what)
     if (dz != g_dz) {
         g_dz = dz;
         what = DZ_MODEL | DZ_SELECTION;
+    }
+    int pascal = g_dz ? pas_unit(designer_path(g_dz)) : project_is_pascal(ab_project);
+    if (pascal != g_pal_pascal) {
+        g_pal_pascal = pascal;
+        palette_fill();
     }
     if (what & DZ_MODEL)
         structure_fill();

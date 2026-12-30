@@ -101,6 +101,7 @@ static const char *const *glyph(char ch)
         { 'c', { "...", "...", ".##", "#..", ".##" } }, { 'a', { "...", "##.", "..#", "#.#", ".##" } },
         { 'C', { ".##", "#..", "#..", "#..", ".##" } }, { 'H', { "#.#", "#.#", "###", "#.#", "#.#" } },
         { 'K', { "#.#", "#.#", "##.", "#.#", "#.#" } }, { 'O', { ".#.", "#.#", "#.#", "#.#", ".#." } },
+        { '1', { ".#.", "##.", ".#.", ".#.", "###" } }, { '2', { "##.", "..#", ".#.", "#..", "###" } },
         { '{', { ".##", ".#.", "#..", ".#.", ".##" } }, { '}', { "##.", ".#.", "..#", ".#.", "##." } },
     };
     for (size_t i = 0; i < sizeof(f) / sizeof(f[0]); i++)
@@ -147,6 +148,14 @@ static void plus(uint32_t *p, int x, int y, uint32_t c)
 {
     fill(p, x, y + 2, 5, 1, c);
     fill(p, x + 2, y, 1, 5, c);
+}
+
+/* a database: a drum */
+static void cylinder(uint32_t *p, int x, int y, int w, int h)
+{
+    box(p, x, y + 1, w, h - 2, YELLOW, DYELLOW);
+    fill(p, x + 1, y, w - 2, 1, DYELLOW), fill(p, x + 1, y + h - 1, w - 2, 1, DYELLOW);
+    fill(p, x + 1, y + h / 2, w - 2, 1, DYELLOW);
 }
 
 void icon_pixels(int id, uint32_t px[256])
@@ -427,6 +436,76 @@ void icon_pixels(int id, uint32_t px[256])
         text(p, 2, 6, "{", BLUE), text(p, 11, 6, "}", BLUE);
         fill(p, 6, 8, 4, 1, INK);
         break;
+    case IC_BUTTONEDIT:
+        box(p, 0, 4, 16, 8, WHITE, GREY);
+        fill(p, 2, 7, 6, 1, INK);
+        fill(p, 10, 5, 5, 6, LIGHT);
+        put(p, 11, 9, INK), put(p, 12, 9, INK), put(p, 14, 9, INK);
+        break;
+    case IC_SEARCHBOX:
+        box(p, 0, 3, 16, 10, WHITE, GREY);
+        fill(p, 2, 8, 4, 1, INK);
+        ring(p, 10, 7, 2, BLUE);
+        line(p, 11, 9, 13, 11, BLUE);
+        break;
+    case IC_SPINEDIT:
+        box(p, 0, 3, 16, 10, WHITE, GREY);
+        text(p, 2, 6, "12", INK);
+        fill(p, 10, 4, 5, 8, LIGHT);
+        tri(p, 11, 7, 13, 7, 12, 5, INK), tri(p, 11, 9, 13, 9, 12, 11, INK);
+        break;
+    case IC_LINKLABEL:
+        text(p, 1, 5, "Abc", BLUE);
+        fill(p, 1, 12, 13, 1, BLUE);
+        break;
+    case IC_TRAY:
+        fill(p, 0, 9, 16, 6, LIGHT);
+        fill(p, 0, 9, 16, 1, GREY);
+        box(p, 4, 11, 3, 3, BLUE, DBLUE), box(p, 9, 11, 3, 3, GREEN, DGREEN);
+        box(p, 5, 1, 10, 6, WHITE, GREY);
+        put(p, 10, 7, GREY);
+        break;
+    case IC_OPENPIC:
+    case IC_SAVEPIC:
+        window(p, 0, 1, 16, 14);
+        box(p, 7, 6, 8, 7, LBLUE, GREY);
+        tri(p, 8, 12, 13, 12, 10, 9, GREEN), put(p, 12, 8, YELLOW);
+        if (id == IC_OPENPIC)
+            box(p, 1, 8, 5, 5, YELLOW, DYELLOW);
+        else
+            box(p, 1, 8, 5, 5, BLUE, DBLUE), fill(p, 3, 9, 1, 1, WHITE);
+        break;
+    case IC_PRINT:
+    case IC_PRINTSETUP:
+        box(p, 4, 1, 8, 6, WHITE, GREY);
+        box(p, 1, 6, 14, 6, LIGHT, INK);
+        box(p, 4, 10, 8, 5, WHITE, GREY);
+        fill(p, 6, 12, 4, 1, INK);
+        if (id == IC_PRINTSETUP)
+            disc(p, 12, 12, 3, BLUE), disc(p, 12, 12, 1, WHITE);
+        else
+            put(p, 13, 8, GREEN);
+        break;
+    case IC_DATASOURCE:
+        cylinder(p, 1, 2, 9, 12);
+        line(p, 10, 8, 14, 8, INK), line(p, 12, 6, 14, 8, INK), line(p, 12, 10, 14, 8, INK);
+        break;
+    case IC_DBNAV:
+        box(p, 0, 4, 16, 8, LIGHT, GREY);
+        fill(p, 5, 5, 1, 6, GREY), fill(p, 10, 5, 1, 6, GREY);
+        tri(p, 4, 6, 4, 10, 2, 8, INK), tri(p, 11, 6, 11, 10, 13, 8, INK);
+        cylinder(p, 6, 5, 4, 6);
+        break;
+    case IC_DBGRID: case IC_DBTEXT: case IC_DBEDIT: case IC_DBMEMO: case IC_DBIMAGE: case IC_DBLIST: case IC_DBCOMBO:
+    case IC_DBCHECK: case IC_DBRADIO: case IC_DBLOOKLIST: case IC_DBLOOKCOMBO: {
+        static const int plain[] = { IC_GRID, IC_DBNAV, IC_LABEL, IC_EDIT, IC_MEMO, IC_PAINTBOX, IC_LISTBOX, IC_COMBOBOX,
+                                     IC_CHECKBOX, IC_RADIO, IC_LISTBOX, IC_COMBOBOX };
+        icon_pixels(plain[id - IC_DBGRID], p);
+        cylinder(p, 9, 8, 7, 8);
+        if (id >= IC_DBLOOKLIST)            /* (from another table) */
+            ring(p, 4, 11, 3, RED), line(p, 6, 13, 8, 15, RED);
+        break;
+    }
     case IC_COMPONENT:
         box(p, 2, 2, 12, 12, LBLUE, BLUE);
         fill(p, 5, 5, 6, 6, BLUE);
@@ -472,6 +551,13 @@ int icon_of_class(const char *cls)
         { "TTabSheet", IC_TABSHEET }, { "TStatusBar", IC_STATUSBAR }, { "TTreeView", IC_TREEVIEW },
         { "TListView", IC_LISTVIEW }, { "TOpenDialog", IC_OPENDLG }, { "TSaveDialog", IC_SAVEDLG },
         { "TCodeEdit", IC_CODEEDIT },
+        { "TButtonedEdit", IC_BUTTONEDIT }, { "TSearchBox", IC_SEARCHBOX }, { "TSpinEdit", IC_SPINEDIT },
+        { "TLinkLabel", IC_LINKLABEL }, { "TTrayIcon", IC_TRAY }, { "TOpenPictureDialog", IC_OPENPIC },
+        { "TSavePictureDialog", IC_SAVEPIC }, { "TPrintDialog", IC_PRINT }, { "TPrinterSetupDialog", IC_PRINTSETUP },
+        { "TDataSource", IC_DATASOURCE }, { "TDBGrid", IC_DBGRID }, { "TDBNavigator", IC_DBNAV }, { "TDBText", IC_DBTEXT },
+        { "TDBEdit", IC_DBEDIT }, { "TDBMemo", IC_DBMEMO }, { "TDBImage", IC_DBIMAGE }, { "TDBListBox", IC_DBLIST },
+        { "TDBComboBox", IC_DBCOMBO }, { "TDBCheckBox", IC_DBCHECK }, { "TDBRadioGroup", IC_DBRADIO },
+        { "TDBLookupListBox", IC_DBLOOKLIST }, { "TDBLookupComboBox", IC_DBLOOKCOMBO },
     };
     for (size_t i = 0; i < sizeof(map) / sizeof(map[0]); i++)
         if (!strcmp(map[i].cls, cls))

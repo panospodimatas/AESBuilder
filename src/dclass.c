@@ -14,6 +14,12 @@ static void set_password_char(AxControl *c, int v) { ax_set_password_char(c, (ui
 static void set_lines(AxControl *c, const char *s) { ax_set_text(c, s); }
 static void set_bevel_style(AxControl *c, int v) { ax_set_bevel_style(c, v); }
 
+static void set_radio_items(AxControl *c, const char *s)       /* (a TRadioGroup's: buttons in a group box) */
+{
+    AxValue v = { AXV_STR, 0, 0, s };
+    ax_member_set(c, "Items", NULL, 0, &v);
+}
+
 #define P_END { NULL, 0, NULL, NULL, NULL, NULL, NULL, 0 }
 
 /* the VCL's colour names (Delphi's TColor constants), the Inspector's list */
@@ -238,6 +244,169 @@ static const PropDef p_line[] = {
     P_END
 };
 
+/* ---- gxPascal's units' classes: AESXCL has the component they come from, Pascal the rest ---- */
+
+#define ALIGNMENT { "Alignment", PT_ENUM, "taLeftJustify taRightJustify taCenter", "taLeftJustify", ax_set_alignment, NULL }
+#define READONLY { "ReadOnly", PT_BOOL, NULL, "False", NULL, NULL }
+
+static const PropDef p_printdlg[] = {
+    { "Collate", PT_BOOL, NULL, "False", NULL, NULL },
+    { "Copies", PT_INT, NULL, "1", NULL, NULL },
+    { "FromPage", PT_INT, NULL, "0", NULL, NULL },
+    { "ToPage", PT_INT, NULL, "0", NULL, NULL },
+    { "MinPage", PT_INT, NULL, "0", NULL, NULL },
+    { "MaxPage", PT_INT, NULL, "0", NULL, NULL },
+    { "Options", PT_SET, "poPrintToFile poPageNums poSelection poWarning poHelp poDisablePrintToFile", "[]", NULL, NULL },
+    { "PrintRange", PT_ENUM, "prAllPages prSelection prPageNums", "prAllPages", NULL, NULL },
+    { "PrintToFile", PT_BOOL, NULL, "False", NULL, NULL },
+    { "Tag", PT_INT, NULL, "0", NULL, NULL },
+    P_END
+};
+static const PropDef p_spin[] = {
+    { "Value", PT_INT, NULL, "0", NULL, NULL },
+    { "MinValue", PT_INT, NULL, "0", NULL, NULL },
+    { "MaxValue", PT_INT, NULL, "0", NULL, NULL },
+    { "Increment", PT_INT, NULL, "1", NULL, NULL },
+    { "EditorEnabled", PT_BOOL, NULL, "True", NULL, NULL },
+    { "ReadOnly", PT_BOOL, NULL, "False", ax_set_read_only, NULL },
+    { "MaxLength", PT_INT, NULL, "0", ax_set_max_length, NULL },
+    ALIGNMENT,
+    P_END
+};
+#define EDIT_BUTTON(side) \
+    { side ".DisabledImageIndex", PT_INT, NULL, "-1", NULL, NULL }, \
+    { side ".DropDownMenu", PT_REF, "TPopupMenu", "", NULL, NULL }, \
+    { side ".Enabled", PT_BOOL, NULL, "True", NULL, NULL }, \
+    { side ".Hint", PT_STR, NULL, "", NULL, NULL }, \
+    { side ".ImageIndex", PT_INT, NULL, "-1", NULL, NULL }, \
+    { side ".Visible", PT_BOOL, NULL, "False", NULL, NULL }
+static const PropDef p_buttonedit[] = {
+    { "Text", PT_STR, NULL, "", NULL, ax_set_text },
+    { "ReadOnly", PT_BOOL, NULL, "False", ax_set_read_only, NULL },
+    { "MaxLength", PT_INT, NULL, "0", ax_set_max_length, NULL },
+    { "PasswordChar", PT_CHAR, NULL, "#0", set_password_char, NULL, "ax_set_password_char" },
+    ALIGNMENT,
+    { "TextHint", PT_STR, NULL, "", NULL, NULL, NULL, 1 },
+    { "Images", PT_REF, "TImageList", "", NULL, NULL },
+    EDIT_BUTTON("LeftButton"),
+    EDIT_BUTTON("RightButton"),
+    P_END
+};
+static const PropDef p_linklabel[] = {
+    { "Caption", PT_STR, NULL, "", NULL, ax_set_caption },
+    { "AutoSize", PT_BOOL, NULL, "True", NULL, NULL },
+    P_END
+};
+static const PropDef p_tray[] = {
+    { "Animate", PT_BOOL, NULL, "False", NULL, NULL },
+    { "AnimateInterval", PT_INT, NULL, "1000", NULL, NULL },
+    { "BalloonFlags", PT_ENUM, "bfNone bfInfo bfWarning bfError", "bfNone", NULL, NULL },
+    { "BalloonHint", PT_STR, NULL, "", NULL, NULL },
+    { "BalloonTimeout", PT_INT, NULL, "10000", NULL, NULL },
+    { "BalloonTitle", PT_STR, NULL, "", NULL, NULL },
+    { "Hint", PT_STR, NULL, "", NULL, NULL },
+    { "Icon.Data", PT_ICON, NULL, "", NULL, NULL },
+    { "IconIndex", PT_INT, NULL, "0", NULL, NULL },
+    { "Icons", PT_REF, "TImageList", "", NULL, NULL },
+    { "PopupMenu", PT_REF, "TPopupMenu", "", NULL, NULL },
+    { "Visible", PT_BOOL, NULL, "False", NULL, NULL },
+    { "Tag", PT_INT, NULL, "0", NULL, NULL },
+    P_END
+};
+static const PropDef p_datasource[] = {
+    { "AutoEdit", PT_BOOL, NULL, "True", NULL, NULL },
+    { "DataSet", PT_REF, "TBufDataset TSQLQuery", "", NULL, NULL },
+    { "Enabled", PT_BOOL, NULL, "True", NULL, NULL },
+    { "Tag", PT_INT, NULL, "0", NULL, NULL },
+    P_END
+};
+/* (a field's name is typed: the designer opens no dataset) */
+#define FIELD \
+    { "DataField", PT_STR, NULL, "", NULL, NULL }, \
+    { "DataSource", PT_REF, "TDataSource", "", NULL, NULL }
+#define LOOKUP \
+    { "KeyField", PT_STR, NULL, "", NULL, NULL }, \
+    { "ListField", PT_STR, NULL, "", NULL, NULL }, \
+    { "ListSource", PT_REF, "TDataSource", "", NULL, NULL }
+static const PropDef p_dbedit[] = {
+    FIELD, READONLY,
+    { "MaxLength", PT_INT, NULL, "0", ax_set_max_length, NULL },
+    { "PasswordChar", PT_CHAR, NULL, "#0", set_password_char, NULL, "ax_set_password_char" },
+    ALIGNMENT,
+    { "TextHint", PT_STR, NULL, "", NULL, NULL, NULL, 1 },
+    P_END
+};
+static const PropDef p_dbtext[] = {
+    FIELD, ALIGNMENT,
+    { "AutoSize", PT_BOOL, NULL, "True", ax_set_auto_size, NULL },
+    { "WordWrap", PT_BOOL, NULL, "False", NULL, NULL, NULL, 1 },
+    P_END
+};
+static const PropDef p_dbmemo[] = {
+    FIELD, READONLY,
+    { "AutoDisplay", PT_BOOL, NULL, "True", NULL, NULL },
+    { "MaxLength", PT_INT, NULL, "0", ax_set_max_length, NULL },
+    { "ScrollBars", PT_ENUM, "ssNone ssHorizontal ssVertical ssBoth", "ssNone", ax_set_scroll_bars, NULL },
+    { "WantReturns", PT_BOOL, NULL, "True", ax_set_want_returns, NULL },
+    { "WantTabs", PT_BOOL, NULL, "False", ax_set_want_tabs, NULL },
+    P_END
+};
+static const PropDef p_dbcheck[] = {
+    FIELD, READONLY,
+    { "Caption", PT_STR, NULL, "", NULL, ax_set_caption },
+    { "AllowGrayed", PT_BOOL, NULL, "False", ax_set_allow_grayed, NULL },
+    { "ValueChecked", PT_STR, NULL, "'True'", NULL, NULL },
+    { "ValueUnchecked", PT_STR, NULL, "'False'", NULL, NULL },
+    P_END
+};
+static const PropDef p_dbradio[] = {
+    FIELD, READONLY,
+    { "Caption", PT_STR, NULL, "", NULL, ax_set_caption },
+    { "Columns", PT_INT, NULL, "1", NULL, NULL, NULL, 1 },
+    { "Items.Strings", PT_STRINGS, NULL, "", NULL, set_radio_items, "ax_set_items_text" },
+    { "Values.Strings", PT_STRINGS, NULL, "", NULL, NULL },
+    P_END
+};
+static const PropDef p_dblist[] = {
+    FIELD, READONLY,
+    { "Items.Strings", PT_STRINGS, NULL, "", NULL, ax_set_items_text },
+    P_END
+};
+static const PropDef p_dbcombo[] = {
+    FIELD, READONLY,
+    { "Style", PT_ENUM, "csDropDown csSimple csDropDownList", "csDropDown", ax_set_style, NULL },
+    { "Items.Strings", PT_STRINGS, NULL, "", NULL, ax_set_items_text },
+    { "Sorted", PT_BOOL, NULL, "False", ax_set_sorted, NULL },
+    { "DropDownCount", PT_INT, NULL, "8", ax_set_drop_down_count, NULL },
+    P_END
+};
+static const PropDef p_dblookup[] = { FIELD, LOOKUP, READONLY, P_END };
+static const PropDef p_dbimage[] = {
+    FIELD, READONLY,
+    { "AutoDisplay", PT_BOOL, NULL, "True", NULL, NULL },
+    { "Stretch", PT_BOOL, NULL, "False", NULL, NULL, NULL, 1 },
+    P_END
+};
+#define NAV_BUTTONS "nbFirst nbPrior nbNext nbLast nbInsert nbDelete nbEdit nbPost nbCancel nbRefresh"
+static const PropDef p_dbnav[] = {
+    { "DataSource", PT_REF, "TDataSource", "", NULL, NULL },
+    { "ConfirmDelete", PT_BOOL, NULL, "True", NULL, NULL },
+    { "VisibleButtons", PT_SET, NAV_BUTTONS,
+      "[nbFirst, nbPrior, nbNext, nbLast, nbInsert, nbDelete, nbEdit, nbPost, nbCancel, nbRefresh]", NULL, NULL },
+    P_END
+};
+static const PropDef p_dbgrid[] = {
+    { "DataSource", PT_REF, "TDataSource", "", NULL, NULL },
+    READONLY,
+    { "DefaultDrawing", PT_BOOL, NULL, "True", NULL, NULL },
+    { "Options", PT_SET, "dgEditing dgAlwaysShowEditor dgTitles dgIndicator dgColumnResize dgColLines dgRowLines dgTabs "
+                         "dgRowSelect dgAlwaysShowSelection dgConfirmDelete dgCancelOnExit dgMultiSelect dgTitleClick "
+                         "dgTitleHotTrack",
+      "[dgEditing, dgTitles, dgIndicator, dgColumnResize, dgColLines, dgRowLines, dgTabs, dgConfirmDelete, "
+      "dgCancelOnExit, dgTitleClick, dgTitleHotTrack]", NULL, NULL },
+    P_END
+};
+
 #define CLICKS "OnClick OnDblClick"
 #define FOCUS_EV "OnEnter OnExit OnKeyDown OnKeyPress"
 
@@ -280,6 +449,36 @@ const ClassDef dc_classes[] = {
     { "TOpenDialog", AX_OPENDIALOG, "Dialogs", 0, 0, 0, 1, 0, NULL, p_filedlg, "" },
     { "TSaveDialog", AX_SAVEDIALOG, "Dialogs", 0, 0, 0, 1, 0, NULL, p_filedlg, "" },
     { "TCodeEdit", AX_CODEEDIT, "AESXCL", 320, 200, 0, 0, 1, NULL, p_none, "OnChange OnStatusChange " FOCUS_EV },
+    /* gxPascal's units' */
+    { "TButtonedEdit", AX_EDIT, "Additional", 121, 23, 0, 0, 1, "Text", p_buttonedit,
+      "OnChange OnRightButtonClick OnLeftButtonClick OnClick OnDblClick " FOCUS_EV, 0, 1 },
+    { "TSearchBox", AX_EDIT, "Additional", 121, 23, 0, 0, 1, "Text", p_edit,
+      "OnInvokeSearch OnChange OnClick OnDblClick " FOCUS_EV, 0, 1 },
+    { "TSpinEdit", AX_EDIT, "Additional", 121, 23, 0, 0, 1, NULL, p_spin, "OnChange OnClick OnDblClick " FOCUS_EV, 0, 1 },
+    { "TLinkLabel", AX_PANEL, "Additional", 80, 17, 0, 0, 0, "Caption", p_linklabel, "OnLinkClick", 0, 1 },
+    { "TTrayIcon", 0, "Additional", 0, 0, 0, 1, 0, NULL, p_tray,
+      "OnClick OnDblClick OnMouseDown OnMouseMove OnMouseUp OnBalloonClick OnAnimate", 0, 1 },
+    { "TOpenPictureDialog", AX_OPENDIALOG, "Dialogs", 0, 0, 0, 1, 0, NULL, p_filedlg, "", 0, 1 },
+    { "TSavePictureDialog", AX_SAVEDIALOG, "Dialogs", 0, 0, 0, 1, 0, NULL, p_filedlg, "", 0, 1 },
+    { "TPrintDialog", 0, "Dialogs", 0, 0, 0, 1, 0, NULL, p_printdlg, "", 0, 1 },
+    { "TPrinterSetupDialog", 0, "Dialogs", 0, 0, 0, 1, 0, NULL, p_component, "", 0, 1 },
+    { "TDataSource", 0, "Data Controls", 0, 0, 0, 1, 0, NULL, p_datasource, "OnDataChange OnStateChange OnUpdateData", 0, 1 },
+    { "TDBGrid", AX_STRINGGRID, "Data Controls", 320, 120, 0, 0, 1, NULL, p_dbgrid,
+      "OnCellClick OnTitleClick OnColEnter OnColExit OnDrawColumnCell OnDrawDataCell OnDblClick " FOCUS_EV, 0, 1 },
+    { "TDBNavigator", AX_PANEL, "Data Controls", 240, 25, 0, 0, 0, NULL, p_dbnav, "OnClick BeforeAction", 0, 1, "TDataControl" },
+    { "TDBText", AX_LABEL, "Data Controls", 65, 17, 0, 0, 0, NULL, p_dbtext, CLICKS, 0, 1 },
+    { "TDBEdit", AX_EDIT, "Data Controls", 121, 23, 0, 0, 1, NULL, p_dbedit, "OnChange OnClick OnDblClick " FOCUS_EV, 0, 1 },
+    { "TDBMemo", AX_MEMO, "Data Controls", 185, 89, 0, 0, 1, NULL, p_dbmemo, "OnChange OnClick OnDblClick " FOCUS_EV, 0, 1 },
+    { "TDBImage", AX_IMAGE, "Data Controls", 105, 105, 0, 0, 0, NULL, p_dbimage, "OnClick", 0, 1 },
+    { "TDBListBox", AX_LISTBOX, "Data Controls", 121, 97, 0, 0, 1, NULL, p_dblist, CLICKS " " FOCUS_EV, 0, 1 },
+    { "TDBComboBox", AX_COMBOBOX, "Data Controls", 145, 23, 0, 0, 1, NULL, p_dbcombo,
+      "OnChange OnSelect OnClick OnDblClick " FOCUS_EV, 0, 1 },
+    { "TDBCheckBox", AX_CHECKBOX, "Data Controls", 97, 17, 0, 0, 1, "Caption", p_dbcheck, "OnClick " FOCUS_EV, 0, 1 },
+    { "TDBRadioGroup", AX_GROUPBOX, "Data Controls", 185, 105, 0, 0, 0, "Caption", p_dbradio, "OnClick OnChange", 0, 1,
+      "TRadioGroup" },
+    { "TDBLookupListBox", AX_LISTBOX, "Data Controls", 121, 97, 0, 0, 1, NULL, p_dblookup, CLICKS " " FOCUS_EV, 0, 1 },
+    { "TDBLookupComboBox", AX_COMBOBOX, "Data Controls", 145, 23, 0, 0, 1, NULL, p_dblookup,
+      "OnChange OnSelect OnClick OnDblClick " FOCUS_EV, 0, 1 },
 };
 const int dc_count = (int)(sizeof(dc_classes) / sizeof(dc_classes[0]));
 
@@ -289,6 +488,24 @@ const ClassDef *dc_find(const char *cls)
         if (!strcmp(dc_classes[i].cls, cls))
             return &dc_classes[i];
     return NULL;
+}
+
+int dc_is_event(const char *name)
+{
+    return (name[0] == 'O' && name[1] == 'n' && isupper((unsigned char)name[2]) && !strchr(name, '.')) ||
+           !strcmp(name, "BeforeAction");
+}
+
+int dc_is(const char *classes, const char *cls)
+{
+    size_t n = strlen(cls);
+    for (const char *s = classes; s && *s;) {
+        size_t k = strcspn(s, " ");
+        if (k == n && !_strnicmp(s, cls, n))
+            return 1;
+        s += k + (s[k] == ' ');
+    }
+    return 0;
 }
 
 /* the n-th name of a list, -1 none */
@@ -356,7 +573,7 @@ void dc_props(const ClassDef *cd, void (*fn)(const PropDef *p, void *data), void
 {
     const PropDef *list[64];
     int n = 0;
-    if (cd->kind == 0) {
+    if (cd->props == dc_form) {
         for (const PropDef *p = dc_form; p->name; p++)
             list[n++] = p;
     } else {

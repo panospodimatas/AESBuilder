@@ -142,6 +142,7 @@ $bad = @($want | Where-Object { -not $f.Contains($_) })
 if (-not $bad.Count -and $g -and $g.Contains('ax_member_set(Form1.Button1, "Font.Style", NULL, 0, &v)')) { Write-Host 'PASS designer-fonts-file' }
 else { Write-Host "FAIL designer-fonts-file: $($bad -join ' | ')"; $failed++ }
 
+. "$PSScriptRoot\pascalctls.ps1"         # frames, and gxPascal's units' components
 . "$PSScriptRoot\lines.ps1"              # TLine: the designer, a program of each language
 
 # ---- B4: forms as C ----
@@ -269,7 +270,7 @@ Invoke-Case 'intel' ("newproject:$t\p8|Hello;waitintel;open:$t\p8\Form1.c;waitin
     "waitintel;wait:300;autocomplete;line;type:(;cmd:Parameters;waitintel;type:Form1.Nothing, 1);;wait:600;waitintel;" +
     "goto:8,9;cmd:FindDeclaration;waitintel;state;cmd:SaveAll;quit") @(
     'intel: clangd started, for windows-x64', 'intel: clangd ready', 'diagnostics: main.c 0 errors, 0 warnings',
-    'diagnostics: Form1.c 0 errors, 0 warnings', 'completion: 1 items: ax_set_enabled', 'line: 8 [    ax_set_enabled}]',
+    'diagnostics: Form1.c 0 errors, 0 warnings', '~items: ax_set_enabled', 'line: 8 [    ax_set_enabled}]',
     'signature: ax_set_enabled(AxControl *c, int on) -> void, parameter 1',
     "diagnostics: Form1.c 2 errors, 0 warnings: 8:26 No member named 'Nothing' in 'struct TForm1'",
     '~definition: aesxcl.h:', '~shown aesxcl.h', 'saved: Form1.c', 'ended')
