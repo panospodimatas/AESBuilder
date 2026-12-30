@@ -12,7 +12,9 @@ function Invoke-Case($name, $script, [string[]]$expect, [string]$inject = '', [s
     if (-not $done) { $p.Kill() }
     Remove-Item Env:AESB_SCRIPT, Env:AESW_INJECT -ErrorAction SilentlyContinue
     foreach ($k in $env.Keys) { Remove-Item "Env:$k" }
-    Get-Process Hello -ErrorAction SilentlyContinue | Stop-Process -Force
+    # (this run's own programs only: others on this PC may have the name too)
+    $own = [IO.Path]::GetFullPath("$t\")
+    Get-Process Hello -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($own, 'OrdinalIgnoreCase') } | Stop-Process -Force
     $got = @(Get-Content "$t\$name.out")
     $missing = @($expect | Where-Object { $e = $_; -not ($got | Where-Object { $_ -eq $e -or ($e.StartsWith('~') -and $_.Contains($e.Substring(1))) }) })
     if ($done -and $missing.Count -eq 0) {
