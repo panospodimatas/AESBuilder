@@ -57,6 +57,17 @@ case_ designer "open:$t/Form1.xfm;tool:TButton;dz:click:100,100;sel:Button1;prop
     'saved: Form1.xfm' 'ended'
 check designer-file grep -q "Caption = '&OK'" "$t/Form1.xfm"
 
+# a Pascal form: a frame on it kept as it is, gxPascal's own components in the Palette (a C form has them not), their unit
+mkdir -p "$t/pf"
+printf "object Form1: TForm1\r\n  Left = 0\r\n  Top = 0\r\n  Caption = 'Form1'\r\n  ClientHeight = 240\r\n  ClientWidth = 360\r\n  inline Part1: TPart\r\n    Left = 200\r\n    Top = 120\r\n    Width = 80\r\n    Height = 40\r\n    TabOrder = 0\r\n    inherited Edit1: TEdit [1]\r\n      Text = 'x'\r\n    end\r\n  end\r\nend\r\n" > "$t/pf/Unit1.xfm"
+printf 'unit Unit1;\r\n\r\ninterface\r\n\r\nuses\r\n  SysUtils, Classes, Controls, Forms, Part;\r\n\r\ntype\r\n  TForm1 = class(TForm)\r\n  private\r\n  public\r\n  end;\r\n\r\nvar\r\n  Form1: TForm1;\r\n\r\nimplementation\r\n\r\n{$R *.xfm}\r\n\r\nend.\r\n' > "$t/pf/Unit1.pas"
+case_ designer-pascal "open:$t/pf/Unit1.xfm;tool:TSpinEdit;dz:click:16,16;prop:MaxValue=9;tool:TDBNavigator;dz:click:16,48;tool:TDataSource;dz:click:16,80;sel:DBNavigator1;prop:DataSource=DataSource1;insp:DataSource;sel:Edit1;prop:Name=Mine;obj:Edit1;cmd:Save;open:$t/Form1.xfm;tool:TSpinEdit;quit" \
+    '~drop: SpinEdit1 at 16,16' '~drop: DBNavigator1 at 16,48' '~drop: DataSource1 at' 'insp: DataSource = DataSource1' \
+    '~a control of the frame' '~obj: Edit1 TEdit in Part1' 'saved: Unit1.xfm' 'palette: no TSpinEdit' 'ended'
+check designer-pascal-form grep -q 'inherited Edit1: TEdit \[1\]' "$t/pf/Unit1.xfm"
+check designer-pascal-frame grep -q '  inline Part1: TPart' "$t/pf/Unit1.xfm"
+check designer-pascal-unit sh -c "grep -q 'Part, .*Spin' '$t/pf/Unit1.pas' && grep -q '    DataSource1: TDataSource;' '$t/pf/Unit1.pas'"
+
 # ---- B10b: the code editor (TCodeEdit: the system's libaxcode, Scintilla drawn by AESXCL in the control) ----
 project() {                             # project DIR [broken]: Hello.axproj and its main.c, 12 lines and a last newline
     # (0, not NULL: a disk's aesxcl.h before AES-X's of 2026-12-11 has no <stddef.h>, and musl's stdint.h no NULL)
