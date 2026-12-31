@@ -183,3 +183,74 @@ Invoke-Case 'pascal-build' ("open:$d\Hello.axproj;open:$d\Unit1.xfm;sel:Form1;pr
     'build: ok, 0 warnings', 'ended') -timeout 120000
 $got = Invoke-Hello $d
 Test-That 'pascal-run' ($got -match "^Ann 12 5 2 FALSE\s+Bob \d+$") $got
+
+# ---- events with more than their Sender; a tool bar's buttons and a page control's pages are the form's own fields ----
+$d = "$t\pevents"
+Remove-Item $d -Recurse -Force -ErrorAction SilentlyContinue
+$drops = ''; $n = 0
+foreach ($c in 'TTreeView', 'TListView', 'TUpDown', 'TScrollBar') { $drops += "sel:Form1;tool:$c;dz:click:$(8 + 150 * $n++),160;" }
+Invoke-Case 'pascal-events' ("newproject:$d|Hello|pascal;open:$d\Unit1.xfm;sel:Form1;prop:ClientWidth=640;prop:ClientHeight=300;$drops" + (@(
+    'TreeView1;prop:OnChange=TreeChange', 'TreeView1;prop:OnExpanded=TreeOpen', 'TreeView1;prop:OnCollapsed=TreeShut', 'ListView1;prop:OnChange=ListChange',
+    'ListView1;prop:OnColumnClick=ListColumn', 'UpDown1;prop:OnClick=Stepped', 'ScrollBar1;prop:OnScroll=Scrolled' |
+    ForEach-Object { "open:$d\Unit1.xfm;sel:$_;" }) -join '') + "cmd:SaveAll;cmd:Build;waitbuild;quit") @('build: ok, 0 warnings', 'ended') -timeout 120000
+$u = [IO.File]::ReadAllText("$d\Unit1.pas")
+$want = @('TreeChange(Sender: TObject; Node: TTreeNode);', 'TreeOpen(Sender: TObject; Node: TTreeNode);', 'TreeShut(Sender: TObject; Node: TTreeNode);',
+          'ListChange(Sender: TObject; Item: TListItem; Change: TItemChange);', 'ListColumn(Sender: TObject; Column: TListColumn);',
+          'Stepped(Sender: TObject; Button: TUDBtnType);', 'Scrolled(Sender: TObject; ScrollCode: TScrollCode; var ScrollPos: Integer);')
+$bad = @($want | Where-Object { [regex]::Matches($u, [regex]::Escape($_)).Count -ne 2 })
+Test-That 'pascal-events-unit' ($bad.Count -eq 0) ($bad -join ' | ')
+
+# a unit of before: its handlers have (Sender: TObject) alone.  Saved with its form it has the events' lists again, in the
+# bodies too; a list of the program's own stays
+$old = $u
+foreach ($w in $want) { $old = $old.Replace($w, ($w -replace '\(.*', '(Sender: TObject);')) }
+$old = $old.Replace('procedure TForm1.Stepped(Sender: TObject);', 'procedure TForm1.Stepped(Who: TObject; Way: TUDBtnType);')
+[IO.File]::WriteAllText("$d\Unit1.pas", $old)
+Invoke-Case 'pascal-events-old' "open:$d\Unit1.xfm;sel:UpDown1;dz:key:4D,4;cmd:SaveAll;quit" @('saved: Unit1.xfm', 'ended')
+$got = [IO.File]::ReadAllText("$d\Unit1.pas")
+Test-That 'pascal-events-again' ($got -ceq $u.Replace('procedure TForm1.Stepped(Sender: TObject; Button: TUDBtnType);', 'procedure TForm1.Stepped(Who: TObject; Way: TUDBtnType);')) $got
+
+$d = "$t\ppages"
+Remove-Item $d -Recurse -Force -ErrorAction SilentlyContinue
+Invoke-Case 'pascal-pages-new' "newproject:$d|Hello|pascal;cmd:SaveAll;quit" @('ended')
+$own = @'
+  object Bar: TToolBar
+    Left = 0
+    Top = 0
+    Width = 320
+    Height = 26
+    object Go: TToolButton
+      Left = 0
+      Top = 0
+      Caption = 'Go'
+      OnClick = GoClick
+    end
+  end
+  object Pages: TPageControl
+    Left = 8
+    Top = 130
+    Width = 200
+    Height = 60
+    ActivePage = Second
+    TabOrder = 1
+    object First: TTabSheet
+      Caption = 'One'
+    end
+    object Second: TTabSheet
+      Caption = 'Two'
+      OnShow = SecondShow
+    end
+  end
+end
+'@.Replace("`r`n", "`n").Replace("`n", "`r`n").TrimEnd() + "`r`n"
+$x = [IO.File]::ReadAllText("$d\Unit1.xfm").TrimEnd()
+[IO.File]::WriteAllText("$d\Unit1.xfm", $x.Substring(0, $x.LastIndexOf('end')) + $own)
+$u = [IO.File]::ReadAllText("$d\Unit1.pas")
+$i = $u.LastIndexOf('end.')
+[IO.File]::WriteAllText("$d\Unit1.pas", $u.Substring(0, $i) + "procedure TForm1.GoClick(Sender: TObject);`r`nbegin`r`n  WriteLn('go ', Sender = Go);`r`nend;`r`n`r`n" +
+    "procedure TForm1.SecondShow(Sender: TObject);`r`nbegin`r`n  WriteLn('show ', Sender = Second);`r`nend;`r`n`r`n" + $u.Substring($i))
+Invoke-Case 'pascal-pages' ("open:$d\Hello.axproj;open:$d\Unit1.xfm;sel:Pages;dz:key:4D,4;cmd:SaveAll;open:$d\Unit1.pas;" +
+    "replace:Label1.Caption := 'Hello from Hello'\;|Pages.ActivePage := First\; Go.Click\; Pages.ActivePage := Second\; WriteLn(First.Caption, ' ', Second.PageIndex, ' ', Go.Caption)\; Halt(0)\;;" +
+    "cmd:SaveAll;cmd:Build;waitbuild;quit") @('replaced: 1', 'build: ok, 0 warnings', 'ended') -timeout 90000
+$got = Invoke-Hello $d
+Test-That 'pascal-pages-run' ($got -match 'go TRUE\s+show TRUE\s+One 1 Go$') $got

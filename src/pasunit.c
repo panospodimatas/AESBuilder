@@ -50,6 +50,14 @@ const char *pas_params(const char *cls, const char *event)
 {
     if (!_stricmp(cls, "TDBNavigator") && (!strcmp(event, "OnClick") || !strcmp(event, "BeforeAction")))
         return "(Sender: TObject; Button: TNavigateBtn)";
+    static const char *const C[][3] = {     /* (one class's own) */
+        { "TUpDown", "OnClick", "(Sender: TObject; Button: TUDBtnType)" },
+        { "TTreeView", "OnChange", "(Sender: TObject; Node: TTreeNode)" },
+        { "TListView", "OnChange", "(Sender: TObject; Item: TListItem; Change: TItemChange)" },
+    };
+    for (size_t i = 0; i < sizeof(C) / sizeof(C[0]); i++)
+        if (!_stricmp(C[i][0], cls) && !strcmp(C[i][1], event))
+            return C[i][2];
     static const char *const T[][2] = {
         { "OnKeyPress", "(Sender: TObject; var Key: Char)" },
         { "OnKeyDown", "(Sender: TObject; var Key: Word; Shift: TShiftState)" },
@@ -60,6 +68,10 @@ const char *pas_params(const char *cls, const char *event)
         { "OnClose", "(Sender: TObject; var Action: TCloseAction)" },
         { "OnCloseQuery", "(Sender: TObject; var CanClose: Boolean)" },
         { "OnDrawCell", "(Sender: TObject; ACol, ARow: Longint; Rect: TRect; State: TGridDrawState)" },
+        { "OnScroll", "(Sender: TObject; ScrollCode: TScrollCode; var ScrollPos: Integer)" },
+        { "OnExpanded", "(Sender: TObject; Node: TTreeNode)" },
+        { "OnCollapsed", "(Sender: TObject; Node: TTreeNode)" },
+        { "OnColumnClick", "(Sender: TObject; Column: TListColumn)" },
         { "OnLinkClick", "(Sender: TObject; const Link: string; LinkType: TSysLinkType)" },
         { "OnDataChange", "(Sender: TObject; Field: TField)" },
         { "OnCellClick", "(Column: TColumn)" },
@@ -324,6 +336,40 @@ static void units_wanted(const XfmObj *o, const char *from, const char *to, stru
     }
 }
 
+/* "procedure TForm1.Button1Click" in the text: its line's start; NULL none */
+static const char *find_method(const char *text, const char *cls, const char *name)
+{
+    char want[300];
+    snprintf(want, sizeof(want), "%s.%s", cls, name);
+    for (const char *l = text; *l; l = line_end(l)) {
+        const char *s = skip_ws(l);
+        if (!word_is(s, "procedure"))
+            continue;
+        s = skip_ws(s + 9);
+        if (!_strnicmp(s, want, strlen(want)) && !isalnum((unsigned char)s[strlen(want)]) && s[strlen(want)] != '_')
+            return l;
+    }
+    return NULL;
+}
+
+/* a handler written with (Sender: TObject) alone whose event has more now (a TTreeView's OnChange: gxPascal has Delphi's
+ * since 2026-12-31): its body's heading as its declaration.  Another list is the program's own: as it is */
+static void params_again(struct buf *b, const char *cls, const char *name, const char *params)
+{
+    static const char was[] = "(Sender: TObject)";
+    const char *m = strcmp(params, was) ? find_method(b->s, cls, name) : NULL, *e = m ? line_end(m) : NULL, *at = m;
+    while (at && at < e && *at != '(' && *at != ';')
+        at++;
+    if (!at || at >= e || strncmp(at, was, sizeof(was) - 1))
+        return;
+    struct buf n = { 0 };
+    put(&n, b->s, (size_t)(at - b->s));
+    puts_(&n, params);
+    puts_(&n, at + sizeof(was) - 1);
+    free(b->s);
+    *b = n;
+}
+
 /* ---- the unit made again: the class's published part, the interface's uses -------------------------------- */
 
 int pas_sync_unit(const char *form_path, const XfmObj *root)
@@ -398,6 +444,8 @@ int pas_sync_unit(const char *form_path, const XfmObj *root)
         p = to;
     }
     puts_(&b, p);
+    for (int i = 0; i < nh; i++)
+        params_again(&b, root->cls, hs[i].name, pas_params(hs[i].cls, hs[i].event));
     int r = write_text(pas, b.s);
     ab_trace("unit: %s, %d handlers", path_name(pas), nh);
     free(b.s);
@@ -406,22 +454,6 @@ int pas_sync_unit(const char *form_path, const XfmObj *root)
 }
 
 /* ---- a handler's body in the implementation --------------------------------------------------------------- */
-
-/* "procedure TForm1.Button1Click" in the text: its line's start; NULL none */
-static const char *find_method(const char *text, const char *cls, const char *name)
-{
-    char want[300];
-    snprintf(want, sizeof(want), "%s.%s", cls, name);
-    for (const char *l = text; *l; l = line_end(l)) {
-        const char *s = skip_ws(l);
-        if (!word_is(s, "procedure"))
-            continue;
-        s = skip_ws(s + 9);
-        if (!_strnicmp(s, want, strlen(want)) && !isalnum((unsigned char)s[strlen(want)]) && s[strlen(want)] != '_')
-            return l;
-    }
-    return NULL;
-}
 
 int pas_add_handler(const char *form_path, const XfmObj *root, const char *event, const char *handler)
 {
