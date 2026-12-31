@@ -51,6 +51,8 @@ int xfm_index(const XfmObj *o);             /* among its parent's */
 XfmObj *xfm_find(XfmObj *root, const char *name);
 int xfm_of_frame(const XfmObj *o);          /* a control of a frame on the form (inherited, in an inline one): its name is the
                                              * frame's, and so is whether it is there */
+int xfm_from_base(const XfmObj *o);         /* a control the form has from elsewhere: a frame's, or the form's this one comes
+                                             * from ("inherited"): not renamed, not deleted, no field of this form's */
 XfmObj *xfm_find_own(XfmObj *root, const char *name);  /* the form's own of that name, no frame's */
 void xfm_unique_name(XfmObj *root, const char *cls, char *out, size_t n);  /* TButton -> Button1, Button2 ... */
 

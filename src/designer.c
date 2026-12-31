@@ -1000,8 +1000,8 @@ static void designer_delete_held(Designer *dz)
 {
     XfmObj *gone[MAXSEL];
     int n = 0;
-    for (int i = 0; i < dz->nsel; i++)      /* (a frame's own controls stay: the frame has them) */
-        if (dz->sel[i] != dz->root && !has_selected_ancestor(dz, dz->sel[i]) && !xfm_of_frame(dz->sel[i]))
+    for (int i = 0; i < dz->nsel; i++)      /* (a frame's, a base form's controls stay: they have them) */
+        if (dz->sel[i] != dz->root && !has_selected_ancestor(dz, dz->sel[i]) && !xfm_from_base(dz->sel[i]))
             gone[n++] = dz->sel[i];
     if (!n)
         return;
@@ -1111,8 +1111,8 @@ static int set_prop(Designer *dz, const char *name, const char *value, char *err
             snprintf(err, nerr, "'%s' is not a valid component name", value ? value : "");
             return -1;
         }
-        if (xfm_of_frame(o)) {
-            snprintf(err, nerr, "%s is a control of the frame's, which names it", o->name);
+        if (xfm_from_base(o)) {
+            snprintf(err, nerr, "%s is a control of the %s, which names it", o->name, xfm_of_frame(o) ? "frame's" : "base form's");
             return -1;
         }
         XfmObj *same = xfm_find_own(dz->root, value);
@@ -1209,8 +1209,8 @@ void designer_copy(Designer *dz)
     char *t = malloc(cap);
     t[0] = 0;
     for (int i = 0; i < dz->nsel; i++) {
-        if (dz->sel[i] == dz->root || has_selected_ancestor(dz, dz->sel[i]) || xfm_of_frame(dz->sel[i]))
-            continue;                       /* (a frame's control is only what the form changes of it) */
+        if (dz->sel[i] == dz->root || has_selected_ancestor(dz, dz->sel[i]) || xfm_from_base(dz->sel[i]))
+            continue;                       /* (a frame's, a base form's control is only what the form changes of it) */
         char *w = xfm_write(dz->sel[i]);
         size_t k = strlen(w);
         if (n + k + 1 > cap)

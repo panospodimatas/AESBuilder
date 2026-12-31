@@ -99,6 +99,11 @@ int xfm_of_frame(const XfmObj *o)
     return 0;
 }
 
+int xfm_from_base(const XfmObj *o)
+{
+    return o->inherited == 1 && o->parent != NULL;
+}
+
 XfmObj *xfm_find_own(XfmObj *root, const char *name)
 {
     if (!root)

@@ -254,3 +254,87 @@ Invoke-Case 'pascal-pages' ("open:$d\Hello.axproj;open:$d\Unit1.xfm;sel:Pages;dz
     "cmd:SaveAll;cmd:Build;waitbuild;quit") @('replaced: 1', 'build: ok, 0 warnings', 'ended') -timeout 90000
 $got = Invoke-Hello $d
 Test-That 'pascal-pages-run' ($got -match 'go TRUE\s+show TRUE\s+One 1 Go$') $got
+
+# ---- a form that comes from another ("inherited"): the base form's controls are no fields of its class, keep their names
+# and stay; a method of the program's own in the class's first part stays declared; "nil" is no handler ----
+$d = "$t\pfamily"
+Remove-Item $d -Recurse -Force -ErrorAction SilentlyContinue
+New-Item -ItemType Directory $d | Out-Null
+Write-Crlf "$d\Child.xfm" @'
+inherited ChildForm: TChildForm
+  Caption = 'Child'
+  inherited Panel1: TPanel
+    inherited OkButton: TButton
+      OnClick = nil
+    end
+    object Mine: TButton [1]
+      Left = 90
+      Top = 8
+      Width = 75
+      Height = 25
+      Caption = 'Mine'
+      TabOrder = 1
+      OnClick = MineClick
+    end
+    object Again: TButton
+      Left = 170
+      Top = 8
+      Width = 75
+      Height = 25
+      Caption = 'Again'
+      TabOrder = 2
+      OnClick = OkButtonClick
+    end
+  end
+end
+'@
+Write-Crlf "$d\Child.pas" @'
+unit Child;
+
+interface
+
+uses
+  SysUtils, Classes, Controls, StdCtrls, ExtCtrls, Forms, Base;
+
+type
+  TChildForm = class(TBaseForm)
+    Mine: TButton;
+    Again: TButton;
+    procedure MineClick(Sender: TObject);
+    procedure FormCreate(Sender: TObject);
+    function Sum(A: Integer;
+      B: Integer): Integer;
+    procedure Gone(Sender: TObject);
+  private
+    N: Integer;
+  end;
+
+implementation
+
+{$R *.xfm}
+
+procedure TChildForm.MineClick(Sender: TObject);
+begin
+  N := Sum(N, 1);
+end;
+
+procedure TChildForm.FormCreate(Sender: TObject);
+begin
+  inherited;
+end;
+
+function TChildForm.Sum(A: Integer;
+  B: Integer): Integer;
+begin
+  Result := A + B;
+end;
+
+end.
+'@
+$u = [IO.File]::ReadAllText("$d\Child.pas"); $x = [IO.File]::ReadAllText("$d\Child.xfm")
+Invoke-Case 'pascal-family' ("open:$d\Child.xfm;sel:OkButton;prop:Name=Other;dz:key:53;obj:OkButton;sel:Mine;dz:key:4D,4;cmd:SaveAll;quit") @(
+    "~is a control of the base form's, which names it", '~obj: OkButton TButton in Panel1', 'saved: Child.xfm', 'ended')
+$got = [IO.File]::ReadAllText("$d\Child.xfm")
+Test-That 'pascal-family-form' ($got.TrimEnd() -ceq $x.Replace('Left = 90', 'Left = 91').TrimEnd()) $got
+$got = [IO.File]::ReadAllText("$d\Child.pas")
+Test-That 'pascal-family-unit' ($got -ceq $u.Replace("    procedure Gone(Sender: TObject);`r`n", '')) $got

@@ -215,8 +215,8 @@ static void handlers(const XfmObj *o, struct handler *h, int *n)
 {
     for (int i = 0; i < o->nprops; i++) {
         const char *ev = o->props[i].name, *v = o->props[i].value;
-        if (!dc_is_event(ev) || !v || !isalpha((unsigned char)*v))
-            continue;
+        if (!dc_is_event(ev) || !v || !isalpha((unsigned char)*v) || !_stricmp(v, "nil"))
+            continue;                       /* ("nil": the base form's handler not called) */
         int seen = 0;
         for (int k = 0; k < *n; k++)
             seen |= !_stricmp(h[k].name, v);
@@ -265,7 +265,7 @@ static void fields_of(const XfmObj *root, const XfmObj *o, struct buf *b, struct
         const XfmObj *k = o->kids[i];
         char t[300], base[64];
         int index;
-        if (xfm_of_frame(k)) {              /* (the frame's class has its field) */
+        if (xfm_from_base(k)) {             /* (the frame's class, the base form's has its field) */
         } else if (array_of(k, base, sizeof(base), &index)) {
             char mark[80];
             snprintf(mark, sizeof(mark), "|%s|", base);
@@ -370,6 +370,60 @@ static void params_again(struct buf *b, const char *cls, const char *name, const
     *b = n;
 }
 
+/* a method's heading at s ("class function F(...", "procedure TForm1.X"): what comes after its word; NULL none */
+static const char *method_word(const char *s)
+{
+    static const char *const W[] = { "procedure", "function", "constructor", "destructor" };
+    if (word_is(s, "class"))
+        s = skip_ws(s + 5);
+    for (int i = 0; i < 4; i++)
+        if (word_is(s, W[i]))
+            return skip_ws(s + strlen(W[i]));
+    return NULL;
+}
+
+/* the implementation has cls's method name (k characters) */
+static int has_body(const char *text, const char *cls, const char *name, size_t k)
+{
+    size_t c = strlen(cls);
+    for (const char *l = text; *l; l = line_end(l)) {
+        const char *s = method_word(skip_ws(l));
+        if (s && !_strnicmp(s, cls, c) && s[c] == '.' && !_strnicmp(s + c + 1, name, k) &&
+            !isalnum((unsigned char)s[c + 1 + k]) && s[c + 1 + k] != '_')
+            return 1;
+    }
+    return 0;
+}
+
+/* the methods declared in the class's first part (from..to) that are no handlers of the form's file but have a body: the
+ * program's own (a helper, an inherited form's FormCreate, which the base form's file names): kept */
+static void own_methods(struct buf *b, const char *from, const char *to, const char *text, const char *cls,
+                        const struct handler *hs, int nh)
+{
+    for (const char *l = from; l < to; ) {
+        const char *next = line_end(l), *s = method_word(skip_ws(l));
+        if (s) {
+            int depth = 0;                  /* (its parameters may take more lines) */
+            const char *e = s;
+            while (e < to && (depth || *e != ';')) {
+                depth += (*e == '(') - (*e == ')');
+                e++;
+            }
+            while (next < to && next <= e)
+                next = line_end(next);
+            size_t k = 0;
+            while (isalnum((unsigned char)s[k]) || s[k] == '_')
+                k++;
+            int form = 0;
+            for (int i = 0; i < nh; i++)
+                form |= strlen(hs[i].name) == k && !_strnicmp(hs[i].name, s, k);
+            if (k && !form && has_body(text, cls, s, k))
+                put(b, l, (size_t)(next - l));
+        }
+        l = next;
+    }
+}
+
 /* ---- the unit made again: the class's published part, the interface's uses -------------------------------- */
 
 int pas_sync_unit(const char *form_path, const XfmObj *root)
@@ -438,9 +492,12 @@ int pas_sync_unit(const char *form_path, const XfmObj *root)
         fields(root, &b);
         for (int i = 0; i < nh; i++) {
             char t[400];
+            if (root->inherited == 1 && !has_body(text, root->cls, hs[i].name, strlen(hs[i].name)))
+                continue;                   /* (the base form's method) */
             snprintf(t, sizeof(t), "    procedure %s%s;\r\n", hs[i].name, pas_params(hs[i].cls, hs[i].event));
             puts_(&b, t);
         }
+        own_methods(&b, after, to, text, root->cls, hs, nh);
         p = to;
     }
     puts_(&b, p);
@@ -485,6 +542,8 @@ int pas_add_handler(const char *form_path, const XfmObj *root, const char *event
         intptr_t at = last ? (intptr_t)(last - text) : (intptr_t)strlen(text);
         ax_code_send(code, SCI_INSERTTEXT, (uintptr_t)at, (intptr_t)stub);
         made = 1;
+        if (root->inherited == 1)           /* (declared now that it has a body) */
+            pas_sync_unit(form_path, root);
         text = ax_text(code);
     }
     const char *at = find_method(text, root->cls, handler);
