@@ -474,7 +474,8 @@ static int gen_forms(char *cmd, size_t *k, size_t cap)
         write_if_changed(out, c);
         free(h), free(c);
         if (cmd)
-            *k += (size_t)snprintf(cmd + *k, cap - *k, " \"%s\" -I\"%s\"", out, gen);
+            /* (the quotes around all of it: cmd.exe, which runs aesxcl-cc.cmd, takes -I"a b" for two words) */
+            *k += (size_t)snprintf(cmd + *k, cap - *k, " \"%s\" \"-I%s\"", out, gen);
         ab_trace("forms: %d made as C in gen", n);
     }
     for (int i = 0; i < n; i++)
@@ -866,7 +867,7 @@ static int cross_command(const AbTarget *t, char *cmd, size_t n)
             ab_trace("build: failed, a form");
             return -1;
         }
-        char *inc = web ? strstr(gen, " -I\"") : NULL;
+        char *inc = web ? strstr(gen, " \"-I") : NULL;
         if (inc) {
             k += (size_t)snprintf(cmd + k, n - k, "%s", inc);
             *inc = 0;

@@ -154,6 +154,14 @@ Invoke-Case 'new-project' "newproject:$t\p5|Hello;state;cmd:Build;waitbuild;quit
 $h = Get-Content "$t\p5\gen\Form1.h" -Raw -ErrorAction SilentlyContinue
 if ($h -and $h.Contains('typedef struct TForm1 {') -and $h.Contains('void Form1_Button1Click(AxControl *Sender, void *data);') -and
     (Test-Path "$t\p5\Hello.exe")) { Write-Host 'PASS new-project-gen' } else { Write-Host 'FAIL new-project-gen'; $failed++ }
+# in a folder whose name has a space: cmd.exe runs the SDK's .cmd files, and the gen folder is on their line
+Remove-Item "$t\my files" -Recurse -Force -ErrorAction SilentlyContinue
+foreach ($l in @('c', ''), @('cpp', '|c++'), @('basic', '|basic'), @('pascal', '|pascal')) {
+    Invoke-Case "spaces-$($l[0])" "newproject:$t\my files\a $($l[0])|Hello$($l[1]);cmd:Build;waitbuild;quit" @('build: ok, 0 warnings', 'ended')
+}
+if (Test-Path "$(Split-Path -Parent $Exe)\targets\web\emsdk") {       # (the web's compiler has that folder before its sources)
+    Invoke-Case 'spaces-web' "open:$t\my files\a c\Hello.axproj;platform:web;cmd:Build;waitbuild;quit" @('platform: web', 'build: ok, 0 warnings', 'ended') -timeout 110000
+} else { Write-Host 'SKIP spaces-web (no targets\web)' }
 # ---- B14c: the editor's font and colour scheme, AESBuilder's settings (AESBUILD.INF) ----
 # set, applied to the open editor (its Font), kept; read again by the next start; the Options dialog shows them
 # (Escape: nothing changed) and keeps them (Enter: OK)
