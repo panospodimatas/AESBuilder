@@ -143,6 +143,7 @@ if (-not $bad.Count -and $g -and $g.Contains('ax_member_set(Form1.Button1, "Font
 else { Write-Host "FAIL designer-fonts-file: $($bad -join ' | ')"; $failed++ }
 
 . "$PSScriptRoot\pascalctls.ps1"         # frames, and gxPascal's units' components
+. "$PSScriptRoot\drawn.ps1"              # the components seen on the designer's form, in the window's picture
 . "$PSScriptRoot\lines.ps1"              # TLine: the designer, a program of each language
 
 # ---- B4: forms as C ----

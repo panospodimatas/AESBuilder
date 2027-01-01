@@ -250,6 +250,8 @@ static void apply_one(const PropDef *p, void *data)
     if (!p->set_int && !p->set_str)
         return;
     const char *v = xfm_get(a->o, p->name);
+    if (!v && !strcmp(p->name, "State"))    /* (Checked's other name: its default would undo a Checked = True) */
+        return;
     if (!v)
         v = p->def;
     if (!v || !*v)

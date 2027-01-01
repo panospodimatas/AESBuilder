@@ -110,6 +110,7 @@ static const char *class_unit(const char *cls)
         { "TPrintDialog", "Dialogs" }, { "TPrinterSetupDialog", "Dialogs" }, { "TOpenPictureDialog", "ExtDlgs" },
         { "TSavePictureDialog", "ExtDlgs" }, { "TSpinEdit", "Spin" }, { "TSearchBox", "WinXCtrls" },
         { "TButtonedEdit", "ExtCtrls" }, { "TLinkLabel", "ExtCtrls" }, { "TTrayIcon", "ExtCtrls" },
+        { "TCodeEdit", "CodeEdit" },
         { "TDataSource", "DB" }, { "TDBGrid", "DB Grids DBGrids" }, { "TDBNavigator", "DB DBCtrls" },
         { "TDBText", "DB DBCtrls" }, { "TDBEdit", "DB DBCtrls" }, { "TDBMemo", "DB DBCtrls" }, { "TDBImage", "DB DBCtrls" },
         { "TDBListBox", "DB DBCtrls" }, { "TDBComboBox", "DB DBCtrls" }, { "TDBCheckBox", "DB DBCtrls" },

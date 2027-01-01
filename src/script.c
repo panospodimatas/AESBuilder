@@ -317,9 +317,10 @@ static void step_held(void)
             XfmObj *o = xfm_find(designer_root(dz), step + 5);
             AxControl *c = o ? designer_live(dz, o) : NULL;
             if (c)
-                ab_trace("live: %s at %d,%d size %dx%d, visible %d, in %s, caption [%s]", o->name, ax_left(c),
+                ab_trace("live: %s at %d,%d size %dx%d, visible %d, in %s, caption [%s]%s", o->name, ax_left(c),
                          ax_top(c), ax_width(c), ax_height(c), ax_visible(c),
-                         ax_parent(c) ? ax_name(ax_parent(c)) : "-", ax_caption(c));
+                         ax_parent(c) ? ax_name(ax_parent(c)) : "-", ax_caption(c),
+                         ax_state(c) == AX_CBCHECKED ? " checked" : ax_state(c) == AX_CBGRAYED ? " grayed" : "");
             else
                 ab_trace("live: no %s", step + 5);
         } else if (!strcmp(step, "xfm")) {

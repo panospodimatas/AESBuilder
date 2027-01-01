@@ -137,7 +137,7 @@ $ico += New-Object byte[] 64
 [IO.File]::WriteAllBytes("$t\red.ico", $ico)
 $all = 'TButtonedEdit', 'TSearchBox', 'TSpinEdit', 'TLinkLabel', 'TDBGrid', 'TDBNavigator', 'TDBText', 'TDBEdit', 'TDBMemo', 'TDBImage',
        'TDBListBox', 'TDBComboBox', 'TDBCheckBox', 'TDBRadioGroup', 'TDBLookupListBox', 'TDBLookupComboBox', 'TTrayIcon',
-       'TOpenPictureDialog', 'TSavePictureDialog', 'TPrintDialog', 'TPrinterSetupDialog', 'TDataSource', 'TPopupMenu'
+       'TOpenPictureDialog', 'TSavePictureDialog', 'TPrintDialog', 'TPrinterSetupDialog', 'TDataSource', 'TPopupMenu', 'TCodeEdit'
 $drops = ''; $said = @(); $n = 0
 foreach ($c in $all) {
     $px = 8 + 344 * [Math]::Floor($n / 12); $py = 160 + 24 * ($n % 12); $n++
@@ -149,7 +149,7 @@ Invoke-Case 'pascal-drop' ("newproject:$d|Hello|pascal;open:$d\Unit1.xfm;sel:For
 $x = Get-Content "$d\Unit1.xfm" -Raw; $u = Get-Content "$d\Unit1.pas" -Raw
 $miss = @($all | Where-Object { -not $x.Contains("object $($_.Substring(1))1: $_`r`n") -or -not $u.Contains("    $($_.Substring(1))1: $_;`r`n") })
 Test-That 'pascal-drop-files' ($miss.Count -eq 0) ($miss -join ' ')
-Test-That 'pascal-drop-uses' ($u -match 'uses\s+([^;]+);' -and -not @('Spin', 'WinXCtrls', 'ExtDlgs', 'DB', 'DBCtrls', 'Grids', 'DBGrids' |
+Test-That 'pascal-drop-uses' ($u -match 'uses\s+([^;]+);' -and -not @('Spin', 'WinXCtrls', 'ExtDlgs', 'CodeEdit', 'DB', 'DBCtrls', 'Grids', 'DBGrids' |
     Where-Object { ($Matches[1] -split ',\s*') -notcontains $_ }).Count) $u
 Invoke-Case 'pascal-props' ("open:$d\Hello.axproj;open:$d\Unit1.xfm;" +
     "sel:SpinEdit1;prop:MinValue=1;prop:MaxValue=12;prop:Value=5;insp:Value;prop:Value=x;insp:Increment;" +
