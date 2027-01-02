@@ -174,6 +174,57 @@ static const char *next_access(const char *p)
     return NULL;
 }
 
+/* where name is in from..to with a parameter list after it: the list, its length to n; NULL none */
+static const char *param_list(const char *from, const char *to, const char *name, size_t *n)
+{
+    size_t k = strlen(name);
+    for (const char *p = from; (p = strstr(p, name)) != NULL && p < to; p += k) {
+        const char *s = p + k;
+        if (p > from && (isalnum((unsigned char)p[-1]) || p[-1] == '_'))
+            continue;
+        while (isspace((unsigned char)*s))
+            s++;
+        int depth = 0;
+        for (const char *e = s; *s == '(' && e < to; e++) {
+            depth += (*e == '(') - (*e == ')');
+            if (!depth) {
+                *n = (size_t)(e + 1 - s);
+                return s;
+            }
+        }
+    }
+    return NULL;
+}
+
+/* a handler's declaration.  One that has more than its Sender stays as it is written (from..to: the __published section); an
+ * event this file does not know (cpp_params) has the parameters of the handler's body in code: the program does not build
+ * with others */
+static void declare(struct buf *b, const char *from, const char *to, const char *code, const char *cls, const char *name,
+                    const char *params)
+{
+    static const char was[] = "(TObject *Sender)";
+    char full[300];
+    size_t n = 0, nb = 0;
+    const char *have = param_list(from, to, name, &n), *end = have ? strchr(have + n, ';') : NULL;
+    if (have && end && end < to && !(n == sizeof(was) - 1 && !strncmp(have, was, n))) {
+        const char *l = have;
+        while (l > from && l[-1] != '\n')
+            l--;
+        end = line_end(end);
+        put(b, l, (size_t)(end - l));
+        return;
+    }
+    snprintf(full, sizeof(full), "%s::%s", cls, name);
+    const char *body = code ? param_list(code, code + strlen(code), full, &nb) : NULL;
+    puts_(b, "    void __fastcall ");
+    puts_(b, name);
+    if (body)
+        put(b, body, nb);
+    else
+        puts_(b, params);
+    puts_(b, ";\r\n");
+}
+
 int cpp_sync_header(const char *form_path, const XfmObj *root)
 {
     char h_path[AB_PATH];
@@ -191,11 +242,12 @@ int cpp_sync_header(const char *form_path, const XfmObj *root)
     if (pub && to) {
         put(&b, text, (size_t)(after - text));
         fields(root, &b, 0);
-        for (int i = 0; i < nh; i++) {
-            char t[400];
-            snprintf(t, sizeof(t), "    void __fastcall %s%s;\r\n", hs[i].name, cpp_params(hs[i].event));
-            puts_(&b, t);
-        }
+        char cpp[AB_PATH];
+        with_ext(form_path, ".cpp", cpp, sizeof(cpp));
+        char *code = read_text(cpp);
+        for (int i = 0; i < nh; i++)
+            declare(&b, after, to, code, root->cls, hs[i].name, cpp_params(hs[i].event));
+        free(code);
         puts_(&b, to);
     } else {
         puts_(&b, text);

@@ -110,7 +110,8 @@ static const char *class_unit(const char *cls)
         { "TPrintDialog", "Dialogs" }, { "TPrinterSetupDialog", "Dialogs" }, { "TOpenPictureDialog", "ExtDlgs" },
         { "TSavePictureDialog", "ExtDlgs" }, { "TSpinEdit", "Spin" }, { "TSearchBox", "WinXCtrls" },
         { "TButtonedEdit", "ExtCtrls" }, { "TLinkLabel", "ExtCtrls" }, { "TTrayIcon", "ExtCtrls" },
-        { "TCodeEdit", "CodeEdit" },
+        { "TCodeEdit", "CodeEdit" }, { "TTaskDialog", "Dialogs" }, { "TMediaPlayer", "MPlayer" },
+        { "TChart", "TeEngine Series TeeProcs Chart" }, { "TClientDataSet", "DB DBClient" }, { "TDataSetProvider", "Provider" },
         { "TDataSource", "DB" }, { "TDBGrid", "DB Grids DBGrids" }, { "TDBNavigator", "DB DBCtrls" },
         { "TDBText", "DB DBCtrls" }, { "TDBEdit", "DB DBCtrls" }, { "TDBMemo", "DB DBCtrls" }, { "TDBImage", "DB DBCtrls" },
         { "TDBListBox", "DB DBCtrls" }, { "TDBComboBox", "DB DBCtrls" }, { "TDBCheckBox", "DB DBCtrls" },
@@ -425,6 +426,74 @@ static void own_methods(struct buf *b, const char *from, const char *to, const c
     }
 }
 
+/* a heading's parameter list, its '(' to its ')', at most to end (a handler's own list may take more lines): its length; 0 none */
+static size_t param_list(const char *s, const char **at)
+{
+    while (isalnum((unsigned char)*s) || *s == '_' || *s == '.')
+        s++;
+    s = skip_ws(s);
+    *at = s;
+    if (*s != '(')
+        return 0;
+    int depth = 0;
+    for (const char *e = s; *e; e++) {
+        depth += (*e == '(') - (*e == ')');
+        if (!depth)
+            return (size_t)(e + 1 - s);
+    }
+    return 0;
+}
+
+/* two lists the same but for their white space and case */
+static int same_list(const char *a, size_t n, const char *b, size_t m)
+{
+    const char *ae = a + n, *be = b + m;
+    for (;;) {
+        while (a < ae && isspace((unsigned char)*a))
+            a++;
+        while (b < be && isspace((unsigned char)*b))
+            b++;
+        if (a == ae || b == be)
+            return a == ae && b == be;
+        if (tolower((unsigned char)*a++) != tolower((unsigned char)*b++))
+            return 0;
+    }
+}
+
+/* a handler's declaration.  Its parameters are its body's: an event this file does not know (pas_params) has its own, and
+ * the program does not build with others.  Only (Sender: TObject) becomes the event's list, params_again does so in the
+ * body.  A declaration that says the same stays as it is written (from..to: the class's first part) */
+static void declare(struct buf *b, const char *from, const char *to, const char *text, const char *cls, const char *name,
+                    const char *params)
+{
+    static const char was[] = "(Sender: TObject)";
+    const char *m = find_method(text, cls, name), *body = NULL, *old = NULL, *end = NULL, *have = NULL;
+    size_t nb = m ? param_list(skip_ws(skip_ws(m) + 9), &body) : 0, no = 0, k = strlen(name);
+    for (const char *l = from; l < to && !old; l = line_end(l)) {
+        const char *s = method_word(skip_ws(l));
+        if (!s || _strnicmp(s, name, k) || isalnum((unsigned char)s[k]) || s[k] == '_')
+            continue;
+        old = l;
+        no = param_list(s, &have);
+        end = strchr(have + no, ';');
+        end = end && end < to ? line_end(end) : NULL;
+    }
+    int known = strcmp(params, was) != 0;
+    if (known && ((nb && same_list(body, nb, was, strlen(was))) || (!nb && no && same_list(have, no, was, strlen(was)))))
+        nb = no = 0;
+    else if (old && end && (!nb || same_list(body, nb, have, no))) {
+        put(b, old, (size_t)(end - old));
+        return;
+    }
+    puts_(b, "    procedure ");
+    puts_(b, name);
+    if (nb)
+        put(b, body, nb);
+    else
+        puts_(b, params);
+    puts_(b, ";\r\n");
+}
+
 /* ---- the unit made again: the class's published part, the interface's uses -------------------------------- */
 
 int pas_sync_unit(const char *form_path, const XfmObj *root)
@@ -492,11 +561,9 @@ int pas_sync_unit(const char *form_path, const XfmObj *root)
         put(&b, p, (size_t)(after - p));
         fields(root, &b);
         for (int i = 0; i < nh; i++) {
-            char t[400];
             if (root->inherited == 1 && !has_body(text, root->cls, hs[i].name, strlen(hs[i].name)))
                 continue;                   /* (the base form's method) */
-            snprintf(t, sizeof(t), "    procedure %s%s;\r\n", hs[i].name, pas_params(hs[i].cls, hs[i].event));
-            puts_(&b, t);
+            declare(&b, after, to, text, root->cls, hs[i].name, pas_params(hs[i].cls, hs[i].event));
         }
         own_methods(&b, after, to, text, root->cls, hs, nh);
         p = to;

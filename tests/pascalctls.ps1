@@ -208,7 +208,136 @@ $old = $old.Replace('procedure TForm1.Stepped(Sender: TObject);', 'procedure TFo
 [IO.File]::WriteAllText("$d\Unit1.pas", $old)
 Invoke-Case 'pascal-events-old' "open:$d\Unit1.xfm;sel:UpDown1;dz:key:4D,4;cmd:SaveAll;quit" @('saved: Unit1.xfm', 'ended')
 $got = [IO.File]::ReadAllText("$d\Unit1.pas")
-Test-That 'pascal-events-again' ($got -ceq $u.Replace('procedure TForm1.Stepped(Sender: TObject; Button: TUDBtnType);', 'procedure TForm1.Stepped(Who: TObject; Way: TUDBtnType);')) $got
+Test-That 'pascal-events-again' ($got -ceq $u.Replace('Stepped(Sender: TObject; Button: TUDBtnType);', 'Stepped(Who: TObject; Way: TUDBtnType);')) $got
+
+# components and events that AESBuilder itself does not know (a chart, a media player, a task dialog, a client dataset): kept in
+# the form's file, their units added, each handler's declaration as it is written; one that says (Sender: TObject) though its
+# body has more (earlier AESBuilders wrote that) has the body's again
+$d = "$t\pother"
+Remove-Item $d -Recurse -Force -ErrorAction SilentlyContinue
+Invoke-Case 'pascal-other-new' "newproject:$d|Hello|pascal;cmd:SaveAll;quit" @('ended')
+$own = @'
+  object Chart1: TChart
+    Left = 8
+    Top = 130
+    Width = 200
+    Height = 120
+    Title.Text.Strings = (
+      'Fruit')
+    View3D = False
+    TabOrder = 1
+    OnClickSeries = Chart1ClickSeries
+    object Series1: TBarSeries
+      SeriesColor = clRed
+      Title = 'Apples'
+      OnGetMarkText = Series1GetMarkText
+    end
+  end
+  object MediaPlayer1: TMediaPlayer
+    Left = 8
+    Top = 260
+    Width = 196
+    Height = 30
+    AutoRewind = False
+    TabOrder = 2
+    OnClick = MediaPlayer1Click
+  end
+  object TaskDialog1: TTaskDialog
+    Buttons = <
+      item
+        Caption = 'Keep'
+        ModalResult = 100
+      end>
+    Caption = 'Hello'
+    RadioButtons = <>
+    OnButtonClicked = TaskDialog1ButtonClicked
+    Left = 220
+    Top = 130
+  end
+  object ClientDataSet1: TClientDataSet
+    Aggregates = <>
+    FieldDefs = <
+      item
+        Name = 'Name'
+        DataType = ftString
+        Size = 20
+      end>
+    IndexDefs = <>
+    Params = <>
+    StoreDefs = True
+    AfterPost = ClientDataSet1AfterPost
+    OnFilterRecord = ClientDataSet1FilterRecord
+    Left = 220
+    Top = 180
+  end
+  object DataSetProvider1: TDataSetProvider
+    DataSet = ClientDataSet1
+    Left = 220
+    Top = 230
+  end
+end
+'@.Replace("`r`n", "`n").Replace("`n", "`r`n").TrimEnd() + "`r`n"
+$x = [IO.File]::ReadAllText("$d\Unit1.xfm").TrimEnd()
+$x = $x.Substring(0, $x.LastIndexOf('end')) + $own
+[IO.File]::WriteAllText("$d\Unit1.xfm", $x)
+$decl = @'
+    procedure Chart1ClickSeries(Sender: TCustomChart; Series: TChartSeries; ValueIndex: Integer; Button: TMouseButton;
+      Shift: TShiftState; X, Y: Integer);
+    procedure Series1GetMarkText(Sender: TChartSeries; ValueIndex: Integer; var MarkText: string);
+    procedure MediaPlayer1Click(Sender: TObject; Button: TMPBtnType; var DoDefault: Boolean);
+    procedure TaskDialog1ButtonClicked(Sender: TObject; AModalResult: TModalResult; var CanClose: Boolean);
+    procedure ClientDataSet1FilterRecord(DataSet: TDataSet; var Accept: Boolean);
+    procedure ClientDataSet1AfterPost(DataSet: TDataSet);
+
+'@.Replace("`r`n", "`n").Replace("`n", "`r`n")
+$body = @'
+procedure TForm1.Chart1ClickSeries(Sender: TCustomChart; Series: TChartSeries; ValueIndex: Integer;
+  Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
+begin
+end;
+
+procedure TForm1.Series1GetMarkText(Sender: TChartSeries; ValueIndex: Integer; var MarkText: string);
+begin
+  MarkText := MarkText + ' kg';
+end;
+
+procedure TForm1.MediaPlayer1Click(Sender: TObject; Button: TMPBtnType; var DoDefault: Boolean);
+begin
+end;
+
+procedure TForm1.TaskDialog1ButtonClicked(Sender: TObject; AModalResult: TModalResult; var CanClose: Boolean);
+begin
+end;
+
+procedure TForm1.ClientDataSet1FilterRecord(DataSet: TDataSet; var Accept: Boolean);
+begin
+end;
+
+procedure TForm1.ClientDataSet1AfterPost(DataSet: TDataSet);
+begin
+  WriteLn('posted ', DataSet.RecordCount);
+end;
+
+'@.Replace("`r`n", "`n").Replace("`n", "`r`n")
+$u = [IO.File]::ReadAllText("$d\Unit1.pas")
+$i = $u.IndexOf('    procedure Button1Click'); $i = $u.IndexOf("`n", $i) + 1; $j = $u.LastIndexOf('end.')
+$u = ($u.Substring(0, $i) + $decl + $u.Substring($i, $j - $i) + $body + $u.Substring($j)).Replace("Label1.Caption := 'Hello from Hello';",
+    "Series1.Add(12, 'Crete');`r`n  ClientDataSet1.CreateDataSet;`r`n  ClientDataSet1.AppendRecord(['Ann']);`r`n  WriteLn(Chart1.SeriesCount, ' ', Series1.GetMarkText(0), ' ', " +
+    "TaskDialog1.Buttons[0].Caption, ' ', MediaPlayer1.AutoRewind, ' ', DataSetProvider1.DataSet = ClientDataSet1);`r`n  Halt(0);")
+[IO.File]::WriteAllText("$d\Unit1.pas", $u)
+Invoke-Case 'pascal-other' "open:$d\Unit1.xfm;sel:Chart1;dz:key:4D,4;cmd:SaveAll;quit" @('saved: Unit1.xfm', 'ended')
+$got = [IO.File]::ReadAllText("$d\Unit1.xfm")
+Test-That 'pascal-other-form' ($got.TrimEnd() -ceq $x.Replace("object Chart1: TChart`r`n    Left = 8", "object Chart1: TChart`r`n    Left = 9").TrimEnd()) $got
+$got = [IO.File]::ReadAllText("$d\Unit1.pas")
+Test-That 'pascal-other-unit' ($got.Contains($decl) -and $got.Contains($body)) $got
+Test-That 'pascal-other-uses' ($got -match 'uses\s+([^;]+);' -and -not @('Dialogs', 'MPlayer', 'TeEngine', 'Series', 'TeeProcs', 'Chart', 'DB', 'DBClient', 'Provider' |
+    Where-Object { ($Matches[1] -split ',\s*') -notcontains $_ }).Count) $got
+$bad = [regex]::Replace($got, '(?s)(    procedure (Chart1ClickSeries|MediaPlayer1Click|TaskDialog1ButtonClicked))\([^)]*\);', '$1(Sender: TObject);')
+[IO.File]::WriteAllText("$d\Unit1.pas", $bad)
+Invoke-Case 'pascal-other-build' "open:$d\Hello.axproj;open:$d\Unit1.xfm;sel:Chart1;dz:key:4D,4;cmd:SaveAll;cmd:Build;waitbuild;quit" @(
+    'saved: Unit1.xfm', 'build: ok, 0 warnings', 'ended') -timeout 90000
+$got = Invoke-Hello $d
+Test-That 'pascal-other-run' ($got -match '^posted 1\s+1 12 kg Keep FALSE TRUE$') $got
 
 $d = "$t\ppages"
 Remove-Item $d -Recurse -Force -ErrorAction SilentlyContinue

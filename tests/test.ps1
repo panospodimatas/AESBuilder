@@ -330,6 +330,22 @@ if ($h.Contains('    TEdit *Edit1;') -and $h.Contains('    void __fastcall Edit1
     $u.Contains("void __fastcall TForm1::Edit1KeyPress(TObject *Sender, WideChar &Key)`r`n{`r`n    `r`n}")) {
     Write-Host 'PASS cpp-stubs-files' } else { Write-Host "FAIL cpp-stubs-files: [$h] [$u]"; $failed++ }
 
+# a handler of an event whose parameters AESBuilder does not know (a grid's OnDrawCell): its declaration as it is written, or,
+# when it says (TObject *Sender) alone, as its body has it
+$x = [IO.File]::ReadAllText("$t\c2\Unit1.xfm").TrimEnd()
+[IO.File]::WriteAllText("$t\c2\Unit1.xfm", $x.Substring(0, $x.LastIndexOf('end')) + ("  object Grid: TStringGrid`n    Left = 8`n    Top = 80`n    Width = 90`n    Height = 50`n" +
+    "    TabOrder = 3`n    OnDrawCell = GridDraw`n  end`nend`n").Replace("`n", "`r`n"))
+[IO.File]::AppendAllText("$t\c2\Unit1.cpp", "void __fastcall TForm1::GridDraw(TObject *Sender, int ACol, int ARow,`r`n    TRect &Rect, TGridDrawState State)`r`n{`r`n}`r`n")
+$ok = @()
+foreach ($want in "(TObject *Sender, int ACol, int ARow,`r`n    TRect &Rect, TGridDrawState State)", '(TObject *, int, int, TRect &, TGridDrawState)') {
+    Invoke-Case "cpp-other-$($ok.Count)" "open:$t\c2\Hello.axproj;open:$t\c2\Unit1.xfm;sel:Grid;dz:key:4D,4;cmd:SaveAll;cmd:Build;waitbuild;quit" @(
+        'saved: Unit1.xfm', 'build: ok, 0 warnings', 'ended') -timeout 90000
+    $h = [IO.File]::ReadAllText("$t\c2\Unit1.h")
+    $ok += $h.Contains("    void __fastcall GridDraw$want;`r`n")
+    [IO.File]::WriteAllText("$t\c2\Unit1.h", $h.Replace("GridDraw$want;", 'GridDraw(TObject *, int, int, TRect &, TGridDrawState);'))     # (the second time: a header without names)
+}
+if (-not ($ok -contains $false)) { Write-Host 'PASS cpp-other-files' } else { Write-Host "FAIL cpp-other-files: [$ok] [$h]"; $failed++ }
+
 # clangd on C++: a member's completion (through the header's TButton *), an error as typed, Find Declaration into
 # the header's part of the unit's page
 Remove-Item "$t\c3" -Recurse -Force -ErrorAction SilentlyContinue
